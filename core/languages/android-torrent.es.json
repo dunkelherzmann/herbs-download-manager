@@ -24,8 +24,9 @@
   "torrentUi.skipped": "Omitido",
   "torrentUi.oneFileAtLeast": "Elige al menos un archivo: para no descargar ninguno, usa Quitar",
   "torrentUi.noPeers": "Aún no hay pares conectados. Sigue buscando mientras se ejecuta.",
-  "torrentUi.encryptedLeftOut": "Se omiten los pares que solo aceptan conexiones cifradas",
+  "torrentUi.encryptedLeftOut": "Se omiten los pares que solo aceptan conexiones cifradas.",
   "torrentUi.noTrackers": "Sin trackers: los pares llegan de la DHT y de otros pares",
   "torrentUi.noChecksum": "No hay suma de comprobación que fijar: cada pieza se comprueba con el hash del torrent al llegar.",
-  "torrentUi.notOpened": "No se pudo abrir ese archivo como torrent: no se pudo leer o pasa de 20 MB."
+  "torrentUi.notOpened": "No se pudo abrir ese archivo como torrent: no se pudo leer o pasa de 20 MB.",
+  "torrentUi.noPeersNow": "No hay pares conectados."
 }

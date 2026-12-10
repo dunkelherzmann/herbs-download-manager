@@ -53,7 +53,7 @@ async fn seeder(name: &str) -> (Engine, Torrent, SocketAddr) {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, content(len, seed)).unwrap();
     }
-    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, false).await.unwrap();
+    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, false, None).await.unwrap();
     wait_for(&engine, &torrent, "the seeder to check its files", |s| s.finished).await;
     let address = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), engine.port().unwrap());
     (engine, torrent, address)
@@ -96,7 +96,7 @@ async fn a_magnet_link_gets_its_details_from_a_peer_and_finishes() {
     assert_eq!(details.pieces, 31);
     let into = details.folder_in(&folder);
     assert_eq!(into, folder.join("TEST torrent"));
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false).await.unwrap();
+    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false, None).await.unwrap();
     wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
     let status = engine.status(&torrent);
     assert_eq!((status.have, status.pieces_have, status.pieces), (505_000, 31, 31));
@@ -117,7 +117,7 @@ async fn a_torrent_file_downloads_only_the_files_chosen() {
     details.peers = vec![at];
     let into = details.folder_in(&folder);
     // c.txt only (the files' indexes follow the torrent: a.bin 0, Sub/b.bin 1, c.txt 2).
-    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false, None).await.unwrap();
     assert_eq!(torrent.size(), 5_000);
     wait_for(&engine, &torrent, "the chosen file", |s| s.finished).await;
     assert_file(&into, "c.txt", 5_000, 29);
@@ -148,7 +148,7 @@ async fn a_restart_resumes_from_the_pieces_on_the_disk() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false).await.unwrap();
+    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false, None).await.unwrap();
     wait_for(&engine, &torrent, "some pieces", |s| s.have >= 160_000).await;
     engine.stop().await;
     drop(engine);
@@ -156,10 +156,33 @@ async fn a_restart_resumes_from_the_pieces_on_the_disk() {
     // The app opens again: the torrent is added again, paused, with no peer to ask.
     let engine = Engine::start(cfg).await.unwrap();
     details.peers.clear();
-    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, true).await.unwrap();
+    let torrent = engine.add(&details, &into, &all(&details), Adding::Existing, true, None).await.unwrap();
     wait_for(&engine, &torrent, "the check of what's on the disk", |s| s.state != State::Checking).await;
     let kept = engine.status(&torrent).have;
     assert!((160_000..505_000).contains(&kept), "kept {kept} bytes");
+    engine.stop().await;
+    seed.stop().await;
+}
+
+/// A torrent's own limit (its Options) holds it back from the start, and lifting it while it runs lets it finish: librqbit
+/// takes a torrent's limit only as it's added (the phone's Debian netinst ran at 66 MB/s under a 2 MB/s limit, PR #369).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrents_own_limit_holds_it_back_and_lifting_it_lets_it_finish() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("own-limit").await;
+    let folder = scratch("own-limit");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, false, Some(50_000)).await.unwrap();
+    wait_for(&engine, &torrent, "a first piece", |s| s.have > 0).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let held = engine.status(&torrent).have;
+    assert!(held < 300_000, "{held} bytes in about 2 s under 50 KB/s");
+    assert!(engine.set_limit(&mut torrent, None).await.unwrap(), "added anew");
+    wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
+    assert!(!engine.set_limit(&mut torrent, None).await.unwrap(), "the same limit changes nothing");
     engine.stop().await;
     seed.stop().await;
 }
@@ -173,7 +196,7 @@ async fn sharing_stops_at_ratio_one() {
     let engine = Engine::start(config(&folder)).await.unwrap();
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
-    let torrent = engine.add(&details, &details.folder_in(&folder), &all(&details), Adding::New, false).await.unwrap();
+    let torrent = engine.add(&details, &details.folder_in(&folder), &all(&details), Adding::New, false, None).await.unwrap();
     wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
     let sent = seed.status(&shared).uploaded;
     assert!(sent >= 505_000, "the seeder sent {sent} bytes");
@@ -192,7 +215,7 @@ async fn not_enough_space_fails_before_starting() {
     let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     let into = details.folder_in(&folder);
     hd_core::disk::pretend_free_space(Some(1_000));
-    let added = engine.add(&details, &into, &all(&details), Adding::New, false).await;
+    let added = engine.add(&details, &into, &all(&details), Adding::New, false, None).await;
     hd_core::disk::pretend_free_space(None);
     let Err(problem) = added else { panic!("added with 1,000 bytes free") };
     assert!(problem.contains("Not enough space"), "{problem}");
@@ -230,7 +253,7 @@ async fn a_file_already_in_the_folder_is_never_overwritten() {
     std::fs::write(into.join("c.txt"), "TEST his own notes").unwrap();
     // Chosen or not: a file not chosen that is on the disk would be written in place.
     for chosen in [all(&details), vec![0]] {
-        let added = engine.add(&details, &into, &chosen, Adding::New, false).await;
+        let added = engine.add(&details, &into, &chosen, Adding::New, false, None).await;
         let Err(problem) = added else { panic!("added over a file already there") };
         assert_eq!(details.in_use(&into), vec![into.join("c.txt")]);
         assert!(problem.contains("c.txt"), "{problem}");
@@ -274,7 +297,7 @@ async fn a_file_longer_than_the_torrent_says_is_not_shared() {
     let into = details.folder_in(&folder);
     std::fs::create_dir_all(&into).unwrap();
     std::fs::write(into.join("c.txt"), vec![b'x'; 6_000]).unwrap();
-    let added = engine.add(&details, &into, &[2], Adding::Existing, false).await;
+    let added = engine.add(&details, &into, &[2], Adding::Existing, false, None).await;
     let Err(problem) = added else { panic!("shared a file longer than the torrent's") };
     assert!(problem.contains("c.txt"), "{problem}");
     assert_eq!(std::fs::metadata(into.join("c.txt")).unwrap().len(), 6_000);
@@ -309,7 +332,7 @@ async fn a_file_put_in_place_by_another_program_is_checked_again_when_chosen() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &[2], Adding::New, false, None).await.unwrap();
     wait_for(&engine, &torrent, "c.txt", |s| s.finished).await;
     assert!(into.join(hd_core::torrent::PARTS).join("1").exists(), "the shared piece wasn't kept");
     std::fs::create_dir_all(into.join("Sub")).unwrap();
@@ -467,7 +490,7 @@ fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_
     let leech = rt.block_on(Engine::start(config(&leech_dir))).unwrap();
     let leech_details = rt.block_on(leech.details(&Source::File(torrent_file()), Duration::from_secs(5))).unwrap();
     let leeching = rt
-        .block_on(leech.add(&leech_details, &leech_details.folder_in(&leech_dir), &all(&leech_details), Adding::New, false))
+        .block_on(leech.add(&leech_details, &leech_details.folder_in(&leech_dir), &all(&leech_details), Adding::New, false, None))
         .unwrap();
     let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), leech.port().unwrap());
     let dir = scratch("own");

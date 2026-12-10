@@ -217,6 +217,13 @@ pub struct Torrent {
     piece_size: u32,
     /// The peers it was given when added, asked again when it's added anew (`check_again`).
     peers: Vec<SocketAddr>,
+    /// Its own download limit (a download's Options), in bytes a second; librqbit takes it only as it's added.
+    limit: Option<u64>,
+}
+
+/// A limit as librqbit takes it: none for nothing or 0, at most what a u32 holds.
+fn bps(v: Option<u64>) -> Option<std::num::NonZeroU32> {
+    v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32))
 }
 
 /// Where a torrent is.
@@ -415,6 +422,7 @@ impl Engine {
         chosen: &[usize],
         adding: Adding,
         paused: bool,
+        limit: Option<u64>,
     ) -> Result<Torrent, String> {
         // A new torrent never writes over a file that is already there (§5.6 asks about it first), and a file longer
         // than the torrent says isn't its file either, however it's added.
@@ -448,6 +456,7 @@ impl Engine {
             only_files: Some(chosen.to_vec()),
             output_folder: Some(folder.to_string_lossy().into_owned()),
             initial_peers: (!details.peers.is_empty()).then(|| details.peers.clone()),
+            ratelimits: librqbit::limits::LimitsConfig { download_bps: bps(limit), upload_bps: None },
             ..Default::default()
         };
         let added = self
@@ -456,7 +465,7 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone() })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit })
     }
 
     /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
@@ -479,6 +488,20 @@ impl Engine {
         Ok(anew)
     }
 
+    /// Its own download limit, at once: librqbit sets a torrent's limit only as it's added, so a running one is taken
+    /// out and added anew (`check_again`). True when it was, as `choose`.
+    pub async fn set_limit(&self, torrent: &mut Torrent, limit: Option<u64>) -> Result<bool, String> {
+        let limit = limit.filter(|&l| l > 0);
+        if limit == torrent.limit {
+            return Ok(false);
+        }
+        torrent.limit = limit;
+        let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
+        chosen.sort_unstable();
+        self.check_again(torrent, &chosen).await?;
+        Ok(true)
+    }
+
     /// Checks every piece of the torrent again, in the files where they are now: librqbit can't be asked to check a
     /// torrent it holds, so it's taken out (its files kept) and added again over the same places, paused or not as it
     /// was, with the peers it had.
@@ -497,6 +520,7 @@ impl Engine {
             only_files: Some(chosen.to_vec()),
             output_folder: Some(torrent.places.folder().to_string_lossy().into_owned()),
             initial_peers: (!peers.is_empty()).then_some(peers),
+            ratelimits: librqbit::limits::LimitsConfig { download_bps: bps(torrent.limit), upload_bps: None },
             ..Default::default()
         };
         let added = self.session.add_torrent(AddTorrent::from_bytes(bytes), Some(options)).await.map_err(|e| e.to_string())?;
@@ -552,7 +576,8 @@ impl Engine {
             (stats.progress_bytes / u64::from(torrent.piece_size.max(1))).min(u64::from(torrent.pieces)) as u32
         };
         // librqbit counts whole pieces, so the ends of files not chosen too: only the chosen files' bytes count here.
-        let chosen = torrent.places.chosen();
+        let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
+        chosen.sort_unstable();
         let have = stats.file_progress.iter().enumerate().filter(|(i, _)| chosen.contains(i)).map(|(_, b)| b).sum();
         Status {
             state,
@@ -636,10 +661,7 @@ pub fn sharing_done(after: AfterFinish, uploaded: u64, size: u64) -> bool {
 
 /// The Status cell's hover text and the window's header: "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)".
 pub fn status_line(status: &Status) -> String {
-    let peers = crate::language::text_with(
-        "torrent.peers",
-        &[("n", &status.peers.to_string()), ("sending", &status.sending.to_string())],
-    );
+    let peers = crate::language::plural("torrent.peers", status.peers as u64, &[("sending", &status.sending.to_string())]);
     format!("↓ {} · ↑ {} · {peers}", speed(status.down), speed(status.up))
 }
 
@@ -788,6 +810,8 @@ mod tests {
             file_progress: vec![],
         };
         assert!(status_line(&s).ends_with("14 peers (3 sending)"), "{}", status_line(&s));
+        let one = Status { peers: 1, sending: 0, ..s.clone() };
+        assert!(status_line(&one).ends_with("1 peer (0 sending)"), "{}", status_line(&one));
         // Nothing moving still says so (the phone showed "↓  · ↑ " while sharing, 2026-12-10).
         assert!(status_line(&s).starts_with("↓ 0 bytes/s · ↑ 0 bytes/s · "), "{}", status_line(&s));
     }

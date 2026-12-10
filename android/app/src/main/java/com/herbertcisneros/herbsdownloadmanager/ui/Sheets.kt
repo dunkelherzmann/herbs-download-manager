@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -268,6 +269,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                             0 -> t("sheets.mirrorsNone")
                             else -> tn("sheets.mirrorsCount", mirrors.size)
                         },
+                        lines = 3,
                     )
                 }
                 OutlinedButton(onClick = { mirrors.add("") }) { Text(t("sheets.addMirror")) }
@@ -299,7 +301,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 }
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }) { Text(t("sheets.addToQueue")) }
                 Button(onClick = { add(true) }) { Text(t("sheets.download")) }

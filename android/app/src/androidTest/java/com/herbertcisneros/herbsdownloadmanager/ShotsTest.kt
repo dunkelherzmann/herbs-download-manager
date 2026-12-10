@@ -1801,6 +1801,7 @@ class ShotsTest : Base() {
         onMain { ui().newDownload = com.herbertcisneros.herbsdownloadmanager.ui.NewRequest("magnet:?xt=urn:btih:cc35ab29073482c16e55c3d3d13ee20e0b1d3e72&dn=TEST+magnet") }
         waitFor("Getting the torrent's details from peers…")
         shot("torrent-sheet-loading")
+        fontScale(1.3f) { shot("torrent-sheet-loading-large") }
         onMain { ui().newDownload = null }
         rule.waitForIdle()
         val f = File(ctx.cacheDir, "TEST torrent.torrent")
@@ -1811,24 +1812,43 @@ class ShotsTest : Base() {
         fontScale(1.3f) { shot("torrent-sheet-large") }
         onMain { ui().newDownload = null }
         rule.waitForIdle()
-        // Debian's netinst: its .torrent's name carries the release, so it's read from the folder's list.
+        // A waiting torrent's Files: its tree with one file left out ("Skipped").
+        val test = model.core.torrentDetails(f.path)
+        val waiting = model.core.addTorrent(test.hash, dl.path, listOf(0u, 1u), false, false)
+        model.refresh()
+        onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(waiting)) }
+        waitFor("Files")
+        rule.onNode(hasText("Files") and hasClickAction()).performClick()
+        waitFor("Skipped")
+        shot("torrent-files-tree")
+        rule.runOnUiThread { ui().back() }
+        rule.waitForIdle()
+        model.core.remove(listOf(waiting), true)
+        // Debian's netinst from its real peers, held at 2 MB/s so it's caught part way (on the Pixel it takes 14 s at
+        // full speed). Its .torrent's name carries the release, so it's read from the folder's list.
         val folder = "https://cdimage.debian.org/debian-cd/current/amd64/bt-cd/"
         val list = java.net.URL(folder).readText()
         val name = Regex("debian-[0-9.]+-amd64-netinst\\.iso\\.torrent").find(list)?.value
             ?: throw AssertionError("no netinst .torrent in $folder")
         val d = model.core.torrentDetails(folder + name)
-        val id = model.core.addTorrent(d.hash, dl.path, null, true, false)
+        val id = model.core.addTorrent(d.hash, dl.path, null, false, false)
+        model.core.setSpeedLimit(id, 2_000_000uL)
+        model.core.resume(listOf(id))
         try {
+            runCatching { waitUntil(120) { (model.core.torrent(id)?.files?.sumOf { it.have } ?: 0uL) > 30_000_000uL } }
+                .onFailure { throw AssertionError("Debian's netinst didn't come in: ${model.core.torrent(id)?.files}", it) }
             model.refresh()
             onMain { ui().go(com.herbertcisneros.herbsdownloadmanager.ui.Screen.Detail(id)) }
-            runCatching { waitFor("sending", 120) }.onFailure { throw AssertionError("no peer sending in 2 min: on screen ${onScreen()}", it) }
-            Thread.sleep(15_000) // "0 sending" shows at once: let pieces and speeds come in
+            // The test clock stands still: move it on so the screen shows the torrent as it is now.
+            fun now() { model.refresh(); rule.mainClock.advanceTimeBy(3000); rule.waitForIdle() }
+            now()
             shot("torrent-info")
+            fontScale(1.3f) { now(); shot("torrent-info-large") }
             for ((tab, picture) in listOf("Files" to "torrent-files", "Peers" to "torrent-peers", "Trackers" to "torrent-trackers", "Options" to "torrent-options")) {
                 rule.onNode(hasText(tab) and hasClickAction()).performClick()
-                rule.waitForIdle()
+                now()
                 shot(picture)
-                if (tab == "Files") fontScale(1.3f) { shot("torrent-files-large") }
+                fontScale(1.3f) { now(); shot("$picture-large") }
             }
         } finally {
             model.core.remove(listOf(id), true)
@@ -1843,7 +1863,7 @@ class ShotsTest : Base() {
         openWith(android.net.Uri.parse("$L/small.bin"))
         waitFor("resumable")
         shot("open-with-new-download")
-        fontScale(1.3f) { shot("open-with-new-download-large") }
+        fontScale(1.3f) { waitFor("resumable"); shot("open-with-new-download-large") }
     }
 
     /** Open with, a .torrent from another app (SHOTS_TEST=openWithTorrentPictures): the torrent's New download. */
@@ -1855,6 +1875,7 @@ class ShotsTest : Base() {
         openWith(com.herbertcisneros.herbsdownloadmanager.ui.fileUri(ctx, f.path), "application/x-bittorrent")
         waitFor("3 of 3 files")
         shot("open-with-torrent")
+        fontScale(1.3f) { shot("open-with-torrent-large") }
     }
 
     private fun openWith(uri: android.net.Uri, type: String? = null) {

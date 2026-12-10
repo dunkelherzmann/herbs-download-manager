@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.herbertcisneros.herbsdownloadmanager.isRunning
 import com.herbertcisneros.herbsdownloadmanager.core.CoreException
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadDetail
 import com.herbertcisneros.herbsdownloadmanager.core.TorrentDetailsInfo
@@ -156,7 +158,7 @@ private fun FileTree(
                 val ids = node.files.map { it.index }
                 onChoose(if (state == ToggleableState.On) chosen - ids.toSet() else chosen + ids)
             }, Modifier.semanticsLabel(t("torrentUi.download", "name" to node.name)))
-            if (dir != null) SmallIcon(Icons.Outlined.Folder, Modifier.padding(horizontal = 4.dp)) else TypeTile(node.name)
+            Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) { if (dir != null) SmallIcon(Icons.Outlined.Folder) else TypeTile(node.name) }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 val name = if (dir != null && !isOpen) t("torrentUi.folderFiles", "name" to dir.name, "files" to tn("torrentUi.fileCount", dir.files.size)) else node.name
                 Text(name, style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -175,7 +177,7 @@ private fun chosenSize(files: List<TorrentFileInfo>, chosen: Set<UInt>) = files.
 
 /** "12 of 14 files · 3.8 GB" under the tree (the core's words). */
 private fun chosenLine(files: List<TorrentFileInfo>, chosen: Set<UInt>) =
-    t("torrent.files", "chosen" to chosen.size, "total" to files.size, "size" to bytesText(chosenSize(files, chosen)))
+    tn("torrent.files", files.size, "chosen" to chosen.size, "size" to bytesText(chosenSize(files, chosen)))
 
 /** Whether the torrent gets a folder of its own (several files, or one inside a folder), as the core names it. */
 private fun ownFolder(d: TorrentDetailsInfo) = d.files.size > 1 || d.files.any { '/' in it.path }
@@ -274,7 +276,7 @@ fun TorrentSheet(ui: Ui, request: NewRequest, link: String, onLink: (String) -> 
                 )
             }
             HorizontalDivider(Modifier.padding(top = 16.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onClose) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }, enabled = ready) { Text(t("sheets.addToQueue")) }
                 Button(onClick = { add(true) }, enabled = ready) { Text(t("sheets.download")) }
@@ -293,7 +295,7 @@ fun torrentTabNames() = listOf(t("detail.tabs.info"), t("torrentUi.files"), t("t
 fun TorrentTab(ui: Ui, d: DownloadDetail, torrent: TorrentInfo, tab: Int) = when (tab) {
     0 -> TorrentInfoTab(ui, d, torrent)
     1 -> TorrentFilesTab(ui, d, torrent)
-    2 -> PeersTab(torrent)
+    2 -> PeersTab(torrent, d.row.status.isRunning)
     3 -> TrackersTab(torrent)
     else -> TorrentOptionsTab(ui, d)
 }
@@ -359,9 +361,9 @@ private fun TorrentFilesTab(ui: Ui, d: DownloadDetail, torrent: TorrentInfo) {
 }
 
 @Composable
-private fun PeersTab(torrent: TorrentInfo) {
+private fun PeersTab(torrent: TorrentInfo, running: Boolean) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        if (torrent.peers.isEmpty()) Secondary(t("torrentUi.noPeers"), lines = 3)
+        if (torrent.peers.isEmpty()) Secondary(t(if (running) "torrentUi.noPeers" else "torrentUi.noPeersNow"), lines = 3)
         for (p in torrent.peers) {
             Column(Modifier.padding(vertical = 6.dp)) {
                 Text(p.address, style = MaterialTheme.typography.bodyMedium)

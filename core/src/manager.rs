@@ -1766,6 +1766,8 @@ impl Manager {
             }
         }
         self.save();
+        // A torrent's engine keeps a limit of its own.
+        self.set_torrent_limit(id, limit);
     }
 
     fn set_queue(&self, change: impl FnOnce(&mut Queue)) {

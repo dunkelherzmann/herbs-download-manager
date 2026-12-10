@@ -70,9 +70,10 @@ pub fn tree(files: &[File]) -> Vec<Node> {
 pub fn summary(files: &[File], chosen: &[usize]) -> String {
     let size: u64 = files.iter().filter(|f| chosen.contains(&f.index)).map(|f| f.size).sum();
     let count = files.iter().filter(|f| chosen.contains(&f.index)).count();
-    crate::language::text_with(
+    crate::language::plural(
         "torrent.files",
-        &[("chosen", &count.to_string()), ("total", &files.len().to_string()), ("size", &crate::format::bytes(size))],
+        files.len() as u64,
+        &[("chosen", &count.to_string()), ("size", &crate::format::bytes(size))],
     )
 }
 
@@ -103,5 +104,7 @@ mod tests {
     fn the_summary_counts_the_chosen_files_only() {
         let files = [f(0, "a", 1_000_000), f(1, "b", 2_000_000), f(2, "c", 4_000_000)];
         assert_eq!(summary(&files, &[0, 2]), format!("2 of 3 files · {}", crate::format::bytes(5_000_000)));
+        // One file reads "1 of 1 file", not "files" (Designer, PR #369).
+        assert_eq!(summary(&files[..1], &[0]), format!("1 of 1 file · {}", crate::format::bytes(1_000_000)));
     }
 }

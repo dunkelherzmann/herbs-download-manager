@@ -132,7 +132,7 @@ fun DetailScreen(ui: Ui, id: ULong) {
                     Column {
                         Text(row.sizeText, style = MaterialTheme.typography.titleMedium)
                         if (row.status.isRunning) Secondary(listOfNotNull(row.speedText, timeLeft(row)).filter { it.isNotEmpty() }.joinToString(" · "))
-                        torrent?.line?.takeIf { it.isNotEmpty() }?.let { Secondary(it) }
+                        torrent?.line?.takeIf { it.isNotEmpty() }?.let { PartsText(it, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
                 if (row.status.isFailed) Secondary(row.statusText, color = MaterialTheme.colorScheme.error)

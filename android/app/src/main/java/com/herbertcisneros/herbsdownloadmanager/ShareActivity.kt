@@ -56,9 +56,7 @@ class ShareActivity : ComponentActivity() {
         val opened = File(cacheDir, "opened")
         val day = System.currentTimeMillis() - 86_400_000L
         opened.listFiles()?.filter { it.lastModified() < day }?.forEach { it.deleteRecursively() }
-        val dir = File(opened, System.nanoTime().toString()).apply { mkdirs() }
-        val file = File(dir, name)
-        contentResolver.openInputStream(uri)?.use { input ->
+        val bytes = contentResolver.openInputStream(uri)?.use { input ->
             // A .torrent is small: anything past 20 MB isn't one, and isn't kept.
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(64 shl 10)
@@ -68,8 +66,11 @@ class ShareActivity : ComponentActivity() {
                 out.write(buf, 0, n)
                 if (out.size() > MAX_TORRENT) return null
             }
-            file.writeBytes(out.toByteArray())
+            out.toByteArray()
         } ?: return null
+        // Its folder only once it's read: a refused one leaves nothing behind.
+        val file = File(File(opened, System.nanoTime().toString()).apply { mkdirs() }, name)
+        file.writeBytes(bytes)
         return file.path
     }
 
