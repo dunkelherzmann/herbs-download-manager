@@ -96,10 +96,12 @@ async fn a_magnet_link_gets_its_details_from_a_peer_and_finishes() {
     assert_eq!(details.pieces, 31);
     let into = details.folder_in(&folder);
     assert_eq!(into, folder.join("TEST torrent"));
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, false, None).await.unwrap();
+    // A limit of 0 is no limit, so taking it off later adds nothing anew.
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, false, Some(0)).await.unwrap();
     wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
     let status = engine.status(&torrent);
     assert_eq!((status.have, status.pieces_have, status.pieces), (505_000, 31, 31));
+    assert!(!engine.set_limit(&mut torrent, None).await.unwrap(), "0 was already no limit");
     for (path, len, s) in FILES {
         assert_file(&into, path, len, s);
     }

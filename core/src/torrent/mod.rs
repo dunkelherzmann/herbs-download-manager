@@ -424,6 +424,7 @@ impl Engine {
         paused: bool,
         limit: Option<u64>,
     ) -> Result<Torrent, String> {
+        let limit = limit.filter(|&l| l > 0);
         // A new torrent never writes over a file that is already there (§5.6 asks about it first), and a file longer
         // than the torrent says isn't its file either, however it's added.
         let place = |f: &File| f.path.iter().fold(folder.to_path_buf(), |p, s| p.join(s));

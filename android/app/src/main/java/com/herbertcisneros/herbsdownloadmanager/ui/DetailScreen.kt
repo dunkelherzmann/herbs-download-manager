@@ -107,7 +107,7 @@ fun DetailScreen(ui: Ui, id: ULong) {
         return
     }
     val row = d.row
-    TabScaffold(ui, row.name, stateText(row), foot = {
+    TabScaffold(ui, row.name, stateText(row, torrent?.sharing == true), foot = {
         CommandRow {
             when {
                 row.status.isRunning || row.status.isWaiting -> Command(Icons.Outlined.Pause, t("detail.pause")) { ui.pause(listOf(id)) }
@@ -370,14 +370,15 @@ fun ChecksumAlgorithm.title() = when (this) {
 
 fun Modifier.semanticsLabel(label: String) = this.semantics { contentDescription = label }
 
-/** The header's line under the file name: the state alone ("Downloading"); the figures are under the bar. */
-fun stateText(row: DownloadRow): String = when (row.status) {
+/** The header's line under the file name: the state alone ("Downloading"); the figures are under the bar. A finished
+ *  torrent still sending to others says Sharing, as its row does (Part I §19). */
+fun stateText(row: DownloadRow, sharing: Boolean = false): String = when (row.status) {
     DownloadStatus.Waiting -> t("detail.stateWaiting")
     DownloadStatus.Connecting -> t("detail.stateConnecting")
     DownloadStatus.Downloading -> t("detail.stateDownloading")
     DownloadStatus.Finishing -> t("detail.stateFinishing")
     DownloadStatus.Paused -> t("detail.statePaused")
-    DownloadStatus.Finished -> t("detail.stateFinished")
+    DownloadStatus.Finished -> t(if (sharing) "detail.stateSharing" else "detail.stateFinished")
     // A failed download says why.
     is DownloadStatus.Failed -> row.statusText
 }

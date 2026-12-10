@@ -872,6 +872,7 @@
   "detail.stateFinishing": "Finishing",
   "detail.statePaused": "Paused",
   "detail.stateFinished": "Finished",
+  "detail.stateSharing": "Sharing",
   "main.selected.one": "{n} selected",
   "main.selected.other": "{n} selected",
   "main.downloads": "Downloads",
