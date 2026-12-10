@@ -454,7 +454,7 @@ fn disposition_name(value: &str) -> Option<String> {
     plain
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&percent_bytes(s)).into_owned()
 }
 

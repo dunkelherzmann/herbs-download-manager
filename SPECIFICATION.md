@@ -366,6 +366,20 @@ the file, that mirror becomes its link.
   power cut never leaves it empty.
 - **No range support**: one connection, no mirrors in use, and the download is marked "can't resume" (§10).
 
+### 8.1 FTP links
+
+- An `ftp://` link downloads like any other (New Download, Add Links, a text, the browser), over one connection and in
+  binary, so nothing in the file is changed on the way. Its name is the link's last part; its size comes from the
+  server's SIZE, and the server's date for it (S12) from MDTM.
+- It signs in with the user name and password in the link (`ftp://user:password@host/file`), else this session's
+  sign-in for the host (§9.1), else as anonymous. A server that refuses the login asks for one as §9.1 says.
+- **Resume**: Pause, Quit, a crash or a dropped connection keep what came, and the download goes on from there (REST).
+  A server without REST, or one whose file is now another size, sends the file again from its start. A refused file
+  (550) fails at once with the server's answer; a busy server or a dropped connection is tried again like a web link
+  (§11.2).
+- One connection only: mirrors, more connections and auto speed-up are for web links. The speed limits apply.
+  Plain FTP only (no FTPS).
+
 ## 9. Settings
 
 | Id | Setting | Default | Range |

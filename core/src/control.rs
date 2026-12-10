@@ -636,7 +636,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             }
             let saved = |u: &reqwest::Url| u.scheme() == "file" && u.path().contains("/manifests/");
             let fed = |u: &str| crate::media::feed::is_feed_link(u);
-            if let Some(bad) = r.urls.iter().find(|u| !fed(u) && !reqwest::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https") || saved(&u))) {
+            if let Some(bad) = r.urls.iter().find(|u| !fed(u) && !reqwest::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "ftp") || saved(&u))) {
                 return Answer::error(crate::language::text_with("browser.notHttp", &[("url", bad)]));
             }
             // The browser's own download that Settings ▸ Browser's rules don't take over (§13.1: its browser, its site or

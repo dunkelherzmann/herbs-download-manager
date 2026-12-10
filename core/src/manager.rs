@@ -2225,6 +2225,10 @@ impl Manager {
     /// playlist wants for its first answer too.
     pub fn probe_dressed(&self, url: &str, dress: Option<&transfer::Dress>) -> Result<Probe, String> {
         let parsed = reqwest::Url::parse(url.trim()).map_err(|_| crate::language::text("links.notWebLink"))?;
+        if parsed.scheme() == "ftp" {
+            let vault = self.inner.vault.clone();
+            return self.handle.block_on(async move { crate::ftp::probe(parsed.as_str(), &vault).await });
+        }
         let client = self.client.clone();
         let vault = self.inner.vault.clone();
         let dress = dress.cloned();

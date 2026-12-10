@@ -8,6 +8,7 @@ pub mod cli;
 pub mod control;
 pub mod disk;
 pub mod format;
+pub mod ftp;
 pub mod language;
 pub mod hosts;
 pub mod http;

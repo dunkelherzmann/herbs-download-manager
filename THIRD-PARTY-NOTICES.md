@@ -1,8 +1,8 @@
 # Third-party code built into Herb's Download Manager
 
 The app is MIT-licensed ([LICENSE](LICENSE)). Some of what is built into it comes under licences of its own. This file
-covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the
-archive readers that unpack downloads (§20), the Inter font the Linux
+covers the libraries used only to make an MP3 when MP3 is chosen (SPECIFICATION.md §15), the torrent engine (§19), the FTP client
+(§8.1), the archive readers that unpack downloads (§20), the Inter font the Linux
 and Windows apps draw their windows with, and the fonts egui builds into the Mac, Linux and Windows apps.
 
 ## Fraunhofer FDK AAC (AAC decoder)
@@ -128,6 +128,12 @@ amm-info@iis.fraunhofer.de
   -tracker-comms, -upnp, -utp), the torrent engine (SPECIFICATION.md §19).
 - **Licence:** Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Its source is unchanged and published
   on crates.io and GitHub; it carries no NOTICE file.
+
+## suppaftp (FTP downloads)
+
+- **What:** [suppaftp](https://github.com/veeso/suppaftp) 13.1.0 by Christian Visintin, the FTP client that downloads
+  `ftp://` links (SPECIFICATION.md §8.1), with its lazy-regex dependency (by Canop).
+- **Licence:** MIT OR Apache-2.0, used under MIT. Their source is unchanged and published on crates.io and GitHub.
 
 ## AWS-LC (SHA-1 for torrents)
 

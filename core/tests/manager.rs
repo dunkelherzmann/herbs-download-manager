@@ -976,6 +976,7 @@ fn a_checksum_file_next_to_the_link_is_found_and_used() {
 fn the_feature_scenario_passes_against_the_core() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let servers = rt.block_on(hd_mock::feature_servers(None)).unwrap();
+    let ftp = hd_mock::feature_ftp(None).unwrap();
     let dir = folder("scenario");
     let m = Manager::open(&dir).unwrap();
     m.use_trash_folder(&dir.join("Trash"));
@@ -984,6 +985,7 @@ fn the_feature_scenario_passes_against_the_core() {
         ("L".into(), base(0)),
         ("M1".into(), base(1)),
         ("M2".into(), base(2)),
+        ("F".into(), ftp.url("").trim_end_matches('/').to_string()),
         ("DL".into(), dir.join("files").display().to_string()),
         ("SMALL_SHA256".into(), hd_mock::feature_small_sha256()),
     ];

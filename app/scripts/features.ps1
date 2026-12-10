@@ -21,7 +21,7 @@ try {
     $report = Join-Path $work 'report.txt'
     $exe = if ($env:APP) { $env:APP } else { Join-Path $root 'target\debug\herbs-download-manager.exe' }
     $arguments = @('--features', $(if ($env:SCENARIO) { $env:SCENARIO } else { Join-Path $root 'tests\features.scenario' }), $report,
-        "L=http://127.0.0.1:$port", "M1=http://127.0.0.1:$($port + 1)", "M2=http://127.0.0.1:$($port + 2)",
+        "L=http://127.0.0.1:$port", "M1=http://127.0.0.1:$($port + 1)", "M2=http://127.0.0.1:$($port + 2)", "F=ftp://127.0.0.1:$($port + 3)",
         "DL=$($env:HD_DOWNLOADS_DIR)", "SMALL_SHA256=$sum")
     # The master-control skill watches the run when it's installed (HD_NO_OBSERVE=1 skips it): a crash, a hang, or a
     # change to the real app's data, the browsers' native-host registration or the startup programs fails the run.
