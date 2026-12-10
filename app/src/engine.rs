@@ -82,6 +82,16 @@ pub trait Engine {
     fn signed_in_user(&self, _host: &str) -> Option<String> {
         None
     }
+    /// A torrent as its window shows it (§19): its files, pieces, peers and trackers; `None` for other downloads.
+    fn torrent(&self, _id: u64) -> Option<hd_core::manager::TorrentView> {
+        None
+    }
+    /// The files a torrent downloads, also while it runs, or why not.
+    fn choose_torrent_files(&self, _id: u64, _chosen: &[usize]) -> Result<(), String> {
+        Ok(())
+    }
+    /// Stop Sharing: a finished torrent stops sending to others.
+    fn stop_sharing(&self, _id: u64) {}
 }
 
 impl Engine for Manager {
@@ -193,5 +203,14 @@ impl Engine for Manager {
             hd_core::vault::Lookup::Found(s) => Some(s.user),
             _ => None,
         }
+    }
+    fn torrent(&self, id: u64) -> Option<hd_core::manager::TorrentView> {
+        Manager::torrent(self, id)
+    }
+    fn choose_torrent_files(&self, id: u64, chosen: &[usize]) -> Result<(), String> {
+        Manager::choose_torrent_files(self, id, chosen)
+    }
+    fn stop_sharing(&self, id: u64) {
+        Manager::stop_sharing(self, id)
     }
 }
