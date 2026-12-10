@@ -45,6 +45,15 @@ mod linux {
             eprintln!("hdm-pages: GTK didn't start: {e}");
             std::process::exit(1);
         }
+        // In the Flatpak, WebKit starts each page's web process sandboxed through the Flatpak portal, which refuses
+        // it unless its name begins with the app's id: WebKit takes that id from the default GApplication and
+        // otherwise makes one up ("org.webkit.app-…"), and the page never loads. The application is never
+        // registered or run; it only names the process.
+        if let Ok(app_id) = std::env::var("FLATPAK_ID") {
+            let app = gtk::gio::Application::new(Some(&format!("{app_id}.Pages")), gtk::gio::ApplicationFlags::NON_UNIQUE);
+            app.set_default();
+            std::mem::forget(app);
+        }
         let main_loop = glib::MainLoop::new(None, false);
         let context = glib::MainContext::default();
         std::thread::spawn(move || {
