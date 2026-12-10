@@ -295,7 +295,7 @@ pub fn file_name(headers: &HeaderMap, url: &reqwest::Url) -> String {
 
 /// The extension a `Content-Type` stands for; None for one that says nothing about the file (octet-stream) or isn't
 /// known.
-fn type_extension(content_type: &str) -> Option<&'static str> {
+pub(crate) fn type_extension(content_type: &str) -> Option<&'static str> {
     let mime = content_type.split(';').next()?.trim().to_ascii_lowercase();
     Some(match mime.as_str() {
         "application/zip" | "application/x-zip-compressed" => "zip",

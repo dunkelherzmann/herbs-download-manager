@@ -149,12 +149,14 @@ fn every_page_is_pictured_in_light_and_dark() {
     both("browser", &mut results, Page::Browser, true, |h| {
         let w = &mut h.state_mut().window;
         w.s.takeover.sites = vec!["example.com".into(), "files.example.org".into(), "video.example.net".into()];
+        w.s.takeover.types = vec!["pdf".into(), "txt".into(), "ics".into()];
         h.run_steps(2);
+        seen(h, &[("Chrome", true), ("Edge", true), ("Firefox", false)]);
         h.get_by_label("example.com").click();
         h.run_steps(2);
     });
     both("browser_add", &mut results, Page::Browser, true, |h| {
-        h.get_by_role_and_label(Role::ComboBox, "Take over downloads from").click();
+        h.get_by_role_and_label(Role::ComboBox, "From sites").click();
         h.run_steps(2);
         h.get_by_label(t::ONLY_THESE).click();
         h.run_steps(2);
@@ -172,10 +174,49 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::SITE_FIELD).type_text("files.exam");
         h.run_steps(2);
     });
+    both("browser_types_typing", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "File types").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.run_steps(2);
+        h.get_by_label(t::ADD_TYPE).click();
+        h.run_steps(2);
+        h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
+        h.run_steps(2);
+    });
+    both("browser_types_empty", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "File types").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.run_steps(2);
+    });
+    both("browser_types_added", &mut results, Page::Browser, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "File types").click();
+        h.run_steps(2);
+        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.run_steps(2);
+        h.get_by_label(t::ADD_TYPE).click();
+        h.run_steps(2);
+        h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+    });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD).hover();
         h.run_steps(4);
     });
+}
+
+/// The browsers whose extension answered (S23), as the app keeps them, each ticked or not.
+fn seen(h: &mut Harness<'_, Alone>, browsers: &[(&str, bool)]) {
+    let w = &h.state().window;
+    let mut s = w.manager().settings();
+    for (name, on) in browsers {
+        s.takeover.browsers.insert(name.to_string(), hd_core::settings::SeenBrowser { on: *on, seen: 1 });
+    }
+    w.manager().set_settings(s);
+    h.run_steps(2);
 }
 
 /// Points at a control and waits for its hover text.
@@ -212,13 +253,20 @@ fn every_new_control_explains_itself_in_its_hover() {
     for (name, role, label) in queue {
         both(name, &mut results, Page::Queue, true, |h| hover(h, role, label));
     }
-    let browser: [(&str, Option<Role>, &str); 3] = [
+    let browser: [(&str, Option<Role>, &str); 7] = [
         ("hover_add_site", Some(Role::Button), t::ADD_SITE),
+        ("hover_remove_type_dimmed", Some(Role::Button), t::REMOVE_TYPE),
         ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE),
         ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER.trim_end_matches(':')),
+        ("hover_add_type", Some(Role::Button), t::ADD_TYPE),
+        ("hover_file_types", Some(Role::ComboBox), t::FILE_TYPES.trim_end_matches(':')),
+        ("hover_browser", Some(Role::CheckBox), "Edge"),
     ];
     for (name, role, label) in browser {
-        both(name, &mut results, Page::Browser, true, |h| hover(h, role, label));
+        both(name, &mut results, Page::Browser, true, |h| {
+            seen(h, &[("Edge", true)]);
+            hover(h, role, label)
+        });
     }
 }
 
@@ -232,7 +280,7 @@ fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
         (Page::Connections, vec![t::PER_DOWNLOAD, t::PER_SERVER, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS]),
         (Page::Queue, vec![t::AT_ONCE, t::SCHEDULER, t::ON, t::WHEN_DONE, t::FAILED, t::RETRY_FAILED, t::RETRY_UP_TO, t::RETRY_WAIT]),
         (Page::Streams, vec![t::QUALITY, t::SOUND, t::SUBTITLES]),
-        (Page::Browser, vec![t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::EXTENSION]),
+        (Page::Browser, vec![t::TAKE_OVER_HEADING, t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::FILE_TYPES, t::NO_TYPES_ALL, t::TYPES_HELP, t::FROM_BROWSERS, t::NO_BROWSERS, t::EXTENSION]),
     ];
     for (p, labels) in pages {
         page(&mut h, p);
@@ -387,10 +435,56 @@ fn a_site_is_typed_in_place_kept_as_its_site_and_removed_with_minus() {
 }
 
 #[test]
+fn file_types_typed_together_become_a_row_each_and_a_bad_one_stays_red() {
+    let m = manager("types");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
+    assert!(h.get_by_label(t::REMOVE_TYPE).accesskit_node().is_disabled(), "nothing selected");
+    click(&mut h, t::ADD_TYPE);
+    h.get_by_label(t::TYPE_FIELD).type_text("a/b");
+    h.run_steps(2);
+    h.get_by_label(t::NOT_A_TYPE);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(m.settings().takeover.types.is_empty(), "not a type: not kept");
+    h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
+    h.run_steps(1);
+    h.get_by_label(t::TYPE_FIELD).type_text("ZIP, .rar 7z");
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(m.settings().takeover.types, ["zip", "rar", "7z"]);
+    assert!(m.settings().takeover.sites.is_empty(), "the sites list is apart");
+    click(&mut h, t::REMOVE_TYPE);
+    assert_eq!(m.settings().takeover.types, ["zip", "rar"], "the last one typed was selected");
+    h.get_by_role_and_label(Role::ComboBox, "File types").click();
+    h.run_steps(2);
+    click(&mut h, t::ONLY_THESE_TYPES);
+    assert_eq!(m.settings().takeover.types_mode, TakeoverMode::Only);
+}
+
+#[test]
+fn a_browser_is_unticked_and_a_switch_flipped_in_the_browser_shows_at_once() {
+    let m = manager("browsers");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
+    h.get_by_label(t::NO_BROWSERS);
+    seen(&mut h, &[("Firefox", true), ("Chrome", true)]);
+    assert!(h.query_by_label(t::NO_BROWSERS).is_none());
+    click(&mut h, "Firefox");
+    assert!(!m.settings().takeover.browser_on("Firefox") && m.settings().takeover.browser_on("Chrome"));
+    // Chrome's own switch, while this window is open.
+    let mut s = m.settings();
+    s.takeover.browsers.get_mut("Chrome").unwrap().on = false;
+    m.set_settings(s);
+    h.run_steps(2);
+    assert_eq!(h.get_by_label("Chrome").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    assert!(!m.settings().takeover.browser_on("Firefox"), "not written back over");
+}
+
+#[test]
 fn only_these_sites_is_chosen_from_its_menu() {
     let m = manager("only");
     let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
-    h.get_by_role_and_label(Role::ComboBox, "Take over downloads from").click();
+    h.get_by_role_and_label(Role::ComboBox, "From sites").click();
     h.run_steps(2);
     click(&mut h, t::ONLY_THESE);
     assert_eq!(m.settings().takeover.mode, TakeoverMode::Only);

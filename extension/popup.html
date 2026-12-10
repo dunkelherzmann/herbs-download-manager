@@ -19,7 +19,11 @@
       <input type="checkbox" id="on" role="switch">
     </label>
   </header>
-  <main>
+  <nav class="segments" role="tablist" data-word-label="extension.popup.tabsLabel" aria-label="What the list shows">
+    <button id="tab-page" role="tab" data-word="extension.popup.tab.page" data-word-title="extension.popup.tab.pageTip" title="This Page: what this tab played and the files found on it">This Page</button>
+    <button id="tab-downloads" role="tab" data-word="extension.popup.tab.downloads" data-word-title="extension.popup.tab.downloadsTip" title="Downloads: Herb's Download Manager's running, waiting and last ended downloads">Downloads</button>
+  </nav>
+  <main id="page-view">
     <p id="aside-note" class="note" data-word="extension.popup.asideNote" hidden>This copy of the extension steps aside: its other copy in this browser takes the downloads.</p>
     <p id="site-off-note" class="note" hidden></p>
     <ul id="items" class="cards" data-word-label="extension.popup.itemsLabel" aria-label="Video and audio played on this page"></ul>
@@ -45,13 +49,24 @@
     <ul id="found" class="cards" data-word-label="extension.popup.foundLabel" aria-label="Files and media found on this page"></ul>
     <p id="scan-note" class="note" hidden></p>
   </main>
+  <main id="downloads-view" hidden>
+    <ul id="downloads" class="cards" data-word-label="extension.popup.downloads.label" aria-label="Herb's Download Manager's downloads"></ul>
+    <div id="downloads-empty" class="empty state" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11"/></svg>
+      <p data-word="extension.popup.downloads.empty">No downloads yet</p>
+    </div>
+    <div id="app-closed" class="empty state" hidden>
+      <p data-word="extension.popup.notRunning">Herb's Download Manager isn't running.</p>
+      <button id="open-app-now" class="text-button primary" data-word="extension.popup.downloads.openApp" data-word-title="extension.popup.downloads.openAppTip" title="Open Herb's DM: show its window">Open Herb's DM</button>
+    </div>
+  </main>
   <div id="selection" class="selection" hidden>
     <span id="selected-count"></span>
     <span class="spacer"></span>
     <button id="queue-selected" class="text-button" data-word="extension.popup.addToQueue" data-word-title="extension.popup.queueSelectedTip" title="Add the selected items to the queue, to download in their turn">Add to Queue</button>
     <button id="download-selected" class="text-button primary" data-word="extension.popup.download" data-word-title="extension.popup.downloadSelectedTip" title="Download the selected items now">Download</button>
   </div>
-  <footer>
+  <footer id="page-bar">
     <button id="rules" class="icon" data-word-title="extension.popup.rulesTip" data-word-label="extension.popup.rules" title="Naming Rules: how this site's videos are named and saved, and what Download does" aria-label="Naming Rules">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/><circle cx="8" cy="8" r="4.6"/></svg>
     </button>
@@ -75,6 +90,12 @@
       <input type="checkbox" id="panel" data-word-label="extension.popup.panelLabel" aria-label="Open in the side panel">
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M10 2.8v10.4"/></svg>
     </label>
+  </footer>
+  <footer id="downloads-bar" hidden>
+    <button id="queue" class="text-button" data-word="extension.popup.downloads.startQueue" data-word-title="extension.popup.downloads.startQueueTip" title="Start Queue: download waiting items one after another">Start Queue</button>
+    <button id="stop-all" class="text-button" data-word="extension.popup.downloads.stopAll" data-word-title="extension.popup.downloads.stopAllTip" title="Stop All: stop the queue and pause every running download">Stop All</button>
+    <span class="spacer"></span>
+    <button id="open-app" class="text-button" data-word="extension.popup.downloads.openApp" data-word-title="extension.popup.downloads.openAppTip" title="Open Herb's DM: show its window">Open Herb's DM</button>
   </footer>
   <script src="words.js"></script>
   <script src="popup.js"></script>

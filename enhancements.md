@@ -581,14 +581,14 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] 2026-12-07: **A link back to all of Herb's apps instead of the apps table.** Herbert: "add a "go back to homepage" or similar link instead of linking to all other apps in each repo and use the repo cards in my main page's readme instead". The README links to github.com/dunkelherzmann, where the table now lives. (#205)
 - [x] **check.sh skips the Mac phase for a branch with no change the Mac checks.** *Requested 2026-12-07 · Mac (checks run from the Mac for all three).* The Setup evaluation (rec 3) found the Mac slot about 80% busy, with HDM's check.sh most of it, and 28% of HDM's PRs changing only `android/`, `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files. Such a branch now prints "mac: skipped (no change the Mac checks)" and leaves the Mac slot to other runs; Linux, Windows and security still run, and `android/scripts/` (run by the Mac's node tests), `THIRD-PARTY-NOTICES.md` (which goes into the app) and a file moved out of a Mac folder still count as Mac changes. `tests/release/check-mac-skip.test.mjs` covers both sides.
   - [x] Mac
-- [ ] **Rules for which downloads to take over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (by file type, site and browser).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **A pop-up of downloads on the browser toolbar.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (the add-on's toolbar button lists the app's downloads and controls them).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Rules for which downloads to take over.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (by file type, site and browser). #370
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **A pop-up of downloads on the browser toolbar.** *Requested 2026-12-07 · Mac, Linux, Windows.* Herbert: "Add these", from the misterdownloadmanager study's standout features (the add-on's toolbar button lists the app's downloads and controls them). #370
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Torrents, and unpacking archives.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (torrents and magnet links; unpacking finished archives).
   - [ ] Mac
   - [ ] Linux
@@ -789,4 +789,6 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] **A published APK is copied to the NAS by the release itself.** (#345) *Requested 2026-12-09 · Android.* 0.2.1379 was published without its APK reaching his NAS ("I don't see a new apk for hdm in my nas"); asked whether the release script should copy each new APK there itself, he said "add it". After `--publish`, `scripts/release.sh` runs `scripts/nas-apk.sh`: the APK goes to `/Volumes/Herbert/Downloads/` as `herbs-download-manager-<version>.apk`, its SHA-256 is checked against the release's file, and only then are the older `herbs-download-manager-*.apk` copies there removed. A share that isn't mounted doesn't fail the release; the run says the NAS copy is owed and how to make it. Test: `tests/release/release-nas.test.mjs`.
   - [x] Android
 - [x] **The Downloads tab's bottom bar matches a page's: five equal plain buttons, and Start / Stop shows play or stop.** *Requested 2026-12-10 · Android.* His words, with two pictures of the browser tab's bar and the Downloads tab's: "I want you to change the ui in the downloads tab make the new download and start/stop downloads buttons the same size as the others the start/stop button should alternate between play and stop depending on what state it is in they should all be aligned and in the same size as the ones from the browser tab the idea being that they look consistent and easy to find without much memorization". The row is now + New download · Start or Stop Queue (a solid ▶ while the queue is stopped, a solid ■ while it runs, its label and tooltip following) · Browser · the tab button · ☰, every slot the size of a page's, + without its blue pill; Start / Stop left the title row, where 🔍 stays alone. Mockup `design/android/phone/downloads-bar.png`, approved by the Overlord; test `ScreensTest.downloadsRowHasNewDownloadQueueBrowserTabsAndMenu`.
+  - [x] Android
+- [x] **AD1's follow-ups: the mockups say what the app says, and the README shows today's Android app.** *Found 2026-12-10 · Android (the Designer, checking PR #355).* The tabs and History mockups showed "Google search" where the app shows the site (`www.google.com` in Tabs, `google.com · 08:12` in History); the extension's helper menu mockup said "MP3 sound" where the extension says "MP3 audio"; the README's Android picture was an early build's (Search at the bottom, a round +), now ShotsTest's Downloads list in light and dark; and About's "The app's home (the desktop version):" became "The app's home:" ("La página de la app:"), since releases carry the APK too.
   - [x] Android

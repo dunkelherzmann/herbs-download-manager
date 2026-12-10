@@ -177,7 +177,7 @@ test("a click on the button over a video opens its pop-up with Quality and Downl
     [["highest", "Highest"], ["1080", "1080p · 4.2 Mb/s"], ["720", "720p · 2.5 Mb/s"]]);
   assert.equal(parts.pick.value, "highest", "Highest is the one chosen at first (enhancements.md 2026-12-06)");
   assert.deepEqual(parts.formats.children.filter((c) => c.tag === "button").map((b) => b.dataset.format), ["mp4", "mp3"],
-    "Download as: MP4 video and MP3 sound only (enhancements.md 2026-12-06)");
+    "Download as: MP4 video and MP3 audio only (enhancements.md 2026-12-06)");
   assert.equal(parts.mp3.getAttribute("aria-disabled"), "true", "a format it can't have is dimmed");
   assert.equal(parts.plain.hidden, true, "no plain Download beside the formats");
 

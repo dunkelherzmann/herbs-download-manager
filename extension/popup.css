@@ -149,3 +149,28 @@ footer .spacer { flex: 1; }
 .icon.order select, .icon.toggle input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
 .icon.toggle:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .icon:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* This Page · Downloads (§13.2): a segmented row under the title line. */
+.segments { display: flex; align-self: center; margin: var(--m) 0 0; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.segments button { width: 110px; height: 22px; border: 1px solid transparent; border-radius: 5px; background: transparent; cursor: pointer; font-size: 12px; }
+.segments button[aria-selected="true"] { background: var(--card); border-color: var(--line); box-shadow: 0 1px 2px var(--shadow); font-weight: 600; }
+.segments button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* One card a download of the app's: its file's icon, name, a thin bar while unfinished, its state, its buttons. */
+.download { align-items: center; cursor: pointer; }
+.download:hover { border-color: var(--control-hover); }
+.download .tile { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--control); color: var(--dim); display: grid; place-items: center; }
+.download .tile svg { width: 20px; height: 20px; }
+.download .body { min-height: 0; gap: 2px; }
+.download .name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.download .bar span { display: block; height: 100%; background: var(--accent); }
+.download .detail.bad { white-space: nowrap; }
+.download .buttons { flex: none; display: flex; gap: var(--s); }
+.download .buttons button { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: var(--m); background: var(--control); color: var(--fg); cursor: pointer; display: grid; place-items: center; }
+.download .buttons button:hover { background: var(--control-hover); }
+.download .buttons button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.empty.state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--m); min-height: 160px; margin: 0; text-align: center; }
+.empty.state svg { width: 28px; height: 28px; }
+#downloads-empty p { font-size: 14px; font-weight: 600; }
+#app-closed p { color: var(--fg); font-size: 13.5px; }

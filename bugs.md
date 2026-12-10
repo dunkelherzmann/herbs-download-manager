@@ -421,14 +421,14 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay).
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Slow-mirror handoff: a connection a fast server refuses can go back to the slow mirror** (*found in review* 2026-12-05, #145's Reviewer; low). When a finished server turns away the connection sent to it, it ranks level with the mirrors marked slow, so the connection can go back to one of those and is handed on again about 15 s later. No data is lost. Fixed in #367: a server that turned a connection away now ranks ahead of every mirror marked slow, so the connection tries it again first (`a_connection_a_finished_server_turned_away_tries_it_again_before_a_slow_mirror`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **Slow-mirror handoff: a silent connection waiting to be handed off holds its server out of use** (*found in review* 2026-12-05, #145's Reviewer; low). A flagged connection that receives nothing leaves only at the 20 s stall timeout, and until then its server takes no other slow connection (about 5 s of delay). Fixed in #367: a flagged connection checks at each tick whether it was asked to leave, so a silent one leaves at once and its server is free for the next (`a_connection_that_falls_silent_leaves_as_soon_as_it_is_handed_off`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] **Android: at the largest font size the command words under a selection, a download and Trash are cut off** (*found in testing* 2026-12-05, pictures for the header fix above). The row of labelled commands stayed 58 dp and its words grew twice as large: "Resume", "Delete Forever" were cut at the foot and the sides. Fixed in #142: the words follow the phone's text size in full (a name of several words takes two lines or more where one has no room) and the row grows, taking a second line of commands when a word has no room in its share; `MainScreenTest.atTheLargestTextTheSelectionsCommandsAreWhole` failed before and passes.
   - [x] Android
 - [x] **Android: in dark mode the address field's pill can't be told from the bar** (*found in review* 2026-12-05, the Designer on the large-font pictures; low). On a blank web tab "Search or URL" sits on the bar's grey with no fill or outline; light shows a filled pill, and the dark Search downloads field has an outline. Fixed in #165: the field takes the screen's colour with a thin outline like the search fields, light and dark; incognito keeps its own colour; editing stays darkest with the blue outline.
@@ -826,12 +826,12 @@ No bugs reported yet.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] **extension-to-folder.sh empties the Browser Extension folder before copying** (*found* 2026-12-07, Reviewer on PR #255, low). A copy that fails partway (disk full, a source it can't read) leaves the folder Edge loads empty or partial until the next run; the script does exit non-zero. Copy into a folder beside it first, then swap.
-  - [ ] Mac
-  - [ ] Linux
-- [ ] **With a newer extension already in the folder, the Mac and Linux script stops before its Downloads cleanup** (*found* 2026-12-07, Reviewer on PR #255, low). The old "Herb's DM extension <version>" folders stay in Downloads, and the Mac doesn't write the store zip, while the Windows steps still delete the old folders. All three should do the cleanup the same way.
-  - [ ] Mac
-  - [ ] Linux
+- [x] **extension-to-folder.sh empties the Browser Extension folder before copying** (*found* 2026-12-07, Reviewer on PR #255, low). A copy that fails partway (disk full, a source it can't read) leaves the folder Edge loads empty or partial until the next run; the script does exit non-zero. Copy into a folder beside it first, then swap. **Fixed:** the new copy goes into `.Browser Extension.new` beside it and is swapped in at the same path; a failed copy leaves the old folder whole and says so (`tests/release/extension-to-folder.test.mjs`).
+  - [x] Mac
+  - [x] Linux
+- [x] **With a newer extension already in the folder, the Mac and Linux script stops before its Downloads cleanup** (*found* 2026-12-07, Reviewer on PR #255, low). The old "Herb's DM extension <version>" folders stay in Downloads, and the Mac doesn't write the store zip, while the Windows steps still delete the old folders. All three should do the cleanup the same way. **Fixed:** the script no longer stops there; it clears the old Downloads folders as Windows does, and the Mac's store zip is of the newer version in the folder, the one Edge loads.
+  - [x] Mac
+  - [x] Linux
 - [x] **Mac: the Add Links drop snapshot fails on GitHub's macOS runner** (*found in testing* 2026-12-07, on #255). `links_dragged_over_add_links_say_drop_links_to_add_them` (`app --test add`) failed in run 47856199749, attempt 3: snapshot `add/add_links_drop_mac_light` differed by 6225 pixels. #255 changes no app UI or test code (in `app/` only two lines each in `scripts/build-mac.sh` and `build-linux.sh`), and the same test passed in other macOS runs that day (run 47883412134, the h14 branch at 0205efe7), so it's likely a flake in #238's drop overlay on the runner. It failed again on #264 (2026-12-07), in the dark variant: `add/add_links_drop_mac_dark` differed by 6861 pixels in run 47905264727, on the first attempt and on its re-run. #264 changes no add-window code or pictures, main passed the same job at 8a7f881f (run 47912728686), and #264's next head passed it (run 47913063609, 547e18a4), so it is still a runner flake, now seen in both variants. Fixed: the Add Links list's first frame is egui's sizing pass, where each clipped column shrinks to what it shows. When both links had answered before that frame (a starved test thread), the Size column held "20.0 KB" instead of "Checking…" and kept 60 pt, not 62.06, moving Folder and Link 2 pt left (reproduced on the Mac with the whole `add` binary under background-QoS load: the same 6225 and 6861 pixels). The Size column now never goes below "Checking…", every row's first word; `add_links_columns_are_as_wide_whether_its_links_answered_before_it_first_showed_or_after` fails without it. The macOS job now keeps a differing picture, as the other jobs do.
   - [x] Mac
 - [x] **Linux: the self-update test can hit "Text file busy" on GitHub's Ubuntu runner** (*found in testing* 2026-12-07, on #255). In run 47888249637 (head b34793df, main 1e4d4867 merged in), `update::replace::tests::a_program_that_says_a_lot_during_its_self_check_isnt_taken_for_hung` failed at `app/src/update/replace.rs:621` with `Err("Text file busy (os error 26). This copy is unchanged.")`. That panic also failed `crash::tests::a_crash_leaves_a_report_that_is_shown_once` (`app/src/crash.rs:634`), because the crash test read the other test's report. main's own run at 1e4d4867 passed Ubuntu, so it's likely the race where a program written by one test thread is still open for writing in a child another thread forked. **Fixed** (#300): that was the cause, and the app's own update can hit it too (it unpacks `hdm` and runs its self-check while other threads start programs). The self-check now tries again every 50 ms, for up to 5 seconds, while the program is busy. A new Linux test has another process hold the program open for writing for a second: it failed with "Text file busy" on the Linux worker before the fix and passes now.

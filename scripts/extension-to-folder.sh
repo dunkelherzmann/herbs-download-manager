@@ -1,10 +1,11 @@
 #!/bin/sh
 # Puts the browser extension in the installed app's "Browser Extension" folder, the one Edge loads unpacked, so a
-# Reload in Edge picks up the newest version (Herbert, 2026-12-07). The folder is kept (Edge points at it) and its
-# contents replaced; a newer version already there is left alone. The "Herb's DM extension <version>" folders earlier
-# installs left in Downloads are deleted. On the Mac the Edge Add-ons package goes to ~/Downloads as "Herb's DM
-# extension <version> - Edge store.zip" and the older zips of that name are deleted, so only the newest is there
-# (Herbert, 2026-12-07). Run by app/scripts/build-mac.sh and build-linux.sh when they install, and on the Mac and
+# Reload in Edge picks up the newest version (Herbert, 2026-12-07). The new copy is made in a folder beside it and
+# swapped in at the same path (Edge points at it), so a copy that fails partway leaves the old one whole; a newer
+# version already there is left alone. Either way the "Herb's DM extension <version>" folders earlier installs left in
+# Downloads are deleted, and on the Mac the Edge Add-ons package of the version in the folder goes to ~/Downloads as
+# "Herb's DM extension <version> - Edge store.zip" and the older zips of that name are deleted, so only the newest is
+# there (Herbert, 2026-12-07). Run by app/scripts/build-mac.sh and build-linux.sh when they install, and on the Mac and
 # Linux by scripts/extension-everywhere.sh.
 # Usage: extension-to-folder.sh [EXTENSION_DIR]   (default: this checkout's extension/)
 set -eu
@@ -35,11 +36,19 @@ newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -s -t. -k1
 THERE="$(version "$DEST/manifest.json")"
 if [ -n "$THERE" ] && newer "$THERE" "$VERSION"; then
     printf 'Extension %s left in %s (newer than %s)\n' "$THERE" "$DEST" "$VERSION"
-    exit 0
+    # The Downloads zip below is of what Edge loads: the newer copy in the folder.
+    SOURCE="$DEST" VERSION="$THERE"
 else
-    mkdir -p "$DEST"
-    find "$DEST" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-    cp -R "$SOURCE/." "$DEST/"
+    NEW="$DATA/.Browser Extension.new" OLD="$DATA/.Browser Extension.old"
+    # A run stopped between the two moves below left the old copy only in $OLD: put it back first.
+    [ -e "$DEST" ] || [ ! -e "$OLD" ] || mv "$OLD" "$DEST"
+    rm -rf "$NEW" "$OLD"
+    mkdir -p "$NEW"
+    cp -R "$SOURCE/." "$NEW/" || {
+        rm -rf "$NEW"; echo "extension-to-folder: couldn't copy $SOURCE; $DEST is unchanged" >&2; exit 1; }
+    [ ! -e "$DEST" ] || mv "$DEST" "$OLD" || { rm -rf "$NEW"; exit 1; }
+    mv "$NEW" "$DEST" || { [ ! -e "$OLD" ] || mv "$OLD" "$DEST"; rm -rf "$NEW"; exit 1; }
+    rm -rf "$OLD"
     printf 'Extension %s put in %s\n' "$VERSION" "$DEST"
 fi
 

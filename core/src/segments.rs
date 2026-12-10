@@ -105,6 +105,11 @@ impl Segments {
         self.list.iter().position(|s| s.owner == Some(conn) && s.remaining() > 0)
     }
 
+    /// Bytes still to download.
+    pub fn left(&self) -> u64 {
+        self.list.iter().map(|s| s.remaining()).sum()
+    }
+
     pub fn downloaded(&self) -> u64 {
         self.list.iter().map(|s| s.pos - s.start).sum()
     }
