@@ -447,6 +447,10 @@ def speed_samples(p, x, y, c):
         speed_icon(p, sx, y + 40 - sz, sz, c)
         p.t(sx + sz / 2, y + 58, f"{sz} px", 10.5, c["faint"], "middle")
         sx += sz + 22
+    for txt in ("12", "999"):     # the widest number still fits 16 px
+        speed_icon(p, sx, y + 24, 16, c, text=txt)
+        p.t(sx + 8, y + 58, "16 px", 10.5, c["faint"], "middle")
+        sx += 16 + 22
 
 
 def speed_systems(c):
