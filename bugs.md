@@ -1024,3 +1024,15 @@ No bugs reported yet.
   - [ ] Windows
 - [ ] **Windows: the extension step empties the Browser Extension folder before copying** (*found in review* 2026-12-10, while fixing the Mac and Linux script; low). `scripts/extension-everywhere.sh`'s Windows steps still remove the folder's contents and then copy, so a Copy-Item that fails partway leaves the folder Edge loads partial. Copy beside it and swap, as `scripts/extension-to-folder.sh` now does on the Mac and Linux.
   - [ ] Windows
+- [ ] **Licence's keys stop working with a screen reader on** (*found in review* 2026-12-10, #366's Reviewer; low). With egui's screen reader option on, Licence's paragraph labels take focus, so Space stops paging and the arrows move focus between paragraphs. Fix: Licence's `focused` check counts only OK; test with `Options::screen_reader = true`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **Settings ▸ Browser's empty-list messages leave a word alone on their second line** (*found in review* 2026-12-10, #370's Designer; low). "No file types yet: no download is taken / over" (and the sites list's) wraps with one word left over; the mockup breaks after the colon. Fix: break after the colon on every system and retake the pictures.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **The extension list's Downloads has no pictures at 2x, in dark empty and closed states, with hover texts, or in Edge on Linux and Windows** (*found in review* 2026-12-10, #370's Designer; low). Its pictures were preview screenshots at about half scale. Take them cropped to 440 px at 2x with element boxes.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
