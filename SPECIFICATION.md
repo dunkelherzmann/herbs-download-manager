@@ -1252,7 +1252,8 @@ takes no `--pac`, since it asks the desktop, whose settings name the script. HTT
   what happened, the version and the address. The process still ends as that crash would end it. At the next start
   the window says there is a report, shows where it is, and offers Copy Report. The ten newest are kept.
 - **One copy per list:** the app holds a lock on its data folder (`instance.lock`) while it runs. A second launch,
-  even one at the same moment, finds the first copy, brings its window back (unless it came `--background`) and
+  even one at the same moment, finds the first copy, brings its window back (unless it came `--background`; on GNOME under Wayland, which
+  raises a minimized window only for a launch's activation token, the second launch hands its token over) and
   quits, so two copies never write the same list. A test copy (`HD_DATA_DIR`) is a list of its own: it never reaches
   or starts the installed app. A folder that can't be locked (some network drives) runs without the lock.
 

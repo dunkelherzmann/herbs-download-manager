@@ -652,19 +652,21 @@ fn a_naming_rules_subfolder_is_made_inside_the_save_folder() {
 }
 
 #[test]
-fn a_second_launch_asks_the_running_copy_to_show_its_window_with_its_files() {
-    static SHOWN: std::sync::Mutex<Vec<Vec<String>>> = std::sync::Mutex::new(Vec::new());
+fn a_second_launch_asks_the_running_copy_to_show_its_window_with_its_files_and_token() {
+    static SHOWN: std::sync::Mutex<Vec<(Vec<String>, Option<String>)>> = std::sync::Mutex::new(Vec::new());
     let dir = folder("show");
     let m = Manager::open(&dir).unwrap();
     control::serve(&m, dir.join("files")).unwrap();
     let show = Request { command: "show".into(), ..Default::default() };
     assert!(!control::send(&dir, &show).unwrap().ok, "a copy with no window to show says so");
-    control::on_show(|files| SHOWN.lock().unwrap().push(files));
+    control::on_show(|files, token| SHOWN.lock().unwrap().push((files, token)));
     assert!(control::send(&dir, &show).unwrap().ok);
     // Open With, or a drop on the icon, while a copy runs: the running copy gets the files (§5.4).
     let files = vec!["/tmp/links one.txt".to_string(), "C:\\links.html".to_string()];
-    assert!(control::send(&dir, &Request { files: files.clone(), ..show }).unwrap().ok);
-    assert_eq!(*SHOWN.lock().unwrap(), vec![vec![], files]);
+    assert!(control::send(&dir, &Request { files: files.clone(), ..show.clone() }).unwrap().ok);
+    // Started from GNOME's launcher: its activation token goes along, so the running copy can raise its window.
+    assert!(control::send(&dir, &Request { activation: Some("gnome-token".into()), ..show }).unwrap().ok);
+    assert_eq!(*SHOWN.lock().unwrap(), vec![(vec![], None), (files, None), (vec![], Some("gnome-token".into()))]);
 }
 
 // A browser download asked again by the app can answer with a web page in place of the file (a form's result asked

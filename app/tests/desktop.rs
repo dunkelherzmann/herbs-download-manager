@@ -241,7 +241,7 @@ fn links_dragged_from_a_browser_and_files_handed_to_the_app_open_add_links() {
     // A second launch's files (Open With): their links join the open Add Links window, and the window comes back.
     let file = root.join("links.txt");
     std::fs::write(&file, "https://example.invalid/two.zip\nhttps://example.invalid/three.zip").unwrap();
-    drops::hand_and_show(vec![file]);
+    drops::hand_and_show(vec![file], None);
     h.run_steps(2);
     assert_eq!(h.state().0.window_titles(), vec!["Add 3 Links"]);
     assert!(drops::take().is_empty(), "each is taken once");

@@ -26,6 +26,7 @@ pub struct Dropped {
 static INBOX: Mutex<Vec<Dropped>> = Mutex::new(Vec::new());
 static HOVERING: AtomicBool = AtomicBool::new(false);
 static POINT: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+static ACTIVATION: Mutex<Option<String>> = Mutex::new(None);
 
 /// A drop on the window, where the drag was last over the main window: taken in its next frame.
 pub fn hand(what: Handed) {
@@ -54,12 +55,20 @@ pub fn point() -> Option<(f32, f32)> {
 }
 
 /// Files handed to the app from outside the window (Open With, its icon, a second launch): the window comes back
-/// to show their links.
-pub fn hand_and_show(files: Vec<PathBuf>) {
+/// to show their links, raised with the second launch's activation token where the compositor needs one (GNOME).
+pub fn hand_and_show(files: Vec<PathBuf>, activation: Option<String>) {
     if !files.is_empty() {
         INBOX.lock().unwrap_or_else(|e| e.into_inner()).push(Dropped { what: Handed::Files(files), at: None });
     }
+    if activation.is_some() {
+        *ACTIVATION.lock().unwrap_or_else(|e| e.into_inner()) = activation;
+    }
     crate::desktop::ask(crate::desktop::Asked::Show);
+}
+
+/// The activation token the last second launch handed over, once.
+pub fn take_activation() -> Option<String> {
+    ACTIVATION.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 /// What was handed since the last frame, once.

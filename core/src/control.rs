@@ -43,6 +43,9 @@ pub struct Request {
     pub queue: bool,
     /// show, from a second launch: the files it was handed (Open With, a drop on its icon), for their links (§5.4).
     pub files: Vec<String>,
+    /// show, from a second launch: the token the desktop started it with (`XDG_ACTIVATION_TOKEN`), which lets the
+    /// running copy raise its window where the compositor raises one only with a token (GNOME on Wayland).
+    pub activation: Option<String>,
     /// note: the text ("" removes it).
     pub text: String,
     /// list: all, downloading, paused, finished or unfinished.
@@ -260,11 +263,11 @@ pub fn default_data_dir() -> PathBuf {
     }
 }
 
-static SHOW: std::sync::OnceLock<fn(Vec<String>)> = std::sync::OnceLock::new();
+static SHOW: std::sync::OnceLock<fn(Vec<String>, Option<String>)> = std::sync::OnceLock::new();
 
 /// What a `show` request (a second launch) does in this copy: bring its window back, with the files that launch was
-/// handed (none for a plain launch). Set once, by an app with one.
-pub fn on_show(show: fn(Vec<String>)) {
+/// handed (none for a plain launch) and its activation token, if it had one. Set once, by an app with one.
+pub fn on_show(show: fn(Vec<String>, Option<String>)) {
     let _ = SHOW.set(show);
 }
 
@@ -537,7 +540,7 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
         // A second launch of the app: the running copy brings its window back.
         "show" => match SHOW.get() {
             Some(show) => {
-                show(r.files.clone());
+                show(r.files.clone(), r.activation.clone());
                 Answer { ok: true, ..Default::default() }
             }
             None => Answer::error("This copy has no window to show."),

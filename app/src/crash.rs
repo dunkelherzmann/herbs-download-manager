@@ -389,6 +389,39 @@ mod native {
         }
     }
 
+    /// What the report says crashed, and the address it touched where there is one: none for an abort, nor for a
+    /// signal another process sent (`kill -SEGV`), whose address field holds the sender's pid and uid on Linux.
+    #[cfg(unix)]
+    fn described(sig: libc::c_int, sent: bool, address: u64) -> (&'static [u8], Option<u64>) {
+        let what: &[u8] = match (sig, sent) {
+            (libc::SIGSEGV, false) => b"SIGSEGV (bad memory access)",
+            (libc::SIGBUS, false) => b"SIGBUS (bad memory access)",
+            (libc::SIGILL, false) => b"SIGILL (illegal instruction)",
+            (libc::SIGSEGV, true) => b"SIGSEGV, sent by another process",
+            (libc::SIGBUS, true) => b"SIGBUS, sent by another process",
+            (libc::SIGILL, true) => b"SIGILL, sent by another process",
+            (_, true) => b"SIGABRT, sent by another process",
+            _ => b"SIGABRT (aborted)",
+        };
+        (what, (sig != libc::SIGABRT && !sent).then_some(address))
+    }
+
+    /// Whether another process sent the signal: on Linux a signal from kill, tkill or sigqueue has si_code 0 or
+    /// below (a fault's is above), and the sender's pid, which is ours for our own abort. The Mac's si_code doesn't
+    /// tell a sent signal from a fault, so there it's never taken as sent.
+    #[cfg(unix)]
+    unsafe fn sent(info: &libc::siginfo_t) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            info.si_code <= 0 && unsafe { info.si_pid() } != unsafe { libc::getpid() }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = info;
+            false
+        }
+    }
+
     #[cfg(unix)]
     extern "C" fn crashed(sig: libc::c_int, info: *mut libc::siginfo_t, context: *mut libc::c_void) {
         // SAFETY: async-signal-safe calls only (time, open, write, close, sigaction, raise); `info` and `context`
@@ -399,13 +432,7 @@ mod native {
                 && PANICKED_ON.load(Ordering::SeqCst) == libc::pthread_self() as usize
                 && now() - PANICKED.load(Ordering::SeqCst) <= SAME_CRASH.as_secs() as i64;
             if !ready.is_null() && !a_panics && !WRITTEN.swap(true, Ordering::SeqCst) {
-                let what: &[u8] = match sig {
-                    libc::SIGSEGV => b"SIGSEGV (bad memory access)",
-                    libc::SIGBUS => b"SIGBUS (bad memory access)",
-                    libc::SIGILL => b"SIGILL (illegal instruction)",
-                    _ => b"SIGABRT (aborted)",
-                };
-                let address = (sig != libc::SIGABRT && !info.is_null()).then(|| (*info).si_addr() as u64);
+                let (what, address) = described(sig, !info.is_null() && sent(&*info), if info.is_null() { 0 } else { (*info).si_addr() as u64 });
                 write(&*ready, what, address);
                 DONE.store(true, Ordering::SeqCst);
             } else if WRITTEN.load(Ordering::SeqCst) {
@@ -553,6 +580,19 @@ mod native {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[cfg(unix)]
+        #[test]
+        fn a_signal_sent_from_outside_is_said_to_be_sent_with_no_address() {
+            assert_eq!(described(libc::SIGSEGV, false, 0x10), (&b"SIGSEGV (bad memory access)"[..], Some(0x10)));
+            assert_eq!(described(libc::SIGBUS, false, 0x20), (&b"SIGBUS (bad memory access)"[..], Some(0x20)));
+            assert_eq!(described(libc::SIGILL, false, 0x30), (&b"SIGILL (illegal instruction)"[..], Some(0x30)));
+            assert_eq!(described(libc::SIGABRT, false, 0x40), (&b"SIGABRT (aborted)"[..], None));
+            assert_eq!(described(libc::SIGSEGV, true, 0x3e8001f1590), (&b"SIGSEGV, sent by another process"[..], None));
+            assert_eq!(described(libc::SIGBUS, true, 1), (&b"SIGBUS, sent by another process"[..], None));
+            assert_eq!(described(libc::SIGILL, true, 1), (&b"SIGILL, sent by another process"[..], None));
+            assert_eq!(described(libc::SIGABRT, true, 1), (&b"SIGABRT, sent by another process"[..], None));
+        }
 
         #[test]
         fn the_report_and_its_name_are_written_without_allocating() {

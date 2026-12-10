@@ -564,6 +564,24 @@ fn add_links_keeps_its_height_frame_after_frame() {
 }
 
 #[test]
+fn add_links_fits_a_window_the_desktop_keeps_short() {
+    // GNOME may answer the window's grow with its first size, the title bar taken from it (880 by 385 points of
+    // content): the buttons must still show, above the bottom edge.
+    let w = world("gnome-short");
+    let links = vec![w.server.url("/files/report.pdf"), w.server.url("/files/notes.txt"), w.server.url("/files/a.zip")];
+    let short = 385.0;
+    let mut h = Harness::builder()
+        .with_size(vec2(hdm_app::windows::add_links::SIZE.x, short))
+        .with_os(common::OS)
+        .with_step_dt(0.1)
+        .with_context_setup(hdm_app::theme::install)
+        .build_eframe(|_| Alone(Open::new(Kind::AddLinks(hdm_app::windows::add_links::AddLinks::new(w.manager.clone(), links.clone())))));
+    h.run_steps(10);
+    let bottom = h.query_all_by_label(&text("desktop.add.download")).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
+    assert!(bottom <= short - 16.0, "the buttons end inside the window: {bottom}");
+}
+
+#[test]
 fn add_links_fills_a_window_made_taller_at_once() {
     // Its own window, too small for the list's least height, then roomy: the buttons reach the new bottom edge in the
     // next frames, not bit by bit.

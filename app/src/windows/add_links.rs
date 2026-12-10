@@ -353,6 +353,8 @@ impl AddLinks {
                 .striped(true)
                 .resizable(true)
                 .auto_shrink(false)
+                // Exactly the room left: the table's own least height (200) would push the buttons out of a short window.
+                .min_scrolled_height(0.0)
                 .max_scroll_height(list_height - 30.0)
                 .cell_layout(Layout::left_to_right(Align::Center))
                 .column(Column::exact(28.0))
