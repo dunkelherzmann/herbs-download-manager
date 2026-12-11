@@ -479,9 +479,11 @@ fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier =
     OutlinedTextField(value, onValue, label = { FieldLabel(t("browse.prompt.userName")) }, singleLine = true, isError = isError,
         modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Username })
 
-/** A password field with the eye that shows what's typed, which the phone's password manager fills. */
+/**
+ * A password field with the eye that shows what's typed, which the phone's password manager fills; with [login] false
+ * (an archive's password, no login) password managers are neither asked to fill it nor offered to save it.
+ */
 @Composable
-/** A password field; [login] false (an archive's password) keeps password managers from offering to save it. */
 fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null, login: Boolean = true) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
