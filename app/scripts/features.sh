@@ -34,6 +34,9 @@ while ! grep -q '^sha256' "$WORK/mock.txt"; do
 done
 SUM="$(awk '/^sha256/ {print $3}' "$WORK/mock.txt")"
 [ -n "$SUM" ] || { echo "features.sh: hd-mock's sha256 line has no checksum: $(grep '^sha256' "$WORK/mock.txt")" >&2; exit 2; }
+# The scenario's steps read the app's English words: the test copy speaks English whatever the system's language
+# (Settings' pick, kept in its data folder; a Spanish Windows failed 9 features, 2026-12-11).
+mkdir -p "$WORK/data" && printf en > "$WORK/data/language"
 HD_DATA_DIR="$WORK/data" HD_DOWNLOADS_DIR="$WORK/dl" "$APP" --features "$SCENARIO" "$WORK/report.txt" \
     "L=http://127.0.0.1:$PORT" "M1=http://127.0.0.1:$((PORT + 1))" "M2=http://127.0.0.1:$((PORT + 2))" "F=ftp://127.0.0.1:$((PORT + 3))" \
     "DL=$WORK/dl" "SMALL_SHA256=$SUM" > "$WORK/app.txt" 2>&1
