@@ -9,6 +9,7 @@ use hd_core::dns::SecureDns;
 use hd_core::manager::Manager;
 use hd_core::schedule::{RETRY_TIMES, RETRY_WAITS, WhenDone};
 use hd_core::settings::{Settings, TakeoverMode, WhenFileExists};
+use hd_core::torrent::AfterFinish;
 
 use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
@@ -30,7 +31,7 @@ const SITES_HEIGHT: f32 = 100.0;
 const LABELS: &[&str] = &[
     t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER,
     t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::SECURE_DNS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
-    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::FILE_TYPES, t::FROM_BROWSERS, t::EXTENSION,
+    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::FILE_TYPES, t::FROM_BROWSERS, t::EXTENSION, t::AFTER_FINISH, t::UPLOAD_LIMIT,
 ];
 
 const EXISTS: [(&str, WhenFileExists); 4] = [
@@ -41,8 +42,64 @@ const EXISTS: [(&str, WhenFileExists); 4] = [
 ];
 const DONE: [(&str, WhenDone); 4] =
     [(t::DONE_NOTHING, WhenDone::Nothing), (t::DONE_QUIT, WhenDone::Quit), (t::DONE_SLEEP, WhenDone::Sleep), (t::DONE_SHUT_DOWN, WhenDone::ShutDown)];
+const AFTER: [(&str, &str, AfterFinish); 3] = [
+    (t::AFTER_STOP, t::AFTER_STOP_HOVER, AfterFinish::StopAtOnce),
+    (t::AFTER_SHARE_RATIO, t::AFTER_SHARE_RATIO_HOVER, AfterFinish::ShareToRatio),
+    (t::AFTER_UNTIL_STOPPED, t::AFTER_UNTIL_STOPPED_HOVER, AfterFinish::ShareUntilStopped),
+];
 const TAKEOVER: [(&str, TakeoverMode); 2] = [(t::ALL_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE, TakeoverMode::Only)];
 const TYPES_MODE: [(&str, TakeoverMode); 2] = [(t::ALL_TYPES_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE_TYPES, TakeoverMode::Only)];
+
+/// A speed limit as its row edits it: ticked or not, the number typed and its unit.
+struct LimitEdit {
+    on: bool,
+    text: String,
+    mb: bool,
+}
+
+/// The words of a limit row's controls.
+struct LimitWords {
+    tick_hover: &'static str,
+    field: &'static str,
+    field_hover: &'static str,
+    unit: &'static str,
+    unit_hover: &'static str,
+}
+
+impl LimitEdit {
+    fn new(limit: Option<u64>) -> LimitEdit {
+        match limit {
+            Some(l) => {
+                let mb = l >= 1_000_000 && l % 100_000 == 0;
+                let v = l as f64 / if mb { 1_000_000.0 } else { 1_000.0 };
+                LimitEdit { on: true, text: format!("{v}"), mb }
+            }
+            None => LimitEdit { on: false, text: "500".into(), mb: false },
+        }
+    }
+
+    /// Limit to, the number and KB/s or MB/s; `limit` follows them (bytes a second, None for no limit).
+    fn show(&mut self, ui: &mut Ui, id: &str, words: &LimitWords, limit: &mut Option<u64>) {
+        let mut changed = ui.add(widgets::Tick::new(&mut self.on, t::LIMIT_TO)).on_hover_text(words.tick_hover).changed();
+        ui.add_enabled_ui(self.on, |ui| {
+            let edit = egui::TextEdit::singleline(&mut self.text).desired_width(60.0);
+            changed |= widgets::field(ui, edit, words.field).on_hover_text(words.field_hover).changed();
+            let mut unit = self.mb as usize;
+            if combo(ui, id, words.unit, words.unit_hover, &mut unit, &[t::KB.into(), t::MB.into()], 70.0) {
+                self.mb = unit == 1;
+                changed = true;
+            }
+        });
+        if changed {
+            let value: Option<f64> = self.text.trim().replace(',', ".").parse().ok().filter(|v: &f64| *v > 0.0);
+            match (self.on, value) {
+                (false, _) => *limit = None,
+                (true, Some(v)) => *limit = Some((v * if self.mb { 1_000_000.0 } else { 1_000.0 }) as u64),
+                (true, None) => {}
+            }
+        }
+    }
+}
 
 /// The two lists of Take over downloads: sites (S18) and file types (S22).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,10 +177,11 @@ pub enum Page {
     Queue,
     Streams,
     Browser,
+    Torrents,
 }
 
 impl Page {
-    pub const ALL: [Page; 6] = [Page::General, Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser];
+    pub const ALL: [Page; 7] = [Page::General, Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -133,6 +191,7 @@ impl Page {
             Page::Queue => t::PAGE_QUEUE,
             Page::Streams => t::PAGE_STREAMS,
             Page::Browser => t::PAGE_BROWSER,
+            Page::Torrents => t::PAGE_TORRENTS,
         }
     }
 
@@ -144,6 +203,7 @@ impl Page {
             Page::Queue => t::PAGE_QUEUE_HOVER,
             Page::Streams => t::PAGE_STREAMS_HOVER,
             Page::Browser => t::PAGE_BROWSER_HOVER,
+            Page::Torrents => t::PAGE_TORRENTS_HOVER,
         }
     }
 }
@@ -178,9 +238,8 @@ pub struct SettingsWindow {
     data_dir: PathBuf,
     pub s: Settings,
     pub page: Page,
-    limit_on: bool,
-    limit_text: String,
-    limit_mb: bool,
+    limit: LimitEdit,
+    upload: LimitEdit,
     start_text: String,
     stop_text: String,
     login: Login,
@@ -215,14 +274,6 @@ impl SettingsWindow {
     pub fn with_login(manager: Manager, data_dir: PathBuf, login: Login) -> SettingsWindow {
         let mut s = manager.settings();
         s.open_at_login = login.on;
-        let (limit_on, limit_text, limit_mb) = match s.speed_limit {
-            Some(l) => {
-                let mb = l >= 1_000_000 && l % 100_000 == 0;
-                let v = l as f64 / if mb { 1_000_000.0 } else { 1_000.0 };
-                (true, format!("{v}"), mb)
-            }
-            None => (false, "500".into(), false),
-        };
         let time = |m: Option<u32>, fallback: u32| {
             let m = m.unwrap_or(fallback);
             format!("{:02}:{:02}", m / 60, m % 60)
@@ -238,9 +289,8 @@ impl SettingsWindow {
             manager,
             data_dir,
             page: Page::General,
-            limit_on,
-            limit_text,
-            limit_mb,
+            limit: LimitEdit::new(s.speed_limit),
+            upload: LimitEdit::new(s.torrents.upload_limit),
             s,
             login,
             login_answer: Arc::default(),
@@ -314,6 +364,7 @@ impl SettingsWindow {
                 Page::Queue => self.queue(ui),
                 Page::Streams => self.streams(ui),
                 Page::Browser => self.browser(ui),
+                Page::Torrents => self.torrents(ui),
             }
         });
         if self.s != before {
@@ -437,24 +488,8 @@ impl SettingsWindow {
         numbers(ui, "per-download", t::PER_DOWNLOAD, t::PER_DOWNLOAD_HOVER, &mut self.s.connections, 1, 32);
         numbers(ui, "per-server", t::PER_SERVER, t::PER_SERVER_HOVER, &mut self.s.connections_per_server, 1, 32);
         row(ui, t::SPEED_LIMIT, |ui| {
-            let mut changed = ui.add(widgets::Tick::new(&mut self.limit_on, t::LIMIT_TO)).on_hover_text(t::LIMIT_TO_HOVER).changed();
-            ui.add_enabled_ui(self.limit_on, |ui| {
-                let edit = egui::TextEdit::singleline(&mut self.limit_text).desired_width(60.0);
-                changed |= widgets::field(ui, edit, t::LIMIT_FIELD).on_hover_text(t::LIMIT_FIELD_HOVER).changed();
-                let mut unit = self.limit_mb as usize;
-                if combo(ui, "unit", t::LIMIT_UNIT, t::LIMIT_UNIT_HOVER, &mut unit, &[t::KB.into(), t::MB.into()], 70.0) {
-                    self.limit_mb = unit == 1;
-                    changed = true;
-                }
-            });
-            if changed {
-                let value: Option<f64> = self.limit_text.trim().replace(',', ".").parse().ok().filter(|v: &f64| *v > 0.0);
-                match (self.limit_on, value) {
-                    (false, _) => self.s.speed_limit = None,
-                    (true, Some(v)) => self.s.speed_limit = Some((v * if self.limit_mb { 1_000_000.0 } else { 1_000.0 }) as u64),
-                    (true, None) => {}
-                }
-            }
+            let words = LimitWords { tick_hover: t::LIMIT_TO_HOVER, field: t::LIMIT_FIELD, field_hover: t::LIMIT_FIELD_HOVER, unit: t::LIMIT_UNIT, unit_hover: t::LIMIT_UNIT_HOVER };
+            self.limit.show(ui, "unit", &words, &mut self.s.speed_limit);
         });
         numbers(ui, "retries", t::RETRIES, t::RETRIES_HOVER, &mut self.s.retries, 0, 20);
         let limits = self.manager.host_limits();
@@ -693,6 +728,51 @@ impl SettingsWindow {
                 };
             }
         });
+    }
+
+    /// S25 and S26: what a finished torrent does, and the most torrents send.
+    fn torrents(&mut self, ui: &mut Ui) {
+        let mut menu_top = ui.cursor().top();
+        row(ui, t::AFTER_FINISH, |ui| {
+            menu_top = ui.cursor().top();
+            let mut index = AFTER.iter().position(|a| a.2 == self.s.torrents.after_finish).unwrap_or(1);
+            let before = index;
+            egui::ComboBox::from_id_salt("after-finish")
+                .icon(crate::widgets::chevron)
+                .selected_text(AFTER[index].0)
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for (i, (name, hover, _)) in AFTER.iter().enumerate() {
+                        widgets::hover_beside(ui.selectable_value(&mut index, i, *name), hover);
+                    }
+                })
+                .response
+                .on_hover_text(t::AFTER_FINISH_HOVER)
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::AFTER_FINISH.trim_end_matches(':')));
+            if index != before {
+                self.s.torrents.after_finish = AFTER[index].2;
+            }
+        });
+        row(ui, t::UPLOAD_LIMIT, |ui| {
+            let words = LimitWords {
+                tick_hover: t::UPLOAD_LIMIT_HOVER,
+                field: t::UPLOAD_LIMIT_FIELD,
+                field_hover: t::UPLOAD_LIMIT_HOVER,
+                unit: t::UPLOAD_LIMIT_UNIT,
+                unit_hover: t::LIMIT_UNIT_HOVER,
+            };
+            self.upload.show(ui, "upload-unit", &words, &mut self.s.torrents.upload_limit);
+        });
+        row(ui, "", |ui| {
+            let color = theme::of(ui).secondary;
+            ui.label(RichText::new(t::UPLOAD_LIMIT_HELP).size(11.0).color(color));
+        });
+        // The page is short, and the window as tall as its page: room under the field for its open menu and a choice's
+        // hover text, so the menu opens below the field and the hover covers none of it (as the mockup draws them).
+        let room = menu_top + ui.spacing().interact_size.y + AFTER.len() as f32 * 24.0 + 90.0;
+        if ui.cursor().top() < room {
+            ui.add_space(room - ui.cursor().top());
+        }
     }
 
     fn browser(&mut self, ui: &mut Ui) {

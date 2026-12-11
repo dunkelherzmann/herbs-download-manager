@@ -33,6 +33,8 @@ pub enum Icon {
     ChevronRight,
     ChevronDown,
     ChevronUp,
+    /// A torrent: a horseshoe magnet, its poles up (torrent-add.png).
+    Magnet,
 }
 
 impl Icon {
@@ -193,5 +195,27 @@ pub fn paint(painter: &Painter, rect: Rect, size: f32, icon: Icon, color: Color3
         Icon::ChevronRight => line(&[(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)]),
         Icon::ChevronDown => line(&[(4.0, 6.0), (8.0, 10.0), (12.0, 6.0)]),
         Icon::ChevronUp => line(&[(4.0, 10.0), (8.0, 6.0), (12.0, 10.0)]),
+        Icon::Magnet => {
+            // Two legs joined by a half ring at the bottom, each pole closed and marked by a line across it.
+            let arc = |r: f32, from_left: bool| -> Vec<Pos2> {
+                (0..=12)
+                    .map(|i| {
+                        let t = i as f32 / 12.0 * std::f32::consts::PI;
+                        let a = if from_left { std::f32::consts::PI - t } else { t };
+                        p(8.0 + r * a.cos(), 8.5 + r * a.sin())
+                    })
+                    .collect()
+            };
+            let mut outline = vec![p(2.5, 1.5)];
+            outline.extend(arc(5.5, true));
+            outline.push(p(13.5, 1.5));
+            outline.push(p(10.5, 1.5));
+            outline.extend(arc(2.5, false));
+            outline.push(p(5.5, 1.5));
+            outline.push(p(2.5, 1.5));
+            painter.add(egui::Shape::line(outline, stroke));
+            line(&[(2.5, 5.0), (5.5, 5.0)]);
+            line(&[(10.5, 5.0), (13.5, 5.0)]);
+        }
     }
 }

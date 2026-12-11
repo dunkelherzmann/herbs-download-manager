@@ -1082,3 +1082,121 @@ fn check_for_updates_in_help_asks_at_once() {
     h.run_steps(3);
     assert!(h.state().update_window_open(), "the check shows its window");
 }
+
+/// A downloading torrent of three files (id 20) and a sharing one of one file (id 21) beside the sample's rows.
+fn torrent_fake() -> (Fake, hd_core::scratch::Scratch) {
+    use hd_core::manager::{TorrentFile, TorrentView};
+    let view = |names: &[&str], sharing: bool, ratio: f64, line: &str| TorrentView {
+        hash: "0123456789abcdef0123456789abcdef01234567".into(),
+        files: names.iter().enumerate().map(|(i, n)| TorrentFile { index: i, path: n.to_string(), size: 1_000_000_000, have: 0, chosen: true }).collect(),
+        pieces_have: 0,
+        pieces: 100,
+        piece_map: Vec::new(),
+        uploaded: 0,
+        ratio,
+        line: line.into(),
+        peers: Vec::new(),
+        trackers: Vec::new(),
+        sharing,
+    };
+    // The sizes and line of the Download window's pictures of it (tests/torrent.rs).
+    let mut blender = common::row(20, "Blender Open Movies", Status::Downloading);
+    blender.status_text = "Downloading 37%".into();
+    blender.downloaded = 1_384_156_000;
+    blender.size = Some(3_702_156_000);
+    blender.fraction = Some(0.374);
+    blender.speed = 2_100_000;
+    blender.time_left = Some((3_702_156_000 - 1_384_156_000) / 2_100_000);
+    blender.connections_text = "14 peers (3 sending)".into();
+    blender.connections_sort = 14;
+    blender.mirrors_text = String::new();
+    let mut sintel = common::row(21, "Sintel.mkv", Status::Finished);
+    sintel.status_text = "Sharing · ↑ 180 KB/s".into();
+    (sintel.downloaded, sintel.size) = (1_000_000_000, Some(1_000_000_000));
+    // On the disk, so Open, Show in Finder, Rename and Move To apply to it as to any finished file.
+    let folder = hd_core::scratch::Scratch::dir("hdm-app-window-sintel");
+    let file = folder.join("Sintel.mkv");
+    std::fs::write(&file, b"TEST").unwrap();
+    sintel.path = Some(file);
+    sintel.connections_text = "6 peers (0 sending)".into();
+    sintel.connections_sort = 6;
+    sintel.mirrors_text = String::new();
+    let mut rows = sample();
+    rows.extend([blender, sintel]);
+    let fake = Fake::with(rows);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.torrents.insert(20, view(&["a.mkv", "b.mkv", "c.mkv"], false, 0.0, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"));
+        s.torrents.insert(21, view(&["Sintel.mkv"], true, 0.44, "↑ 180 KB/s · 6 peers (0 sending)"));
+    }
+    (fake, folder)
+}
+
+#[test]
+fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
+    let (fake, _sintel) = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
+    for plain in ["report.pdf", "Blender Open Movies"] {
+        row_named!(h, plain).click_secondary();
+        h.run_steps(4);
+        assert!(h.query_by_label_contains(t::STOP_SHARING).is_none(), "{plain} isn't sharing");
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+    }
+    row_named!(h, "Sintel.mkv").click_secondary();
+    h.run_steps(4);
+    h.get_by_label(t::STOP_SHARING).hover();
+    h.run_steps(4);
+    h.get_by_label(&t::STOP_SHARING_HOVER.replace("{ratio}", "0.4"));
+    h.get_by_label(t::STOP_SHARING).click();
+    h.run_steps(3);
+    assert!(fake.calls().contains(&"stop_sharing 21".to_string()), "{:?}", fake.calls());
+}
+
+#[test]
+fn a_torrents_status_hover_joins_its_status_and_its_line() {
+    let (fake, _sintel) = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
+    h.get_by_label("Downloading 37%").hover();
+    h.run_steps(4);
+    h.get_by_label("Downloading 37%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)");
+}
+
+#[test]
+fn a_torrents_connections_cell_reads_its_peers_with_who_sends_in_its_hover() {
+    let (fake, _sintel) = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
+    assert!(h.query_by_label("14 peers (3 sending)").is_none(), "the short form in the cell");
+    h.get_by_label("14 peers").hover();
+    h.run_steps(4);
+    h.get_by_label("14 peers (3 sending)");
+    h.get_by_label("6 peers");
+}
+
+#[test]
+fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let (fake, _sintel) = torrent_fake();
+        let mut h = harness(&fake, theme);
+        // Tall enough for the whole menu under the row, as main-torrent.png draws it (a short window pushes it up over
+        // the row, as any system's menu does).
+        h.set_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1] + 160.0));
+        h.run_steps(3);
+        row_named!(h, "Sintel.mkv").click_secondary();
+        h.run_steps(4);
+        h.get_by_label(t::STOP_SHARING).hover();
+        h.run_steps(4);
+        picture(&mut h, &format!("main_window/torrent_rows_menu_{}_{suffix}", common::SYSTEM), &mut results);
+    }
+}
+
+/// The first width fits a narrow screen with a 40 margin, and is the mockup's on a wide one.
+#[test]
+fn the_first_width_keeps_a_margin_on_a_narrow_screen() {
+    assert_eq!(hdm_app::first_width(1280.0), 1240.0);
+    assert_eq!(hdm_app::first_width(1311.0), 1271.0);
+    assert_eq!(hdm_app::first_width(1312.0), hdm_app::FIRST_SIZE[0]);
+    assert_eq!(hdm_app::first_width(2560.0), hdm_app::FIRST_SIZE[0]);
+    assert_eq!(hdm_app::first_width(700.0), 760.0, "never under the window's least width");
+}

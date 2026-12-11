@@ -1,0 +1,14 @@
+[
+{"role": "TextInput", "label": "Enlace", "x": 120.0, "y": 16.0, "w": 460.0, "h": 42.0},
+{"role": "TextRun", "label": "magnet:?xt=urn:btih:9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88&dn=", "x": 126.0, "y": 21.0, "w": 436.7, "h": 16.0},
+{"role": "Label", "label": "Enlace:", "x": 71.5, "y": 23.0, "w": 40.5, "h": 16.0},
+{"role": "TextRun", "label": "Enlace:", "x": 71.5, "y": 23.0, "w": 40.4, "h": 16.0},
+{"role": "TextRun", "label": "Blender+Open+Movies", "x": 126.0, "y": 37.0, "w": 131.3, "h": 16.0},
+{"role": "Label", "label": "Obteniendo los datos del torrent de los pares…", "x": 221.2, "y": 203.0, "w": 257.5, "h": 16.0},
+{"role": "TextRun", "label": "Obteniendo los datos del torrent de los pares…", "x": 221.5, "y": 203.0, "w": 257.5, "h": 16.0},
+{"role": "Label", "label": "Hasta un minuto", "x": 304.2, "y": 225.0, "w": 91.7, "h": 16.0},
+{"role": "TextRun", "label": "Hasta un minuto", "x": 304.0, "y": 225.0, "w": 91.7, "h": 16.0},
+{"role": "Button", "label": "Cancelar", "x": 312.0, "y": 370.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 404.0, "y": 370.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 496.0, "y": 370.0, "w": 84.0, "h": 28.0}
+]

@@ -61,6 +61,9 @@ pub struct TorrentView {
     pub files: Vec<TorrentFile>,
     pub pieces_have: u32,
     pub pieces: u32,
+    /// Which parts of the torrent it has, in order, for the Download window's bar (`torrent::piece_map`); empty
+    /// while it isn't in the engine.
+    pub piece_map: Vec<bool>,
     /// Bytes sent to others over every run.
     pub uploaded: u64,
     /// Uploaded over the chosen files' size.
@@ -284,8 +287,12 @@ impl Manager {
         if let Some(d) = self.inner.torrents.details.lock().unwrap().get(hash) {
             return Some(d.clone());
         }
+        // Kept once read: the list asks for a torrent's files on every frame.
         let d = Details::from_file(&std::fs::read(self.torrent_file(id)).ok()?).ok()?;
-        (d.hash == hash).then_some(d)
+        (d.hash == hash).then(|| {
+            self.inner.torrents.details.lock().unwrap().insert(d.hash.clone(), d.clone());
+            d
+        })
     }
 
     /// Runs a torrent download until it finishes, fails or is paused (`start`).
@@ -653,7 +660,8 @@ impl Manager {
             (Some(run), Some(e)) => Some(e.status(&run.torrent)),
             _ => None,
         };
-        let chosen = te.chosen.clone().unwrap_or_else(|| all(&details));
+        // A set: a torrent of thousands of files is asked for on every frame.
+        let chosen: std::collections::HashSet<usize> = te.chosen.clone().unwrap_or_else(|| all(&details)).into_iter().collect();
         let files = details
             .files
             .iter()
@@ -674,6 +682,7 @@ impl Manager {
             files,
             pieces_have: status.as_ref().map_or(if finished { details.pieces } else { 0 }, |s| s.pieces_have),
             pieces: details.pieces,
+            piece_map: status.as_ref().map(|s| s.piece_map.clone()).unwrap_or_default(),
             uploaded,
             ratio: if size > 0 { uploaded as f64 / size as f64 } else { 0.0 },
             line: status.as_ref().map(crate::torrent::status_line).unwrap_or_default(),
@@ -710,7 +719,7 @@ impl Manager {
             }
             _ if te.uploaded > 0 => {
                 let size = row.size.unwrap_or(0).max(1);
-                let ratio = format!("{:.1}", te.uploaded as f64 / size as f64);
+                let ratio = format!("{:.1}", te.uploaded as f64 / size as f64).replace('.', &crate::language::text("number.decimal"));
                 row.status_text = crate::language::text_with("torrent.shared", &[("ratio", &ratio)]);
             }
             _ => {}

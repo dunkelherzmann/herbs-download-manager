@@ -1,7 +1,8 @@
 //! New Download (§5.1, design/desktop/new-download.png): Link, Mirrors, Name, Save to, Connections, Size, Stream, and
 //! Cancel · Add · Download. Half a second after the link stops changing its server is asked about it (A6); a
 //! resumable file starts downloading at once into the chosen folder, and Add or Download adopts what's in
-//! (enhancements.md); Cancel throws it away.
+//! (enhancements.md); Cancel throws it away. A magnet link or a `.torrent` shows the torrent's files to tick instead
+//! (§19, `super::torrent::add`).
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -49,6 +50,8 @@ pub struct NewDownload {
     /// Add (false) or Download (true) pressed while the link was still being asked about: done once it answers,
     /// so a web page lists its files rather than being downloaded itself.
     waiting: Option<bool>,
+    /// The link is a torrent: its details and the files ticked.
+    torrent: Option<super::torrent::add::TorrentAdd>,
 }
 
 impl NewDownload {
@@ -72,12 +75,17 @@ impl NewDownload {
             early: None,
             focus: true,
             waiting: None,
+            torrent: None,
         };
         if let Some(l) = link {
             w.link = l;
             w.changed = Some(Instant::now() - SETTLE);
         }
         w
+    }
+
+    fn is_torrent(&self) -> bool {
+        hd_core::manager::is_torrent_link(self.link.trim())
     }
 
     fn is_stream(&self) -> bool {
@@ -89,6 +97,7 @@ impl NewDownload {
         self.page = false;
         self.waiting = None;
         self.probe = None;
+        self.torrent = None;
         self.drop_early();
         self.changed = Some(Instant::now());
         if !self.is_stream() {
@@ -111,7 +120,10 @@ impl NewDownload {
         {
             self.changed = None;
             self.asked = url.clone();
-            if hd_core::links::find(&url).is_empty() {
+            if self.is_torrent() {
+                self.size_text.clear();
+                self.torrent = Some(super::torrent::add::TorrentAdd::ask(ctx, &self.manager, &url));
+            } else if hd_core::links::find(&url).is_empty() {
                 self.size_text.clear();
             } else {
                 self.size_text = text("desktop.add.checking");
@@ -120,6 +132,9 @@ impl NewDownload {
             }
         } else if let Some(at) = self.changed {
             ctx.request_repaint_after(SETTLE.saturating_sub(at.elapsed()));
+        }
+        if let Some(t) = &mut self.torrent {
+            t.poll();
         }
         if let Some(answer) = self.probe.as_ref().and_then(Job::take) {
             self.probe = None;
@@ -206,22 +221,49 @@ impl NewDownload {
         Some(Action::Add { links: vec![link], folder: self.folder.clone(), connections: self.connections, start })
     }
 
+    /// The torrent's details, while the link is a torrent (the tests look at them).
+    pub fn torrent(&self) -> Option<&super::torrent::add::TorrentAdd> {
+        self.torrent.as_ref()
+    }
+
+    pub fn torrent_mut(&mut self) -> Option<&mut super::torrent::add::TorrentAdd> {
+        self.torrent.as_mut()
+    }
+
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Action> {
         self.poll(ui.ctx());
         let mut action = None;
         let width = ui.available_width() - LABELS - ui.spacing().item_spacing.x;
         let gap = 8.0;
+        let torrent = self.is_torrent();
+        // A torrent's link wraps to show all of it (a magnet link is long); Return still adds rather than starting a
+        // new line, and a pasted line break is taken out.
+        let link_id = ui.make_persistent_id("link");
+        if torrent && ui.memory(|m| m.has_focus(link_id)) && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            action = self.submit_torrent(true);
+        }
         widgets::form_row(ui, &text("desktop.add.link"), LABELS, |ui| {
-            let link = widgets::field(ui, egui::TextEdit::singleline(&mut self.link).hint_text(LINK_HINT).desired_width(width), &text("desktop.add.link"));
+            let edit = if torrent {
+                egui::TextEdit::multiline(&mut self.link).desired_rows(1)
+            } else {
+                egui::TextEdit::singleline(&mut self.link)
+            };
+            let link = widgets::field(ui, edit.id(link_id).hint_text(LINK_HINT).desired_width(width), &text("desktop.add.link"));
             if self.focus {
                 link.request_focus();
                 self.focus = false;
             }
             if link.on_hover_text(text("desktop.add.link.hover")).changed() {
+                if self.link.contains(['\n', '\r']) {
+                    self.link = self.link.replace(['\n', '\r'], "");
+                }
                 self.link_changed();
             }
         });
         ui.add_space(gap);
+        if torrent {
+            return action.or_else(|| self.torrent_ui(ui, width));
+        }
         widgets::form_row(ui, &text("desktop.add.mirrors"), LABELS, |ui| {
             widgets::field(ui, egui::TextEdit::multiline(&mut self.mirrors).hint_text(text("desktop.add.mirrors.hint")).desired_rows(3).desired_width(width), &text("desktop.add.mirrors"))
                 .on_hover_text(text("desktop.add.mirrors.hover"));
@@ -288,6 +330,71 @@ impl NewDownload {
             action = self.submit(start);
         }
         action
+    }
+}
+
+impl NewDownload {
+    /// The torrent's part of the window: its files, Save to, and Cancel · Add · Download.
+    fn torrent_ui(&mut self, ui: &mut Ui, width: f32) -> Option<Action> {
+        let mut action = None;
+        let failed = match &mut self.torrent {
+            Some(t) => {
+                t.ui(ui, LABELS, width, &mut self.folder);
+                t.error.is_some()
+            }
+            // Not asked yet: the link is still settling.
+            None => false,
+        };
+        let why = match &mut self.torrent {
+            Some(t) => t.not_ready(&self.folder),
+            None => Some(text("torrentWindow.waitingWhy")),
+        };
+        if let (Some(w), false) = (&why, failed)
+            && self.torrent.as_ref().is_some_and(|t| t.details.is_some())
+        {
+            ui.add_space(4.0);
+            widgets::form_row(ui, "", LABELS, |ui| {
+                ui.label(egui::RichText::new(w).color(crate::theme::of(ui).danger));
+            });
+        }
+        ui.add_space(14.0);
+        widgets::bottom_row(ui, |ui| {
+            // No details came: only Cancel (torrent-add-magnet, 2).
+            if !failed {
+                let ready = why.is_none();
+                let dimmed = |hover: String| text_with("desktop.download.dimmed", &[("hover", &hover), ("why", why.as_deref().unwrap_or(""))]);
+                let download_hover = crate::text::keyed(&text("desktop.add.downloadIt.hover"));
+                let download = if ready { widgets::default_button(ui, &text("desktop.add.download")) } else { ui.add_enabled(false, egui::Button::new(text("desktop.add.download")).min_size(widgets::BUTTON_SIZE)) };
+                if download.on_hover_text(&download_hover).on_disabled_hover_text(dimmed(download_hover.clone())).clicked() {
+                    action = self.submit_torrent(true);
+                }
+                let add_hover = text("desktop.add.addIt.hover");
+                let add = ui.add_enabled(ready, egui::Button::new(text("desktop.add.add")).min_size(widgets::BUTTON_SIZE));
+                if add.on_hover_text(&add_hover).on_disabled_hover_text(dimmed(add_hover.clone())).clicked() {
+                    action = self.submit_torrent(false);
+                }
+            }
+            // With nothing else to do, Cancel is the default (Return presses it).
+            let cancel = if failed { widgets::default_button(ui, &text("desktop.add.cancel")) } else { widgets::button(ui, &text("desktop.add.cancel")) };
+            if cancel.on_hover_text(text("desktop.add.cancel.hover")).clicked() {
+                action = Some(Action::Close);
+            }
+        });
+        if action.is_none() && !ui.ctx().egui_wants_keyboard_input() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            action = if failed { Some(Action::Close) } else { self.submit_torrent(true) };
+        }
+        action
+    }
+
+    /// Adds the torrent with the files ticked, and closes; nothing while it can't be added yet.
+    fn submit_torrent(&mut self, start: bool) -> Option<Action> {
+        let folder = self.folder.clone();
+        let t = self.torrent.as_mut()?;
+        if t.not_ready(&folder).is_some() {
+            return None;
+        }
+        t.add(&self.manager, &folder, start)?;
+        Some(Action::Close)
     }
 }
 

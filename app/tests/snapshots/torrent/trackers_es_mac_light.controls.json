@@ -1,0 +1,21 @@
+[
+{"role": "Image", "label": "Partes descargadas del archivo", "x": 20.0, "y": 16.0, "w": 640.0, "h": 16.0},
+{"role": "Label", "label": "37%", "x": 20.0, "y": 46.0, "w": 50.0, "h": 28.5},
+{"role": "TextRun", "label": "37%", "x": 20.0, "y": 46.0, "w": 50.0, "h": 28.5},
+{"role": "Label", "label": "1,4 GB / 3,7 GB · ↓ 2,1 MB/s · ↑ 180 KB/s\u000a14 pares (3 enviando)", "x": 78.0, "y": 46.0, "w": 227.7, "h": 32.0},
+{"role": "TextRun", "label": "1,4 GB / 3,7 GB · ↓ 2,1 MB/s · ↑ 180 KB/s\u000a", "x": 78.0, "y": 46.0, "w": 227.7, "h": 16.0},
+{"role": "Button", "label": "Pausar", "x": 484.0, "y": 46.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Cerrar", "x": 576.0, "y": 46.2, "w": 84.0, "h": 28.0},
+{"role": "TextRun", "label": "14 pares (3 enviando)", "x": 78.0, "y": 62.0, "w": 122.2, "h": 16.0},
+{"role": "Tab", "label": "Datos", "x": 116.0, "y": 96.0, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Archivos", "x": 206.0, "y": 96.0, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Pares", "x": 296.0, "y": 96.0, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Trackers", "x": 386.0, "y": 96.0, "w": 88.0, "h": 26.0},
+{"role": "Tab", "label": "Opciones", "x": 476.0, "y": 96.0, "w": 88.0, "h": 26.0},
+{"role": "Label", "label": "Dirección", "x": 38.0, "y": 159.0, "w": 53.3, "h": 16.0},
+{"role": "TextRun", "label": "Dirección", "x": 38.0, "y": 159.0, "w": 53.3, "h": 16.0},
+{"role": "Label", "label": "udp://tracker.example.org:1337", "x": 38.0, "y": 185.0, "w": 174.1, "h": 16.0},
+{"role": "Label", "label": "https://tracker.example.net/announce", "x": 38.0, "y": 215.0, "w": 208.8, "h": 16.0},
+{"role": "Label", "label": "También llegan pares de la DHT y de otros pares", "x": 33.0, "y": 427.0, "w": 268.9, "h": 16.0},
+{"role": "TextRun", "label": "También llegan pares de la DHT y de otros pares", "x": 33.0, "y": 427.0, "w": 268.9, "h": 16.0}
+]

@@ -72,6 +72,28 @@ pub fn paint(painter: &Painter, rect: Rect, row: &Row, segments: &[Segment], col
     }
 }
 
+/// Paints a torrent's bar in `rect`: the track, and green where it has the pieces, one part per piece or run of
+/// pieces (`hd_core::torrent::piece_map`), side by side parts joined into one.
+pub fn paint_map(painter: &Painter, rect: Rect, map: &[bool], colors: Colors) {
+    let radius = (rect.height() / 2.0).min(4.0);
+    painter.rect_filled(rect, radius, colors.track);
+    let clip = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let x = |i: usize| rect.left() + rect.width() * i as f32 / map.len().max(1) as f32;
+    let mut i = 0;
+    while i < map.len() {
+        if !map[i] {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < map.len() && map[i] {
+            i += 1;
+        }
+        // At least a point wide, so a lone piece of thousands still shows.
+        clip.rect_filled(Rect::from_x_y_ranges(x(start)..=x(i).max(x(start) + 1.0), rect.y_range()), 0.0, colors.done);
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Colors {
     pub track: Color32,

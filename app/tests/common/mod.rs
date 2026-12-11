@@ -150,6 +150,8 @@ pub struct State {
     /// The round of retries the queue waits for (§11.2), and each waiting download's status hover.
     pub retry: Option<hd_core::manager::RetryRound>,
     pub retry_hovers: std::collections::HashMap<u64, String>,
+    /// Torrents (§19), by id, as their windows show them.
+    pub torrents: std::collections::HashMap<u64, hd_core::manager::TorrentView>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -321,6 +323,24 @@ impl Engine for Fake {
         let s = self.0.lock().unwrap();
         let row = s.rows.iter().find(|r| r.id == id)?.clone();
         Some(detail_of(row, s.segments.get(&id).cloned().unwrap_or_default(), s.speed_limit.get(&id).copied(), s.checksum.get(&id).cloned()))
+    }
+    fn torrent(&self, id: u64) -> Option<hd_core::manager::TorrentView> {
+        self.0.lock().unwrap().torrents.get(&id).cloned()
+    }
+    fn choose_torrent_files(&self, id: u64, chosen: &[usize]) -> Result<(), String> {
+        self.call(format!("choose_torrent_files {id} {chosen:?}"));
+        if let Some(t) = self.0.lock().unwrap().torrents.get_mut(&id) {
+            for f in &mut t.files {
+                f.chosen = chosen.contains(&f.index);
+            }
+        }
+        Ok(())
+    }
+    fn stop_sharing(&self, id: u64) {
+        self.call(format!("stop_sharing {id}"));
+        if let Some(t) = self.0.lock().unwrap().torrents.get_mut(&id) {
+            t.sharing = false;
+        }
     }
     fn set_speed_limit(&self, id: u64, limit: Option<u64>) {
         self.call(format!("set_speed_limit {id} {limit:?}"));

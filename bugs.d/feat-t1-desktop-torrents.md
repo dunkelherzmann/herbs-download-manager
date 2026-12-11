@@ -1,0 +1,3 @@
+- [ ] 2026-12-11: **Download window, Spanish: the Mirrors tab's State cell is cut short on Linux and Windows.** *Found in review* (the Designer, round 4 of T1's torrent windows). An ordinary download's Mirrors tab in Spanish shows "Archivo disti…" in the State column on Linux and Windows (`download/mirrors_es_{linux,windows}_*.png`); it fits on the Mac, where the font is narrower. Already so on main. Fix: a State column wide enough for the longest Spanish state on every system's font, or a shorter Spanish word. <!-- humanize: ok -->
+  - [ ] Linux
+  - [ ] Windows

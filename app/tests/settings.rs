@@ -9,6 +9,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotResults};
 use hd_core::manager::Manager;
 use hd_core::scratch::Scratch;
+use hd_core::torrent::AfterFinish;
 use hd_core::settings::{TakeoverMode, WhenFileExists};
 use hdm_app::text::settings as t;
 use hdm_app::windows::settings::{Login, Page, SettingsWindow};
@@ -135,9 +136,17 @@ fn every_page_is_pictured_in_light_and_dark() {
         ("queue", Page::Queue),
         ("streams", Page::Streams),
         ("browser_empty", Page::Browser),
+        ("torrents", Page::Torrents),
     ] {
         both(name, &mut results, p, true, |_| {});
     }
+    // The After a torrent finishes menu open, with an item's hover text beside it.
+    both("hover_torrents_menu", &mut results, Page::Torrents, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "After a torrent finishes").click();
+        h.run_steps(2);
+        h.get_by_label(t::AFTER_UNTIL_STOPPED).hover();
+        h.run_steps(4);
+    });
     both("general_test_copy", &mut results, Page::General, false, |_| {});
     both("general_checking", &mut results, Page::General, true, |h| {
         h.state_mut().window.checking = true;
@@ -276,7 +285,7 @@ fn every_new_control_explains_itself_in_its_hover() {
     for (name, role, label) in general {
         both(name, &mut results, Page::General, true, |h| hover(h, role, label));
     }
-    for page in [Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser] {
+    for page in [Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents] {
         let name = format!("hover_page_{}", page.title().to_lowercase().replace(' ', "_"));
         both(&name, &mut results, Page::General, true, |h| hover(h, Some(Role::Tab), page.title()));
     }
@@ -308,7 +317,7 @@ fn every_new_control_explains_itself_in_its_hover() {
 }
 
 #[test]
-fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
+fn the_seven_pages_are_in_their_row_and_each_shows_its_rows() {
     let m = manager("rows");
     let mut h = alone(&m, Theme::Light);
     let pages: Vec<(Page, Vec<&str>)> = vec![
@@ -318,6 +327,7 @@ fn the_six_pages_are_in_their_row_and_each_shows_its_rows() {
         (Page::Queue, vec![t::AT_ONCE, t::SCHEDULER, t::ON, t::WHEN_DONE, t::FAILED, t::RETRY_FAILED, t::RETRY_UP_TO, t::RETRY_WAIT]),
         (Page::Streams, vec![t::QUALITY, t::SOUND, t::SUBTITLES]),
         (Page::Browser, vec![t::TAKE_OVER_HEADING, t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::FILE_TYPES, t::NO_TYPES_ALL, t::TYPES_HELP, t::FROM_BROWSERS, t::NO_BROWSERS, t::EXTENSION]),
+        (Page::Torrents, vec![t::AFTER_FINISH, t::UPLOAD_LIMIT, t::UPLOAD_LIMIT_HELP]),
     ];
     for (p, labels) in pages {
         page(&mut h, p);
@@ -550,6 +560,34 @@ fn limit_to_saves_500_kb_a_second_and_untick_takes_it_away() {
     h.get_by_label(t::LIMIT_TO).click();
     h.run_steps(2);
     assert_eq!(m.settings().speed_limit, None);
+}
+
+#[test]
+fn share_until_stopped_is_chosen_from_its_menu() {
+    let m = manager("after-finish");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Torrents);
+    assert_eq!(m.settings().torrents.after_finish, AfterFinish::ShareToRatio, "the default");
+    h.get_by_role_and_label(Role::ComboBox, "After a torrent finishes").click();
+    h.run_steps(2);
+    h.get_by_label(t::AFTER_UNTIL_STOPPED).click();
+    h.run_steps(2);
+    assert_eq!(m.settings().torrents.after_finish, AfterFinish::ShareUntilStopped);
+}
+
+#[test]
+fn the_upload_limit_saves_500_kb_a_second_and_untick_takes_it_away() {
+    let m = manager("upload-limit");
+    let port = m.settings().torrents.port;
+    let mut h = alone_with(&m, Theme::Light, true, Page::Torrents);
+    assert!(h.get_by_label(t::UPLOAD_LIMIT_FIELD).accesskit_node().is_disabled(), "dimmed until ticked");
+    h.get_by_label(t::LIMIT_TO).click();
+    h.run_steps(2);
+    assert_eq!(m.settings().torrents.upload_limit, Some(500_000));
+    h.get_by_label(t::LIMIT_TO).click();
+    h.run_steps(2);
+    assert_eq!(m.settings().torrents.upload_limit, None);
+    assert_eq!(m.settings().speed_limit, None, "downloading's limit is Connections'");
+    assert_eq!(m.settings().torrents.port, port, "the port is left alone");
 }
 
 #[test]

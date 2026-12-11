@@ -257,11 +257,19 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, width: f32, add: impl FnOnce(&mut U
 pub struct Tick<'a> {
     on: &'a mut bool,
     label: String,
+    /// Some of what it stands for is ticked (a folder of a torrent's files): drawn with a dash.
+    partly: bool,
 }
 
 impl<'a> Tick<'a> {
     pub fn new(on: &'a mut bool, label: impl Into<String>) -> Tick<'a> {
-        Tick { on, label: label.into() }
+        Tick { on, label: label.into(), partly: false }
+    }
+
+    /// A box that stands for several (a folder of files): with a dash while only some of them are ticked.
+    pub fn partly(mut self, partly: bool) -> Tick<'a> {
+        self.partly = partly;
+        self
     }
 }
 
@@ -286,7 +294,11 @@ impl egui::Widget for Tick<'_> {
             let p = theme::of(ui);
             let tick_box = egui::Rect::from_center_size(egui::pos2(rect.left() + side / 2.0, rect.center().y), vec2(side, side));
             let painter = ui.painter();
-            if on {
+            if self.partly && !on {
+                painter.rect_filled(tick_box, 4.0, theme::accent(dark));
+                let c = tick_box.center();
+                painter.line_segment([c + vec2(-3.5, 0.0), c + vec2(3.5, 0.0)], egui::Stroke::new(1.8, Color32::WHITE));
+            } else if on {
                 painter.rect_filled(tick_box, 4.0, theme::accent(dark));
                 let c = tick_box.center();
                 painter.line(vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.2), c + vec2(4.0, -3.4)], egui::Stroke::new(1.8, Color32::WHITE));
@@ -325,12 +337,23 @@ pub fn sort_mark(ui: &mut Ui, ascending: bool, color: Color32) {
 /// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).
 pub fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     let p = theme::of(ui);
-    egui::Frame::new().stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+    // On the list colour, as the main list is, so the rows' stripes show against it on every system.
+    egui::Frame::new().fill(p.content).stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
         ui.set_min_size(vec2(ui.available_width(), height - 2.0));
         ui.set_max_height(height - 2.0);
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
         add(ui);
     });
+}
+
+/// Readies a `framed` list of `rows` rows of 24 under a title row: its stripes reach the frame's line, never over it
+/// (the frame's margin is 4 by 1), with no fade at the bottom. Returns whether it must scroll (and keep room for the
+/// bar): only when its rows don't all fit, so otherwise the stripes run to the frame.
+pub fn list_room(ui: &mut Ui, rows: usize) -> bool {
+    ui.set_clip_rect(ui.max_rect().expand2(vec2(4.0, 1.0)).intersect(ui.clip_rect()));
+    ui.spacing_mut().scroll.fade.strength = 0.0;
+    let spacing = ui.spacing().item_spacing.y;
+    (rows + 1) as f32 * (24.0 + spacing) - spacing > ui.available_height() + 0.5
 }
 
 /// A short line between titles where the columns meet, and one under the title row across the list.

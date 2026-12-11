@@ -1092,16 +1092,22 @@ impl MainWindow {
                         let r = &shown[row.index()];
                         row.set_selected(selection.contains(r.id));
                         let name_at = columns.iter().position(|c| *c == Column::Name);
+                        // Asked once a row: a torrent's name, Connections and Status hover differ (§19).
+                        let torrent = window.engine.torrent(r.id);
                         for (i, c) in columns.iter().enumerate() {
                             row.col(|ui| {
                                 if window.mirror_row == Some(r.id) && name_at.is_some_and(|n| i > n) {
                                     return;
                                 }
                                 if *c == Column::Name {
-                                    name_cell(ui, r, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
+                                    let many_files = torrent.as_ref().is_some_and(|t| t.files.len() > 1);
+                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
                                 }
-                                let text = list::cell_text(*c, r, now, home.as_deref());
+                                let text = match (*c, &torrent) {
+                                    (Column::Connections, Some(_)) => list::torrent_peers(r),
+                                    _ => list::cell_text(*c, r, now, home.as_deref()),
+                                };
                                 let mut rich = RichText::new(&text);
                                 if *c == Column::Status && matches!(r.status, Status::Failed(_)) {
                                     rich = rich.color(palette.danger);
@@ -1110,13 +1116,22 @@ impl MainWindow {
                                     rich = rich.color(palette.secondary);
                                 }
                                 let label = ui.add(egui::Label::new(rich).truncate());
-                                if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
+                                // A torrent's peers in full: "14 peers (3 sending)".
+                                if *c == Column::Connections && torrent.is_some() && text != r.connections_text {
+                                    label.on_hover_text(&r.connections_text);
+                                } else if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
                                     // A failed download waiting for its round: its reason and when the round starts (read
                                     // only while the hover text shows).
                                     let failed = *c == Column::Status && matches!(r.status, Status::Failed(_));
                                     label.on_hover_ui(|ui| {
                                         let retry = if failed { window.engine.retry_hover(r.id) } else { None };
-                                        ui.label(retry.as_deref().unwrap_or(&text));
+                                        // A torrent's status then its transfer line (P18).
+                                        let line = torrent.as_ref().filter(|t| *c == Column::Status && !t.line.is_empty());
+                                        match (retry, line) {
+                                            (Some(retry), _) => ui.label(retry),
+                                            (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
+                                            (None, None) => ui.label(&text),
+                                        };
                                     });
                                 }
                             });
@@ -1132,7 +1147,7 @@ impl MainWindow {
                         if response.secondary_clicked() {
                             right_clicked = Some(r.id);
                         }
-                        response.context_menu(|ui| context_menu(ui, f, system, command));
+                        response.context_menu(|ui| context_menu(ui, f, system, window.engine.as_ref(), command));
                     });
                 });
             // Rows as the list shows them: inside its columns and below its titles.
@@ -2031,6 +2046,11 @@ impl MainWindow {
             Rename => self.open_window(Window::Rename),
             MoveTo => self.open_window(Window::MoveTo),
             Note => self.open_window(Window::Note),
+            StopSharing => {
+                if let (1, Some(r)) = (selected.len(), selected.first()) {
+                    self.engine.stop_sharing(r.id);
+                }
+            }
             DeleteSelected => self.ask_delete(selected.to_vec(), false),
             DeleteFinished => self.ask_delete(self.rows.iter().filter(|r| r.status == Status::Finished).cloned().collect(), false),
             DeleteUnfinished => self.ask_delete(self.rows.iter().filter(|r| r.status != Status::Finished).cloned().collect(), false),
@@ -2331,13 +2351,39 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     if narrow {
         ctx.global_style_mut(|style| style.spacing.tooltip_width = response.rect.width().clamp(MENU_HOVER_MIN, wide));
     }
-    let clicked = response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked();
+    let clicked = hover_beside_menu(ui, response, &hover, &disabled).clicked();
     if narrow {
         ctx.global_style_mut(|style| style.spacing.tooltip_width = wide);
     }
     if clicked {
         *command = Some(c);
     }
+}
+
+/// A menu item's hover text beside its menu, level with the item: right of a context menu, left of the ☰ menu's
+/// (it's at the window's right edge), the other side where there's no room; never over the menu's own items (main-torrent.png). Read aloud as `on_hover_text`'s is.
+fn hover_beside_menu(ui: &Ui, response: egui::Response, hover: &str, disabled: &str) -> egui::Response {
+    if response.ctx.has_accesskit_node(response.id) {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            if node.description().is_none() {
+                node.set_description(hover);
+            }
+        });
+    }
+    let (tooltip, text) = if response.enabled() { (egui::Tooltip::for_enabled(&response), hover) } else { (egui::Tooltip::for_disabled(&response), disabled) };
+    // The menu's frame, at the item's height.
+    let margin = ui.style().spacing.menu_margin;
+    let across = ui.max_rect().x_range().expand(f32::from(margin.left.max(margin.right)));
+    let anchor = egui::Rect::from_x_y_ranges(across, response.rect.y_range());
+    let mut tooltip = tooltip;
+    // The ☰ menu sits at the window's right edge and opens its submenus to its left: its hovers go left first.
+    let (first, other) = if WRAP_HOVERS.get() { (egui::RectAlign::LEFT_START, &[egui::RectAlign::RIGHT_START]) } else { (egui::RectAlign::RIGHT_START, &[egui::RectAlign::LEFT_START]) };
+    tooltip.popup = tooltip.popup.anchor(anchor).align(first).align_alternatives(other);
+    tooltip.show(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.add(egui::Label::new(text));
+    });
+    response
 }
 
 thread_local! {
@@ -2377,7 +2423,7 @@ fn drop_place(titles: &[(Column, egui::Rect)], x: f32) -> (f32, Option<Column>) 
 
 /// The context menu of the selected downloads (§4.1, as the Mac builds it): Rename and Move To only for one finished
 /// download, Note for one, Connections only while none is finished; the rest dimmed when they don't apply.
-fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>) {
+fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command: &mut Option<Command>) {
     menu_style(ui);
     ui.set_min_width(220.0);
     let rows = f.selected;
@@ -2412,12 +2458,25 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, command: &mut Option<Command>
     item(ui, Command::MoveTo, command);
     item(ui, Command::Note, command);
     ui.separator();
-    item(ui, Command::Resume, command);
-    item(ui, Command::Pause, command);
+    // One torrent: no mirrors or connections of its own (§19 of Part I). While it shares, Stop Sharing takes the place
+    // of Resume and Pause (main-torrent.png), its hover naming the ratio the row will read (P19).
+    let torrent = match rows {
+        [r] => engine.torrent(r.id),
+        _ => None,
+    };
+    if let Some(ratio) = torrent.as_ref().filter(|t| t.sharing).map(|t| t.ratio) {
+        let hover = fill(t::STOP_SHARING_HOVER, &[("ratio", &format!("{ratio:.1}"))]);
+        menu_item_hover(ui, Command::StopSharing, f, s, None, Some(hover), command);
+    } else {
+        item(ui, Command::Resume, command);
+        item(ui, Command::Pause, command);
+    }
     item(ui, Command::Restart, command);
-    ui.separator();
-    item(ui, Command::AddMirror, command);
-    if !rows.iter().any(|r| r.status == Status::Finished) {
+    if torrent.is_none() {
+        ui.separator();
+        item(ui, Command::AddMirror, command);
+    }
+    if torrent.is_none() && !rows.iter().any(|r| r.status == Status::Finished) {
         submenu(ui, t::CONNECTIONS, |ui| {
             item(ui, Command::AddConnection, command);
             item(ui, Command::RemoveConnection, command);
@@ -2472,10 +2531,12 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
 }
 
 /// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
-fn name_cell(ui: &mut Ui, r: &Row, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
+fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
     let rect = ui.available_rect_before_wrap();
     let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
-    icons::paint(ui.painter(), icon_rect, 15.0, Icon::of_kind(r.kind), palette.secondary);
+    // A torrent of several files is a folder (P18).
+    let icon = if many_files { Icon::Folder } else { Icon::of_kind(r.kind) };
+    icons::paint(ui.painter(), icon_rect, 15.0, icon, palette.secondary);
     let name = |ui: &mut Ui| {
         let label = ui.add(egui::Label::new(&r.name).truncate());
         label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));

@@ -81,7 +81,7 @@ impl Column {
         match self {
             Column::Name => 220.0,
             Column::Note => 92.0,
-            Column::Status => 124.0,
+            Column::Status => 196.0,
             Column::Size => 116.0,
             Column::Speed => 68.0,
             Column::TimeLeft => 64.0,
@@ -142,11 +142,12 @@ fn month(m: u32) -> String {
     }
 }
 
-/// A folder as the Mac shows it: the home folder as ~.
+/// A folder as the Mac shows it: the home folder as ~, and / between the folders under it on every system (never
+/// "~/Downloads\\Movies" on Windows).
 pub fn tilde(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => format!("~/{}", rest.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join("/")),
         None => path.display().to_string(),
     }
 }
@@ -183,6 +184,14 @@ pub fn cell_text(column: Column, r: &Row, now: i64, home: Option<&Path>) -> Stri
         Column::Finished => date_text(r.finished, now),
         Column::Location => tilde(&r.folder, home),
     }
+}
+
+/// A torrent's Connections cell: "14 peers", with "14 peers (3 sending)" left to its hover text (main-torrent.png).
+pub fn torrent_peers(r: &Row) -> String {
+    if r.connections_text.is_empty() || r.connections_sort == 0 {
+        return r.connections_text.clone();
+    }
+    crate::text::plural("torrentWindow.peerCount", u64::from(r.connections_sort), &[])
 }
 
 /// The bar under a name: shown while a download is unfinished and has something to show.

@@ -62,6 +62,8 @@ pub enum Command {
     AddConnection,
     RemoveConnection,
     CopyLink,
+    /// A sharing torrent stops sending to others; its row then reads Finished · shared {ratio}×.
+    StopSharing,
 }
 
 /// The windows of later stages. Their commands are in place and open a note saying so, so none does nothing.
@@ -152,7 +154,7 @@ impl Command {
             Open | OpenWith | OpenWithApp(_) | ShowInFolder => rule(one_file, t::WHY_ONE_FILE),
             Rename if f.typing => Some(t::WHY_TYPING),
             Rename | MoveTo => rule(one_file && sel[0].status == Status::Finished, t::WHY_ONE_FINISHED_FILE),
-            Note | AddMirror => rule(sel.len() == 1, t::WHY_ONE),
+            Note | AddMirror | StopSharing => rule(sel.len() == 1, t::WHY_ONE),
             AddConnection | RemoveConnection if sel.len() != 1 || sel[0].status == Status::Finished => Some(t::WHY_ONE_UNFINISHED),
             AddConnection => rule(sel[0].allowed_connections < 32, t::WHY_MOST_CONNECTIONS),
             RemoveConnection => rule(sel[0].allowed_connections > 1, t::WHY_ONE_CONNECTION),
@@ -225,6 +227,7 @@ impl Command {
             AddConnection => t::ADD_CONNECTION,
             RemoveConnection => t::REMOVE_CONNECTION,
             CopyLink => t::COPY_LINK,
+            StopSharing => t::STOP_SHARING,
         }
     }
 
@@ -281,6 +284,8 @@ impl Command {
             AddConnection => t::ADD_CONNECTION_HOVER,
             RemoveConnection => t::REMOVE_CONNECTION_HOVER,
             CopyLink => t::COPY_LINK_HOVER,
+            // The menu fills in the torrent's ratio (`context_menu`).
+            StopSharing => t::STOP_SHARING_HOVER,
         };
         text.to_string()
     }

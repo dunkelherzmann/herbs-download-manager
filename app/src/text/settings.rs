@@ -17,6 +17,8 @@ pub const PAGE_STREAMS: &str = "Streamed Video";
 pub const PAGE_STREAMS_HOVER: &str = "A streamed video's quality, audio language and subtitles";
 pub const PAGE_BROWSER: &str = "Browser";
 pub const PAGE_BROWSER_HOVER: &str = "Which sites' downloads are taken over, and the browser extension";
+pub const PAGE_TORRENTS: &str = "Torrents";
+pub const PAGE_TORRENTS_HOVER: &str = "Torrents: what a finished torrent does, and how fast torrents send";
 
 // General (P2, P3).
 pub const START: &str = "Start:";
@@ -183,3 +185,18 @@ pub const SHOW_EXTENSION: &str = "Show Extension Folder";
 pub const SHOW_EXTENSION_HOVER: &str = "Show the extension that hands Chrome's, Edge's, Brave's, Vivaldi's and Firefox's downloads to the app";
 pub const EXTENSION_HELP: &str = "Chrome, Edge, Brave and Vivaldi load it unpacked;\nFirefox as a temporary add-on.";
 pub const EXTENSION_FAILED: &str = "The extension can't be written to the app's folder";
+
+// Torrents (S25, S26; P21).
+pub const AFTER_FINISH: &str = "After a torrent finishes:";
+pub const AFTER_FINISH_HOVER: &str = "After a torrent finishes: Share until ratio 1.0 goes on sending to others until it has shared as much as it took, then stops";
+pub const AFTER_STOP: &str = "Stop at once";
+pub const AFTER_STOP_HOVER: &str = "Stop at once: a finished torrent stops sending to others as soon as it has its files";
+pub const AFTER_SHARE_RATIO: &str = "Share until ratio 1.0";
+pub const AFTER_SHARE_RATIO_HOVER: &str = "Share until ratio 1.0: a finished torrent goes on sending to others until it has shared as much as it took, then stops";
+pub const AFTER_UNTIL_STOPPED: &str = "Share until stopped";
+pub const AFTER_UNTIL_STOPPED_HOVER: &str = "Share until stopped: a finished torrent goes on sending to others until you press Stop Sharing or quit";
+pub const UPLOAD_LIMIT: &str = "Upload speed limit:";
+pub const UPLOAD_LIMIT_HOVER: &str = "The most torrents send to others, all together";
+pub const UPLOAD_LIMIT_FIELD: &str = "Upload speed limit";
+pub const UPLOAD_LIMIT_UNIT: &str = "Upload speed limit unit";
+pub const UPLOAD_LIMIT_HELP: &str = "Torrents download within the Connections page's speed limit.";

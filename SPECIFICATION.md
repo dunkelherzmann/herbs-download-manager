@@ -917,9 +917,8 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
 
 ## 19. Torrents
 
-The core's torrent engine, built on librqbit 9.1.0 (`core/src/torrent`, `docs/torrents-and-archives.md`). The windows
-that use it come with their own pieces of the work: `design/desktop/mdm-features/spec-proposal.md` §19 has their text
-until then.
+The core's torrent engine, built on librqbit 9.1.0 (`core/src/torrent`, `docs/torrents-and-archives.md`). The
+desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android's in Part III (§5.2).
 
 - **Adding.** A `magnet:` link or a `.torrent` file. A magnet link first gets the torrent's details from peers, up to
   60 seconds ("No peer sent the torrent's details: try again later"); the peers it names itself (`x.pe`) are asked
@@ -929,7 +928,7 @@ until then.
 - **Choosing files.** Only the files chosen are written, also when chosen or unchosen while it runs. A piece shared by
   a chosen file and one not chosen keeps the other file's part in the hidden `.hdparts` folder in the torrent's
   folder, and that part moves into place when its file is chosen later. Progress and size count the chosen files only.
-- **Progress:** bytes and pieces it has, ↓ and ↑ speeds, the peers connected and how many sent something
+- **Progress:** bytes and pieces it has (and which ones, in up to 400 runs of pieces, for a bar of them), ↓ and ↑ speeds, the peers connected and how many sent something
   ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"; "No peers" with none; finished, only "↑ 180 KB/s · …"; nothing
   while paused), and per peer its address, client and speeds.
 - **Checking.** Every piece is checked against the torrent's hash as it arrives. A torrent added again (after a
@@ -1087,12 +1086,12 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 
 | Id | Column | Content |
 |---|---|---|
-| L1 | Name | file icon by type, file name, thin progress bar under the name while unfinished |
-| L2 | Status | Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is being written out and named), Paused 47%, Finished, Failed (reason) |
+| L1 | Name | file icon by type (a folder for a torrent of several files), file name, thin progress bar under the name while unfinished |
+| L2 | Status | Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is being written out and named), Paused 47%, Finished, Failed (reason); a torrent's Sharing · ↑ 180 KB/s and Finished · shared 1.0× (§19 of Part I). A torrent's hover text adds its transfer line ("Downloading 47%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)") |
 | L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none) |
 | L4 | Speed | current speed |
 | L5 | Time Left | estimated time left |
-| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data |
+| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data. A torrent's peers: "14 peers", with "14 peers (3 sending)" in its hover text |
 | L7 | Mirrors | while it runs, sources in use / known ("2 / 3"); otherwise how many of its sources gave it data, of those known ("2 of 3"; a finished download from an older list counts its link) |
 | L8 | Date Added | default sort, newest first; "Today at 10:48", "Yesterday at 09:02" or "3 Nov 2026 at 17:20", in the language in use (L9 too) |
 | L9 | Date Finished | |
@@ -1100,6 +1099,9 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 | L11 | Description | the user's own description (§4.1); shown by default, after Name |
 
 Double-clicking a finished download opens the file; an unfinished one opens its Download window (§6).
+
+The window first opens 1272 by 700 (Status is 196 wide for the torrent texts). On a screen narrower than 1272 plus 40
+it first opens 40 narrower than the screen, so it keeps its borders on a 1280-wide screen; after that its size is kept.
 
 ## 3. Toolbar
 
@@ -1172,6 +1174,11 @@ Yet", dimmed. Open With ▸ lists the apps the system suggests for the file, the
 on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
 desktop's apps, it holds Choose an App…, the desktop's own app chooser.
 
+A torrent's menu has no Add Mirror… or Connections ▸ (it has peers, not mirrors). A sharing torrent's has **Stop
+Sharing** in place of Resume and Pause; its hover text names the ratio the row will then read ("…it reads Finished ·
+shared 0.4×"). A menu item's hover text shows beside the menu, level with the item (left of it where the screen ends),
+never over the menu's items.
+
 **Rename…** (F2 on Linux and Windows), **Move To…** and **Description…** are also in the Main Menu's Tasks; what they do is
 §4.1 of Part I. The description shows in the Description column (L11) and is found by the search (T10).
 
@@ -1181,6 +1188,20 @@ desktop's apps, it holds Choose an App…, the desktop's own app chooser.
 
 A window with the fields of §5.1 (Part I), opened with ⌘N (Ctrl+N), the toolbar's New Download (T1) or File ▸ New
 Download….
+
+**A torrent** (`design/desktop/mdm-features/torrent-add.svg`): a `magnet:` link, or a link or path ending in
+`.torrent`, turns the window into New Download for a torrent. The Link field then wraps a long magnet link over several
+lines (Return still adds; pasted line breaks are dropped). While a magnet link waits for its details a framed panel
+where the tree goes says "Getting the torrent's details from peers…" (up to a minute) under a spinner, with Download
+and Add dimmed. Then it shows Torrent: a magnet glyph, its name, "3.8 GB · 14 files", and Files: the files as a tree
+(Name, Size), as tall as its lines up to 8 and ending on a whole line: folders first with ▸ / ▾ and their size, each
+folder and file with a checkbox and a monochrome icon (a folder, or the file's kind as in the list), all ticked; a folder's box ticks or unticks all it holds and shows a
+dash when only some are ticked. Under the tree: "3.1 GB chosen of 3.8 GB (12 of 14 files)". <!-- humanize: ok --> Save to is the folder the
+torrent's own folder goes in, with a line saying a folder named after the torrent is made there. Download and Add are
+dimmed while no file is ticked ("Tick at least one file"), and while a file of the torrent is already in that folder,
+named in red under the form (§19 of Part I: a new torrent never writes over a file). When the details can't be had
+("No peer sent the torrent's details: try again later", "The torrent file is damaged") the panel says so in red under
+the magnet glyph, and only Cancel is left, as the default button.
 
 ### 5.2 Add from Clipboard (⇧⌘V, or ⌘V in the main window)
 
@@ -1226,6 +1247,18 @@ On Windows the whole path is also kept under 250 characters.
 Opens for a download from the list (double-click or ⌘O). Its title is the file name.
 
 - **Buttons**: Resume / Pause (one toggling button), Close. Closing the window never stops the download.
+- **A torrent** (`design/desktop/mdm-features/torrent-details.svg`) has the tabs Info · Files · Peers · Trackers ·
+  Options (no Connections or Mirrors; asked for one of those, it opens on Info). Its bar shows the pieces it has
+  (green, one mark per piece or run of pieces), and its header the core's transfer line (§19 of Part I) in two lines on every
+  system, the peers on the second ("1.4 GB / 3.8 GB · ↓ 2.1 MB/s · ↑ 180 KB/s", then "14 peers (3 sending)"). **Info** adds Hash: with **Copy**, Pieces: "1,204 of 3,120" (of all the torrent's pieces, so a finished torrent with files left out stays under its total) and Shared: "Shared 1.2 GB
+  · ratio 0.31". **Files** is New Download's tree with a Progress column ("47%", its bar green once the file is all there, "Skipped"
+  for a file not chosen); its
+  boxes choose files while it runs, and unticking the last one is refused ("Tick at least one file"). **Peers** lists
+  Address, Client, ↓ Speed and ↑ Speed ("0 B/s" for a peer not sending; "No peers connected yet. It keeps looking while it runs."), with "Peers that
+  take only encrypted connections are left out" under it. **Trackers** lists their addresses and "Peers also come from
+  the DHT and from other peers" (librqbit gives neither a peer's pieces nor a tracker's status). **Options** has the
+  speed limit and "No checksum to set: every piece is checked against the torrent's hash as it arrives". While it
+  shares, **Stop Sharing** takes Pause's place.
 
 ## 7. Mirrors
 
@@ -1247,7 +1280,7 @@ is kept".
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
 of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them. It
-has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has six pages, chosen in a centred row at its top, and is as tall as the page shown
+has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has seven pages, chosen in a centred row at its top, and is as tall as the page shown
 (`design/desktop/pelican-features/settings-*.png`):
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
@@ -1259,6 +1292,9 @@ has no Site Logins window: a server's login is asked for when a download needs i
 - **Streamed Video**: S13, S14 and S15.
 - **Browser**: under TAKE OVER DOWNLOADS, From sites (S17) and its list (S18), File types (S21) and its list (S22) and
   From browsers (S23) (§13.1), then the browser extension.
+- **Torrents**: S25 (After a torrent finishes: Stop at once, Share until ratio 1.0, Share until stopped) and S26 (Upload
+  speed limit: Limit to, the number, KB/s or MB/s), with "Torrents download within the Connections page's speed limit."
+  under it.
 
 ### 9.2 The system's proxy
 
