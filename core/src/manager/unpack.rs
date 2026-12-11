@@ -298,10 +298,15 @@ impl Manager {
         }
         let folder = dest.parent().map(Path::to_path_buf);
         // The names of the downloads in its folder not finished yet, or to be moved into it once they finish (S31, §21):
-        // a split archive waits for them.
+        // a split archive waits for them. One just finished elsewhere counts until its move is done: it is marked
+        // Finished a moment before its own thread moves it, and two parts finishing at once read each other there.
         let pending: Vec<String> = slots
             .iter()
-            .filter(|s| s.entry.status != Status::Finished)
+            .filter(|s| {
+                let e = &s.entry;
+                e.status != Status::Finished
+                    || super::sorted_folder(e, &settings).is_some_and(|f| !e.dest.as_ref().and_then(|d| d.parent()).is_some_and(|p| crate::names::same_place(p, &f)))
+            })
             .filter(|s| {
                 let e = &s.entry;
                 e.dest.as_ref().map(|d| d.parent().map(Path::to_path_buf)).unwrap_or(Some(e.folder.clone())) == folder

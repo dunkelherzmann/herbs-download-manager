@@ -20,7 +20,8 @@
 //!                                  keep-server-date (on, off), schedule-start and schedule-stop (+MINUTES from the
 //!                                  scheduler's now, HH:MM, or off), when-done (nothing, quit, sleep, shut-down),
 //!                                  stream-quality (highest, or lines such as 1080), sound-language (a code, or own),
-//!                                  subtitles (a code, all, or none)
+//!                                  subtitles (a code, all, or none), move-finished (on, off: S31, finished files
+//!                                  sorted into their category's folder)
 //! clock +SECONDS                   moves the scheduler's clock forward
 //! wait ROW STATE SECONDS           finished, paused, failed, running or waiting
 //! expect ROW CHECK [VALUE]         file-size N, file-date SECONDS, sources N, status-contains TEXT,
@@ -161,6 +162,7 @@ impl Run<'_> {
                     }
                     "look-for-checksum-files" => s.look_for_checksum_files = value == "on",
                     "keep-server-date" => s.keep_server_date = value == "on",
+                    "move-finished" => s.categories.move_finished = value == "on",
                     "schedule-start" | "schedule-stop" => {
                         let minutes = match value.strip_prefix('+') {
                             _ if value == "off" => None,

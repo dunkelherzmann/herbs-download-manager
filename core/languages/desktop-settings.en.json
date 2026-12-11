@@ -34,7 +34,7 @@
   "desktop.settings.categories.types.help": "Without the dot, with spaces between: mp3 m4a",
   "desktop.settings.categories.types.hover": "File types: files of these types go to {name}, unless a category's website takes them first",
   "desktop.settings.categories.taken.one": "{types} is in {other} too: a file type belongs to one category",
-  "desktop.settings.categories.taken.many": "{types} are in {other} too: a file type belongs to one category",
+  "desktop.settings.categories.taken.other": "{types} are in {other} too: a file type belongs to one category",
   "desktop.settings.categories.sites": "Websites:",
   "desktop.settings.categories.sites.help": "A download from these sites comes here, whatever its type; example.com covers its subdomains",
   "desktop.settings.categories.sites.hover": "Websites: downloads from {sites} go to {name}, a PDF as much as a video",

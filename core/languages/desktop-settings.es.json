@@ -34,7 +34,7 @@
   "desktop.settings.categories.types.help": "Sin el punto, separados por espacios: mp3 m4a",
   "desktop.settings.categories.types.hover": "Tipos de archivo: los archivos de estos tipos van a {name}, salvo que antes los tome el sitio web de una categoría",
   "desktop.settings.categories.taken.one": "{types} ya está en {other}: un tipo de archivo pertenece a una sola categoría",
-  "desktop.settings.categories.taken.many": "{types} ya están en {other}: un tipo de archivo pertenece a una sola categoría",
+  "desktop.settings.categories.taken.other": "{types} ya están en {other}: un tipo de archivo pertenece a una sola categoría",
   "desktop.settings.categories.sites": "Sitios web:",
   "desktop.settings.categories.sites.help": "Una descarga de estos sitios viene aquí, sea cual sea su tipo; example.com abarca sus subdominios",
   "desktop.settings.categories.sites.hover": "Sitios web: las descargas de {sites} van a {name}, tanto un PDF como un vídeo",

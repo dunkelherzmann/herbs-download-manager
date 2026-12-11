@@ -56,8 +56,7 @@ fn types_problem(categories: &Categories, index: usize, typed: &str) -> Option<S
         [rest @ .., last] => fill(&text("desktop.main.category.and"), &[("list", &rest.join(", ")), ("last", last)]),
         [] => return None,
     };
-    let key = if names.len() == 1 { "desktop.settings.categories.taken.one" } else { "desktop.settings.categories.taken.many" };
-    Some(fill(&text(key), &[("types", &list), ("other", other)]))
+    Some(crate::text::plural("desktop.settings.categories.taken", names.len() as u64, &[("types", &list), ("other", other)]))
 }
 
 /// Typed websites as kept, or `None` when one isn't a site.

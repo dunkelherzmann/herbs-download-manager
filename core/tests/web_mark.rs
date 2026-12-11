@@ -6,7 +6,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use hd_core::manager::{Manager, NewDownload, Status};
+use hd_core::manager::{NewDownload, Status};
 use hd_core::transfer::Dress;
 use hd_mock::{MockFile, MockServer, pattern};
 
@@ -19,7 +19,7 @@ fn download(label: &str, dress: Option<Dress>) -> (common::Scratch, std::path::P
     std::fs::create_dir_all(dir.join("files")).unwrap();
     let url = s.url("/setup.zip");
     let path = {
-        let m = Manager::open(&dir).unwrap();
+        let m = common::unsorted(&dir);
         let id = m.add(NewDownload { url: url.clone(), folder: dir.join("files"), connections: 2, retries: 1, start: true, dress, ..Default::default() });
         let until = Instant::now() + Duration::from_secs(30);
         loop {

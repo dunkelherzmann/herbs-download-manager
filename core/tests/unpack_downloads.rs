@@ -36,7 +36,7 @@ fn folder(label: &str) -> common::Scratch {
 
 /// The list, with S27 and S28 set and "the Trash" a folder of the test's own.
 fn open(dir: &Path, on: bool, then: Then) -> Manager {
-    let m = Manager::open(dir).unwrap();
+    let m = common::unsorted(dir);
     m.use_trash_folder(&dir.join("Trash"));
     let mut s = m.settings();
     s.unpack.on = on;

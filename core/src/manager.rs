@@ -1655,11 +1655,16 @@ impl Manager {
         let (target, saved_in, folder) = target;
         if let Err(e) = std::fs::create_dir_all(&folder) {
             eprintln!("Categories: couldn't make {}: {e}", folder.display());
+            self.edit_entry(id, |e| e.stays = true);
             return;
         }
         match self.relocate(id, &target) {
             Ok(_) => self.edit_entry(id, |e| e.saved_in = Some(saved_in)),
-            Err(why) => eprintln!("Categories: {why}"),
+            Err(why) => {
+                // It stays where it is from now on, so a split archive's other parts don't wait for it to come.
+                eprintln!("Categories: {why}");
+                self.edit_entry(id, |e| e.stays = true);
+            }
         }
     }
 

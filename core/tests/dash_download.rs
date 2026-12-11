@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use hd_core::manager::{Manager, NewDownload, Status};
+use hd_core::manager::{NewDownload, Status};
 use hd_mock::{MockFile, MockServer};
 
 fn fixtures() -> PathBuf {
@@ -28,7 +28,7 @@ fn serve(s: &MockServer, name: &str) {
 fn download(test: &str, link: String) -> (common::Scratch, PathBuf) {
     let dir = common::Scratch::new(&format!("dash-{test}"));
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { url: link, folder: dir.join("files"), connections: 4, start: true, ..NewDownload::default() });
     let until = Instant::now() + Duration::from_secs(30);
     loop {

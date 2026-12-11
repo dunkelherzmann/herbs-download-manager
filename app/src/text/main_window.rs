@@ -222,14 +222,14 @@ crate::texts! {
     CATEGORY_SITES = "desktop.main.category.sites";
     CATEGORY_TYPES = "desktop.main.category.types";
     CATEGORY_EMPTY = "desktop.main.category.empty";
-    CATEGORY_OTHER = "desktop.main.category.other";
+    CATEGORY_OTHER = "desktop.main.category.otherFiles";
     CATEGORY_IN = "desktop.main.category.in";
     CATEGORY_AND = "desktop.main.category.and";
     CATEGORY_SHOW_HOVER = "desktop.main.category.show.hover";
     CATEGORY_SHOW_OFF = "desktop.main.category.show.off";
     CATEGORY_EDIT = "desktop.main.category.edit";
     CATEGORY_EDIT_HOVER = "desktop.main.category.edit.hover";
-    CATEGORY_EDIT_OTHER = "desktop.main.category.edit.other";
+    CATEGORY_EDIT_OTHER = "desktop.main.category.edit.dimmed";
     CATEGORY_NEW = "desktop.main.category.new";
     CATEGORY_NEW_HOVER = "desktop.main.category.new.hover";
     GROUPS_HOVER = "desktop.main.groups.hover";
