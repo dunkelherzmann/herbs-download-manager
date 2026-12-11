@@ -19,7 +19,19 @@ pub const OS: egui::os::OperatingSystem = if cfg!(target_os = "macos") {
     egui::os::OperatingSystem::Nix
 };
 
-pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
+/// The pictures' wgpu setup: egui_kittest's own, without wgpu's DEBUG flag (on by default in a debug build), which turns
+/// on Vulkan's debug_utils and names every buffer and layout through the loader. With tests drawing on many threads at
+/// once, the GNOME 49 SDK's Vulkan loader (1.4.321) crashed in vkSetDebugUtilsObjectNameEXT (SIGSEGV in settings,
+/// add and window, 7 cores, 2026-12-10). The names only help a graphics debugger; the pictures are the same without them.
+pub fn wgpu_setup() -> eframe::egui_wgpu::WgpuSetup {
+    let mut setup = egui_kittest::wgpu::default_wgpu_setup();
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(new) = &mut setup {
+        new.instance_descriptor.flags.remove(eframe::wgpu::InstanceFlags::DEBUG);
+    }
+    setup
+}
+
+pub const SYSTEM: &str =if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
 
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.
 /// The modifiers a real keyboard sets for a shortcut's, as egui-winit reports them (the app's copy, which passes

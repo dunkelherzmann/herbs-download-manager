@@ -406,7 +406,7 @@ fn harness(theme: Theme, updater: Updater, store: Arc<FakeStore>) -> Harness<'st
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    let mut h = builder.wgpu().build_eframe(move |_| Alone { updater, store });
+    let mut h = builder.wgpu_setup(common::wgpu_setup()).build_eframe(move |_| Alone { updater, store });
     h.run_steps(3);
     h
 }

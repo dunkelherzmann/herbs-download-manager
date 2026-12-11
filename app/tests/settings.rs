@@ -78,7 +78,7 @@ fn alone_with(manager: &Manager, theme: Theme, allowed: bool, page: Page) -> Har
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    let builder = builder.wgpu();
+    let builder = builder.wgpu_setup(common::wgpu_setup());
     let mut h = builder.build_eframe(|_| Alone { window, overflow: 0.0 });
     h.run_steps(3);
     fit(&mut h);
