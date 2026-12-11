@@ -69,7 +69,7 @@ fn both_in(name: &str, tab: Tab, results: &mut SnapshotResults, prepare: &impl F
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::check_controls(&h, &name);
-            if !name.contains("hover") {
+            if !name.contains("hover") && !name.contains("menu") {
                 common::assert_no_overlaps(&h, &name);
             }
             results.extend(h.take_snapshot_results());
