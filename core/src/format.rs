@@ -33,20 +33,25 @@ impl FileKind {
         if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_digit()) && crate::unpack::is_archive(&lower) {
             return FileKind::Compressed;
         }
-        match ext {
-            "zip" | "rar" | "7z" | "gz" | "tgz" | "xz" | "bz2" | "zst" | "tar" | "lz" | "lzma" | "cab" | "z" => {
-                FileKind::Compressed
-            }
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "txt" | "rtf" | "md"
-            | "csv" | "epub" | "pages" | "numbers" | "key" => FileKind::Documents,
-            "mp3" | "flac" | "wav" | "aac" | "m4a" | "ogg" | "opus" | "wma" | "aiff" | "alac" => FileKind::Music,
-            "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "tif" | "tiff" | "bmp" | "svg" | "raw" | "psd" => {
-                FileKind::Pictures
-            }
-            "mp4" | "mkv" | "mov" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpg" | "mpeg" | "ts" => FileKind::Video,
-            "dmg" | "pkg" | "app" | "exe" | "msi" | "msix" | "deb" | "rpm" | "appimage" | "flatpak" | "apk" | "iso"
-            | "img" | "jar" => FileKind::Programs,
-            _ => FileKind::Other,
+        FileKind::ALL.into_iter().find(|k| k.types().contains(&ext)).unwrap_or(FileKind::Other)
+    }
+
+    /// The file types (extensions, lower case, without the dot) of this group; the built-in categories start with
+    /// them (§21). Other has none.
+    pub fn types(self) -> &'static [&'static str] {
+        match self {
+            FileKind::Compressed => &["zip", "rar", "7z", "gz", "tgz", "xz", "bz2", "zst", "tar", "lz", "lzma", "cab", "z"],
+            FileKind::Documents => &[
+                "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "txt", "rtf", "md", "csv", "epub", "pages",
+                "numbers", "key",
+            ],
+            FileKind::Music => &["mp3", "flac", "wav", "aac", "m4a", "ogg", "opus", "wma", "aiff", "alac"],
+            FileKind::Pictures => &["jpg", "jpeg", "png", "gif", "webp", "heic", "tif", "tiff", "bmp", "svg", "raw", "psd"],
+            FileKind::Video => &["mp4", "mkv", "mov", "avi", "webm", "m4v", "wmv", "flv", "mpg", "mpeg", "ts"],
+            FileKind::Programs => &[
+                "dmg", "pkg", "app", "exe", "msi", "msix", "deb", "rpm", "appimage", "flatpak", "apk", "iso", "img", "jar",
+            ],
+            FileKind::Other => &[],
         }
     }
 

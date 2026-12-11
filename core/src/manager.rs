@@ -116,6 +116,12 @@ pub struct Entry {
     /// Files picked from inside a zip online (§22): only their parts are downloaded, then unpacked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zip: Option<crate::unpack::remote::Pick>,
+    /// Its folder was chosen when it was added, or its file was moved by hand: S31 leaves it where it is (§21).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
+    /// The folder it was saved in before S31 moved it into its category's folder (§21).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_in: Option<PathBuf>,
 }
 
 /// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
@@ -137,6 +143,8 @@ pub struct Row {
     pub id: u64,
     pub name: String,
     pub kind: FileKind,
+    /// Its category: the sidebar's group it counts in (§21).
+    pub category: crate::categories::Id,
     pub status: Status,
     /// L2, e.g. "Downloading 47%".
     pub status_text: String,
@@ -217,6 +225,27 @@ pub struct NewDownload {
     pub dress: Option<transfer::Dress>,
     /// Files picked from inside a zip online (§22): only their parts are downloaded. Never a mirror of another.
     pub zip: Option<crate::unpack::remote::Pick>,
+    /// Its folder was chosen in New Download or Add Links: it stays there when it finishes (S31, §21).
+    pub stays: bool,
+}
+
+/// The folder S31 moves a download's file into once it finishes (§21), or `None` when it stays where it was saved:
+/// S31 is off, its folder was chosen when it was added (or it was moved by hand), it's a torrent (it shares from
+/// where it is), or no category takes it (Other).
+fn sorted_folder(e: &Entry, s: &Settings) -> Option<PathBuf> {
+    if !s.categories.move_finished || e.stays || e.torrent.is_some() {
+        return None;
+    }
+    let name = e
+        .dest
+        .as_ref()
+        .and_then(|d| d.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .or_else(|| e.name.clone())
+        .unwrap_or_else(|| name_from_url(&e.url));
+    let id = s.categories.of(&name, &e.url, e.dress.as_ref().and_then(|d| d.referer.as_deref()));
+    // Named after it in the folder it was saved in (S1's): one moved there keeps its first folder as the base.
+    Some(s.categories.get(&id)?.folder(e.saved_in.as_deref().unwrap_or(&e.folder)))
 }
 
 /// The first id of an early download.
@@ -852,6 +881,8 @@ impl Manager {
                     torrent: torrent.then(TorrentEntry::default),
                     unpack: None,
                     zip: new.zip,
+                    stays: new.stays,
+                    saved_in: None,
                 },
                 running: None,
             });
@@ -1130,6 +1161,8 @@ impl Manager {
         }
         self.pump();
         if done {
+            // Moved first, so an archive unpacks beside where it ends up and its folder is there with it (§21).
+            self.sort_finished(id);
             self.unpack_finished(id);
         }
     }
@@ -1415,6 +1448,8 @@ impl Manager {
                     torrent: None,
                     unpack: None,
                     zip: None,
+                    stays: false,
+                    saved_in: None,
                 },
                 running: None,
             });
@@ -1540,6 +1575,8 @@ impl Manager {
                     torrent: None,
                     unpack: None,
                     zip: None,
+                    stays: new.stays,
+                    saved_in: None,
                 },
                 running: None,
             });
@@ -1555,6 +1592,9 @@ impl Manager {
             self.resume(&[id]);
         } else {
             self.pump();
+        }
+        if finished {
+            self.sort_finished(id);
         }
         Some(id)
     }
@@ -1574,6 +1614,56 @@ impl Manager {
     /// Move To… : moves a finished download's file to `target` (a new path, in this folder or another, on this drive or
     /// another). An existing file is never replaced. Returns the new path, or why it can't.
     pub fn move_file(&self, id: u64, target: &Path) -> Result<PathBuf, String> {
+        let moved = self.relocate(id, target)?;
+        // Moved by hand: S31 leaves it there from now on (§21).
+        self.edit_entry(id, |e| {
+            e.stays = true;
+            e.saved_in = None;
+        });
+        Ok(moved)
+    }
+
+    /// S31 (§21): a finished file moves into its category's folder, unless it stays where it was saved (see
+    /// `sorted_folder`). A name in use there gets a number, as Keep Both names it (§5.6). One that can't be moved stays
+    /// where it is.
+    pub(crate) fn sort_finished(&self, id: u64) {
+        let settings = self.settings();
+        let target = {
+            let slots = self.inner.slots.lock().unwrap();
+            let Some(e) = slots.iter().find(|s| s.entry.id == id).map(|s| &s.entry) else { return };
+            let Some(dest) = e.dest.clone().filter(|_| e.status == Status::Finished) else { return };
+            let Some(folder) = sorted_folder(e, &settings) else { return };
+            if dest.parent().is_some_and(|p| crate::names::same_place(p, &folder)) {
+                return;
+            }
+            let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.is_empty() {
+                return;
+            }
+            let saved_in = e.saved_in.clone().unwrap_or_else(|| e.folder.clone());
+            // Free when no file there and no other download has it; else numbered as Keep Both numbers it.
+            let plain = folder.join(&name);
+            let held = plain.exists()
+                || transfer::part_path(&plain).exists()
+                || slots.iter().filter(|s| s.entry.id != id).any(|s| {
+                    s.entry.dest.as_deref().is_some_and(|d| crate::names::same_place(d, &plain))
+                        || s.entry.name.as_ref().is_some_and(|n| crate::names::same_place(&s.entry.folder.join(n), &plain))
+                });
+            let target = if held { folder.join(kept_name(&folder, &name, &slots)) } else { plain };
+            (target, saved_in, folder)
+        };
+        let (target, saved_in, folder) = target;
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            eprintln!("Categories: couldn't make {}: {e}", folder.display());
+            return;
+        }
+        match self.relocate(id, &target) {
+            Ok(_) => self.edit_entry(id, |e| e.saved_in = Some(saved_in)),
+            Err(why) => eprintln!("Categories: {why}"),
+        }
+    }
+
+    fn relocate(&self, id: u64, target: &Path) -> Result<PathBuf, String> {
         let dest = self.finished_file(id)?;
         if target == dest {
             return Ok(dest);
@@ -2090,10 +2180,13 @@ impl Manager {
     /// The list, newest first.
     pub fn rows(&self) -> Vec<Row> {
         let rounds = self.inner.queue.lock().unwrap().retry.clone();
-        let times = self.inner.settings.lock().unwrap().schedule.retry.times;
+        let (times, categories) = {
+            let s = self.inner.settings.lock().unwrap();
+            (s.schedule.retry.times, s.categories.clone())
+        };
         let now = self.clock();
         let slots = self.inner.slots.lock().unwrap();
-        let mut rows: Vec<Row> = slots.iter().map(row).collect();
+        let mut rows: Vec<Row> = slots.iter().map(|s| row(s, &categories)).collect();
         for (r, slot) in rows.iter_mut().zip(slots.iter()) {
             if let Some(t) = &slot.entry.torrent {
                 self.torrent_row(r, t);
@@ -2116,7 +2209,7 @@ impl Manager {
     }
 }
 
-fn row(slot: &Slot) -> Row {
+fn row(slot: &Slot, categories: &crate::categories::Categories) -> Row {
     let e = &slot.entry;
     let mut status = e.status.clone();
     let (mut downloaded, mut size, mut speed, mut active) = (e.downloaded, e.size, 0u64, 0u32);
@@ -2182,6 +2275,7 @@ fn row(slot: &Slot) -> Row {
     let name = name.unwrap_or_else(|| name_from_url(&e.url));
     // "photos-2026.zip (4 files)": its picks, not the whole zip; its kind is the zip's.
     let kind = FileKind::of(&name);
+    let category = categories.of(&name, &e.url, e.dress.as_ref().and_then(|d| d.referer.as_deref()));
     let name = match &e.zip {
         Some(pick) => crate::language::plural("zip.picked", pick.files as u64, &[("name", &name)]),
         None => name,
@@ -2198,6 +2292,7 @@ fn row(slot: &Slot) -> Row {
     Row {
         id: e.id,
         kind,
+        category,
         status_text: format::status_text(&status, fraction),
         status,
         name,
@@ -2357,12 +2452,13 @@ impl Manager {
     /// Export Links (§5.8): these downloads (all with none given), oldest first, each named with its link and mirrors
     /// under it, as a tree.
     pub fn links_tree(&self, ids: &[u64]) -> String {
+        let categories = self.settings().categories;
         let slots = self.inner.slots.lock().unwrap();
         let mut files: Vec<(u64, String, Vec<String>)> = slots
             .iter()
             .filter(|s| ids.is_empty() || ids.contains(&s.entry.id))
             .map(|s| {
-                let name = row(s).name;
+                let name = row(s, &categories).name;
                 (s.entry.id, name, std::iter::once(s.entry.url.clone()).chain(s.entry.mirrors.iter().cloned()).collect())
             })
             .collect();
@@ -2372,9 +2468,10 @@ impl Manager {
 
     /// The Download window's view of a download: live while it runs, from its saved state otherwise.
     pub fn detail(&self, id: u64) -> Option<Detail> {
+        let categories = self.settings().categories;
         let slots = self.inner.slots.lock().unwrap();
         let slot = slots.iter().find(|s| s.entry.id == id)?;
-        let mut row = row(slot);
+        let mut row = row(slot, &categories);
         // As in the list: "Unpacking 45%", or the folder it was unpacked into (§20; Android's Info shows it).
         self.unpack_row(&mut row, &slot.entry);
         if let Some(r) = &slot.running {

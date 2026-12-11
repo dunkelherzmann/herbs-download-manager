@@ -254,6 +254,7 @@ impl Manager {
             choice: None,
             dress: None,
             zip: None,
+            stays: false,
         });
         let _ = std::fs::write(self.torrent_file(id), &d.torrent);
         self.edit_entry(id, |e| {
@@ -273,7 +274,7 @@ impl Manager {
         id
     }
 
-    fn edit_entry(&self, id: u64, change: impl FnOnce(&mut super::Entry)) {
+    pub(super) fn edit_entry(&self, id: u64, change: impl FnOnce(&mut super::Entry)) {
         {
             let mut slots = self.inner.slots.lock().unwrap();
             let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id) else { return };

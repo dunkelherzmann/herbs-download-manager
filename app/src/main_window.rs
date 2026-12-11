@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column as TableColumn, TableBuilder};
-use hd_core::format::{FileKind, Filter};
+use hd_core::categories::{Categories, Id as Category};
+use hd_core::format::Filter;
 use hd_core::manager::{Row, Status};
 use hd_core::schedule::WhenDone;
 
@@ -513,7 +514,7 @@ impl MainWindow {
             self.notice = None;
         }
         let search = self.search.clone().unwrap_or_default();
-        let shown = list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort);
+        let shown = list::shown(&self.rows, self.layout.filter, self.layout.category.as_ref(), &search, self.layout.sort);
         let ids: Vec<u64> = shown.iter().map(|r| r.id).collect();
         self.selection.keep(&ids);
         let popup_before = egui::Popup::is_any_open(&ctx);
@@ -905,20 +906,33 @@ impl MainWindow {
         }
     }
 
+    /// The categories as Settings has them (§21), for the sidebar's groups.
+    fn categories(&self) -> Categories {
+        self.manager.as_ref().map(|m| m.settings().categories).unwrap_or_default()
+    }
+
     fn sidebar(&mut self, ui: &mut Ui) {
-        let counts = list::counts(&self.rows);
+        let categories = self.categories();
+        let groups = categories.ids();
+        let save_to = self.manager.as_ref().map(crate::save_folder).unwrap_or_else(crate::downloads_folder);
+        // A category chosen and then removed in Settings leaves the filter's whole list showing.
+        if self.layout.category.as_ref().is_some_and(|c| !groups.contains(c)) {
+            self.layout.category = None;
+        }
+        let counts = list::counts(&self.rows, &groups);
         let palette = theme::of(ui);
+        let mut menu: Option<CategoryMenu> = None;
         ui.spacing_mut().item_spacing.y = 2.0;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (i, filter) in Filter::ALL.into_iter().enumerate() {
                 let open = self.layout.open_groups[i];
-                let on = self.layout.filter == filter && self.layout.kind.is_none();
+                let on = self.layout.filter == filter && self.layout.category.is_none();
                 let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter_name(filter), counts[i].0, on, 0.0, Some(open), palette);
                 let label = fill(t::COUNT_LABEL(), &[("title", filter_name(filter)), ("count", &counts[i].0.to_string())]);
                 row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
                 if row.on_hover_text(filter_hover(filter)).clicked() {
                     self.layout.filter = filter;
-                    self.layout.kind = None;
+                    self.layout.category = None;
                 }
                 if let Some(chevron) = chevron {
                     let groups = fill(t::GROUPS_HOVER(), &[("filter", filter_name(filter))]);
@@ -930,20 +944,51 @@ impl MainWindow {
                 if !open {
                     continue;
                 }
-                for (k, kind) in FileKind::ALL.into_iter().enumerate() {
-                    let on = self.layout.filter == filter && self.layout.kind == Some(kind);
+                for (k, group) in groups.iter().enumerate() {
+                    let on = self.layout.filter == filter && self.layout.category.as_ref() == Some(group);
                     let n = counts[i].1[k];
-                    let (row, _) = sidebar_row(ui, Icon::of_kind(kind), kind_name(kind), n, on, 22.0, None, palette);
-                    let label = fill(t::COUNT_LABEL(), &[("title", &format!("{} {}", filter_name(filter), kind_name(kind))), ("count", &n.to_string())]);
+                    let name = group.name();
+                    let (row, _) = sidebar_row(ui, category_icon(group), &name, n, on, 22.0, None, palette);
+                    let label = fill(t::COUNT_LABEL(), &[("title", &format!("{} {name}", filter_name(filter))), ("count", &n.to_string())]);
                     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
-                    let hover = fill(t::KIND_HOVER(), &[("kind", kind_words(kind)), ("filter", filter_name(filter))]);
-                    if row.on_hover_text(hover).clicked() {
+                    let row = row.on_hover_text(category_hover(&categories, group, &save_to));
+                    if row.clicked() {
                         self.layout.filter = filter;
-                        self.layout.kind = Some(kind);
+                        self.layout.category = Some(group.clone());
                     }
+                    row.context_menu(|ui| {
+                        menu_style(ui);
+                        if let Some(chosen) = category_menu(ui, &categories, group, self.system, &save_to) {
+                            menu = Some(chosen);
+                            ui.close();
+                        }
+                    });
                 }
             }
         });
+        match menu {
+            Some(CategoryMenu::Show(folder)) => {
+                let _ = std::fs::create_dir_all(&folder);
+                let _ = open::that_detached(folder);
+            }
+            Some(CategoryMenu::Edit(id)) => self.open_categories(Some(id)),
+            Some(CategoryMenu::New) => self.open_categories(None),
+            None => {}
+        }
+    }
+
+    /// Settings ▸ Categories, with this category chosen, or with a new one named in place (P13).
+    fn open_categories(&mut self, id: Option<Category>) {
+        self.open_window(Window::Settings);
+        if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::Settings(_)))
+            && let Kind::Settings(w) = &mut open.kind
+        {
+            match id {
+                Some(id) => w.choose_category(&id),
+                None => w.new_category(),
+            }
+            open.focus = true;
+        }
     }
 
     fn find_bar(&mut self, ui: &mut Ui, shown: usize) {
@@ -1542,9 +1587,9 @@ impl MainWindow {
             return;
         }
         let search = self.search.clone().unwrap_or_default();
-        if !list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort).iter().any(|r| r.id == id) {
+        if !list::shown(&self.rows, self.layout.filter, self.layout.category.as_ref(), &search, self.layout.sort).iter().any(|r| r.id == id) {
             self.layout.filter = Filter::All;
-            self.layout.kind = None;
+            self.layout.category = None;
             self.search = None;
         }
         self.selection.only(id);
@@ -2307,20 +2352,73 @@ fn filter_name(f: Filter) -> &'static str {
 }
 
 /// A kind of file's name in the sidebar, in the language in use.
-fn kind_name(k: FileKind) -> &'static str {
-    crate::text::interned(k.key())
+fn category_icon(id: &Category) -> Icon {
+    match id {
+        Category::Builtin(b) => Icon::of_kind(b.kind()),
+        Category::Own(_) => Icon::Tag,
+        Category::Other => Icon::Other,
+    }
 }
 
-fn kind_words(k: FileKind) -> &'static str {
-    match k {
-        FileKind::Compressed => t::KIND_COMPRESSED(),
-        FileKind::Documents => t::KIND_DOCUMENTS(),
-        FileKind::Music => t::KIND_MUSIC(),
-        FileKind::Pictures => t::KIND_PICTURES(),
-        FileKind::Video => t::KIND_VIDEO(),
-        FileKind::Programs => t::KIND_PROGRAMS(),
-        FileKind::Other => t::KIND_OTHER(),
+/// "mp3, flac and wav": a few of a list, the rest as "…".
+fn some_of(items: &[String]) -> String {
+    const SHOWN: usize = 6;
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        _ if items.len() > SHOWN => format!("{}…", items[..SHOWN].join(", ")),
+        [rest @ .., last] => fill(t::CATEGORY_AND(), &[("list", &rest.join(", ")), ("last", last)]),
     }
+}
+
+/// What a category takes, and where its files go while S31 is on (P12): "Courses: downloads from learn.example.edu
+/// and courses.example.org, whatever their type, in ~/Courses".
+fn category_hover(categories: &Categories, id: &Category, save_to: &std::path::Path) -> String {
+    let Some(c) = categories.get(id) else { return t::CATEGORY_OTHER().to_string() };
+    let name = c.name();
+    let (sites, types) = (some_of(&c.sites), some_of(&c.types));
+    let what = match (sites.is_empty(), types.is_empty()) {
+        (false, false) => fill(t::CATEGORY_SITES_AND_TYPES(), &[("name", &name), ("sites", &sites), ("types", &types)]),
+        (false, true) => fill(t::CATEGORY_SITES(), &[("name", &name), ("sites", &sites)]),
+        (true, false) => fill(t::CATEGORY_TYPES(), &[("name", &name), ("types", &types)]),
+        (true, true) => return fill(t::CATEGORY_EMPTY(), &[("name", &name)]),
+    };
+    if !categories.move_finished {
+        return what;
+    }
+    let folder = list::tilde(&c.folder(save_to), list::home().as_deref());
+    fill(t::CATEGORY_IN(), &[("what", &what), ("folder", &folder)])
+}
+
+/// What a category's menu asked for.
+enum CategoryMenu {
+    Show(std::path::PathBuf),
+    Edit(Category),
+    New,
+}
+
+/// A category's right-click menu (P13): Show in Finder (its folder; dimmed while S31 is off), Edit Category… and New
+/// Category….
+fn category_menu(ui: &mut Ui, categories: &Categories, id: &Category, system: System, save_to: &std::path::Path) -> Option<CategoryMenu> {
+    let mut chosen = None;
+    let folder = categories.get(id).map(|c| c.folder(save_to)).unwrap_or_else(|| save_to.to_path_buf());
+    let show = if system == System::Mac { t::SHOW_IN_FINDER() } else { t::SHOW_IN_FOLDER() };
+    let shown = list::tilde(&folder, list::home().as_deref());
+    let on = categories.move_finished || *id == Category::Other;
+    let hover = if on { fill(t::CATEGORY_SHOW_HOVER(), &[("show", show), ("folder", &shown)]) } else { fill(t::CATEGORY_SHOW_OFF(), &[("show", show)]) };
+    if ui.add_enabled(on, egui::Button::new(show)).on_hover_text(&hover).on_disabled_hover_text(&hover).clicked() {
+        chosen = Some(CategoryMenu::Show(folder));
+    }
+    let editable = *id != Category::Other;
+    let name = id.name();
+    let hover = if editable { fill(t::CATEGORY_EDIT_HOVER(), &[("name", &name)]) } else { t::CATEGORY_EDIT_OTHER().to_string() };
+    if ui.add_enabled(editable, egui::Button::new(t::CATEGORY_EDIT())).on_hover_text(&hover).on_disabled_hover_text(&hover).clicked() {
+        chosen = Some(CategoryMenu::Edit(id.clone()));
+    }
+    if ui.button(t::CATEGORY_NEW()).on_hover_text(t::CATEGORY_NEW_HOVER()).clicked() {
+        chosen = Some(CategoryMenu::New);
+    }
+    chosen
 }
 
 /// A framed icon button of the header row.

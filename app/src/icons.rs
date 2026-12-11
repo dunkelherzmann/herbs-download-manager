@@ -35,6 +35,8 @@ pub enum Icon {
     ChevronUp,
     /// A torrent: a horseshoe magnet, its poles up (torrent-add.png).
     Magnet,
+    /// A category of one's own (main-categories.png, P12): a price tag, its hole at the upper left.
+    Tag,
 }
 
 impl Icon {
@@ -216,6 +218,10 @@ pub fn paint(painter: &Painter, rect: Rect, size: f32, icon: Icon, color: Color3
             painter.add(egui::Shape::line(outline, stroke));
             line(&[(2.5, 5.0), (5.5, 5.0)]);
             line(&[(10.5, 5.0), (13.5, 5.0)]);
+        }
+        Icon::Tag => {
+            line(&[(1.5, 2.5), (1.5, 8.0), (8.5, 15.0), (15.0, 8.5), (8.0, 1.5), (2.5, 1.5), (1.5, 2.5)]);
+            painter.circle_stroke(p(5.0, 5.0), 1.2 * s, stroke);
         }
     }
 }
