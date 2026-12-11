@@ -5,12 +5,14 @@
 # The tests talk over loopback only, which the firewall never filters, so each new test program gets an inbound Block
 # rule the moment it is linked. That is the prompt's Cancelar given in advance, and no prompt shows. Rules are in the group
 # "HDM test programs". The ones whose program is gone, ours and those an earlier prompt left, are removed when the
-# guard starts, every 10 minutes while it runs, and when it stops.
+# guard starts, every 10 minutes while it runs, and when it stops. A prompt it misses is pressed Permitir by
+# scripts/firewall-prompt-net.sh on the Mac.
 #   powershell -ExecutionPolicy Bypass -File scripts\test-firewall-guard.ps1 -Ensure   (scripts\check.sh, mutants.sh)
-#       starts the guard unless one is running, and keeps it running for 6 hours from now (-Hours)
+#       starts the guard unless one is running, and keeps it running for 2 hours from now (-Hours) at most
+#   ... -Stop       stops it (each run that started it, when it ends) and removes the rules whose program is gone
 #   ... -Clean      removes the rules whose test program is gone, and stops
 #   ... -Watch      the guard itself (-Ensure starts it hidden, from its copy under %USERPROFILE%\.cache)
-param([switch]$Ensure, [switch]$Clean, [switch]$Watch, [double]$Hours = 6)
+param([switch]$Ensure, [switch]$Clean, [switch]$Stop, [switch]$Watch, [double]$Hours = 2)
 $ErrorActionPreference = 'Stop'
 $home_ = Join-Path $env:USERPROFILE '.cache\hdm-firewall-guard'
 New-Item -ItemType Directory -Force $home_ | Out-Null
@@ -46,6 +48,17 @@ function Running {
 }
 
 if ($Clean) { Remove-Stale; exit 0 }
+
+if ($Stop) {
+    # Never fails the run that asks either.
+    try {
+        Set-Content -Path $untilFile -Value (Get-Date).ToString('o')
+        $p = Running
+        if ($p) { $p | Stop-Process -Force; Remove-Item -Force $pidFile -ErrorAction SilentlyContinue; Say "stopped (pid $($p.Id))" }
+        Remove-Stale
+    } catch { Say "didn't stop cleanly: $($_.Exception.Message)" }
+    exit 0
+}
 
 if ($Ensure) {
     # Never fails the check or the chunk that asks: a guard that can't start is said, and the run goes on.
@@ -106,4 +119,4 @@ while ((Get-Date) -lt [datetime](Get-Content $untilFile)) {
 }
 Remove-Stale
 Remove-Item -Force $pidFile -ErrorAction SilentlyContinue
-Say 'stopped: no check or mutants run asked for it in the last hours'
+Say 'stopped: no check or mutants run kept it going'

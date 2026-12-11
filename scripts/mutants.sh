@@ -418,7 +418,7 @@ remote_lane() {
         repo='%USERPROFILE%\Projects\herbs-download-manager'
         setup="cd /d $repo && git fetch -q origin $branch & (if exist $base rmdir /s /q $base) & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & git worktree prune & git worktree add -q --detach $base $commit && mkdir $base.out $base.tmp && python $base\\scripts\\worker-disk.py --machine $m $(disk "$tmp") && git worktree prune && powershell -NoProfile -ExecutionPolicy Bypass -File $base\\scripts\\test-firewall-guard.ps1 -Ensure && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& cargo mutants --version"
         # The skill junctions a Windows worktree may get come off first, each as a link only (as in scripts/check.sh).
-        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune"
+        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune & (if exist %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 -Stop)"
     else
         # Its absolute home, as for Windows' %TEMP%: mc-exec's --put and --get don't expand ~.
         home="$(mc-exec "$m" 'echo $HOME' 2>/dev/null | tr -d '\r' | tail -1)"
@@ -446,6 +446,8 @@ remote_lane() {
         mc-exec "$m" "$clean" >/dev/null 2>&1
     }
     trap 'release; stop_remote; exit 143' TERM INT HUP
+    # A Windows firewall prompt the guard misses is pressed Permitir, as Herbert asked (scripts/firewall-prompt-net.sh).
+    [ "$kind" = windows ] && sh "$ROOT/scripts/firewall-prompt-net.sh" "$m" $$ >>"$OUT/$m-firewall.log" 2>&1 &
     said="$(mc-exec "$m" --timeout 1200 "$setup" 2>&1)"
     code=$?
     ver="$(printf '%s\n' "$said" | tr -d '\r' | tail -1)"

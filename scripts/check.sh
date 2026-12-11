@@ -307,7 +307,8 @@ fi
 # The skill junctions a Windows worktree may get come off first, each as a link only: removing through one would reach
 # the library it points at.
 if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; elif is_down windows; then echo down >"$LOGS/windows.status"; else
-(in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
+(sh "$ROOT/scripts/firewall-prompt-net.sh" "$WINDOWS_MACHINE" $$ >"$LOGS/windows-firewall.log" 2>&1 &
+in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %USERPROFILE%\\Projects\\herbs-download-manager && git fetch -q origin $BRANCH \
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
@@ -316,7 +317,8 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $WINDOWS_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
-    & git worktree remove --force %TEMP%\\$DIR" \
+    & git worktree remove --force %TEMP%\\$DIR \
+    & (if exist %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 -Stop)" \
     $ALONE --pictures "%TEMP%\\$DIR" \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 fi
