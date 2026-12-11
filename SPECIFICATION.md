@@ -1431,17 +1431,18 @@ host:port, optionally `user:password@` before the host; the field's hover text s
 Custom is picked). The address is set on Enter or when the field loses the keys, and is checked only for its form:
 nothing is tried when it is set. One that isn't an address turns the field red, with "Not a proxy address: type one
 like socks5://host:1080 or http://host:8080" under it, and the download keeps the proxy it had. The proxy is kept
-with the download (across a restart of the app) and every source of it, mirrors too, goes through it; a Custom proxy
+with the download (across a restart of the app; a user name and password in its address only until the app quits,
+never written to disk, as a site's sign-in, §9.1) and every source of it, mirrors too, goes through it; a Custom proxy
 is never gone around, even when a server's answer would make the app try again another way. A change while it runs
 closes its connections and reconnects through the new one, going on from where it was, as swapping a link does;
 meanwhile the core's status, and the window's header, reads "Reconnecting through 127.0.0.1:1080…" (host:port only,
 never the password), "Reconnecting without a proxy…" or "Reconnecting through the system's proxy…", until data comes
-in again. Pause during it stays paused. A proxy that can't be reached fails that source like any network error (S6).
+in again. Pause during it stays paused, and a change after Pause is kept for its next run without starting it. A proxy that can't be reached fails that source like any network error (S6).
 The line under the field: "Changed while it runs, it reconnects through the new one and goes on from where it was".
 Hover texts: "Proxy: the proxy this download and its mirrors go through", "System proxy: the proxy this computer is
 set to use, or none", "No proxy: this download connects straight to its servers, whatever the system is set to",
 "Custom: a proxy for this download only, typed in the field beside it". It isn't in New Download, to keep that window
-short, and a torrent has none (§19). Changing the proxy of a live recording ends that recording, which starts again
+short; a torrent has none (§19), nor an FTP download, whose engine goes straight to its server. Changing the proxy of a live recording ends that recording, which starts again
 as a new one.
 
 ## 10. Stop and resume

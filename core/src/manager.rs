@@ -1935,17 +1935,20 @@ impl Manager {
 
     /// A download's own proxy (the Options tab, Part II §9.2), for it and its mirrors. Changed while it runs, it closes
     /// its connections and reconnects through the new one, going on from where it was; the status says so meanwhile.
-    /// A torrent keeps the system's (its engine has one proxy for all), and one finishing isn't stopped for it.
+    /// A torrent keeps the system's (its engine has one proxy for all), and so does an FTP download (its engine goes
+    /// straight to the server). One finishing isn't stopped for it, and one already stopping (a pause) keeps it for
+    /// its next run instead of starting again.
     pub fn set_proxy(&self, id: u64, proxy: crate::http::DownloadProxy) {
         {
             let mut slots = self.inner.slots.lock().unwrap();
             let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id) else { return };
-            if slot.entry.torrent.is_some() || slot.entry.proxy == proxy {
+            if slot.entry.torrent.is_some() || crate::ftp::is_ftp(&slot.entry.url) || slot.entry.proxy == proxy {
                 return;
             }
             slot.entry.proxy = proxy;
             if let Some(r) = &slot.running
                 && !r.progress.finishing.load(Ordering::SeqCst)
+                && !r.control.is_stopping()
             {
                 slot.reconnect = true;
                 r.go_on.store(true, Ordering::SeqCst);

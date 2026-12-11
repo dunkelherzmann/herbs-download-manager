@@ -110,6 +110,26 @@ fn each_tab_is_pictured_in_light_and_dark() {
         h.key_press(egui::Key::Enter);
         h.run_steps(2);
     });
+    both("options_proxy_menu", Tab::Options, &mut results, |h| {
+        h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).click();
+        h.run_steps(2);
+        h.get_by_label(&text("desktop.download.checksum")).hover();
+        h.run_steps(4);
+    });
+    both("options_proxy_menu_custom_hover", Tab::Options, &mut results, |h| {
+        h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).click();
+        h.run_steps(2);
+        h.get_by_label(&text("connections.proxy.custom")).hover();
+        h.run_steps(4);
+    });
+    both_from("options_proxy_hover", Tab::Options, &mut results, custom_proxy, |h| {
+        h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).hover();
+        h.run_steps(4);
+    });
+    both_from("options_proxy_address_hover", Tab::Options, &mut results, custom_proxy, |h| {
+        h.get_by_label(&text("connections.proxy.address")).hover();
+        h.run_steps(4);
+    });
     both("options_proxy_menu_hover", Tab::Options, &mut results, |h| {
         h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).click();
         h.run_steps(2);
@@ -131,8 +151,8 @@ fn each_tab_is_pictured_in_light_and_dark() {
         Tab::Connections,
         &mut results,
         |fake| {
-            let next = hd_core::language::text_with("connections.ordinal.th", &[("n", "3")]);
-            let line = hd_core::language::text_with("connections.speedUp.stopped.other", &[("using", "2"), ("ceiling", "8"), ("next", &next)]);
+            let next = hd_core::language::text_with("connections.ordinal.th", &[("n", "7")]);
+            let line = hd_core::language::text_with("connections.speedUp.stopped.other", &[("using", "6"), ("ceiling", "8"), ("next", &next)]);
             fake.0.lock().unwrap().speed_up.insert(1, line);
         },
         |h| {

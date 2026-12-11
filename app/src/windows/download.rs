@@ -240,7 +240,7 @@ impl DownloadWindow {
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     if d.reconnecting {
-                        ui.add(egui::Spinner::new().size(14.0));
+                        ui.add(egui::Spinner::new().size(14.0).color(theme::of(ui).secondary));
                     }
                     numbers_label(ui, &numbers, peers_line)
                 });
@@ -556,10 +556,17 @@ impl DownloadWindow {
             widgets::form_label_in(ui, &text("desktop.download.checksum"), 110.0, label_color);
             self.checksum_row(ui);
             ui.end_row();
-            ui.label("");
-            widgets::dim(ui, &self.checksum_note);
-            ui.end_row();
+            // Its note only when there is one, so Proxy keeps the rows' even step.
+            if !self.checksum_note.is_empty() {
+                ui.label("");
+                widgets::dim(ui, &self.checksum_note);
+                ui.end_row();
+            }
 
+            // FTP has no proxy of its own (its engine goes straight to the server), and a torrent none (§19).
+            if hd_core::ftp::is_ftp(&d.row.url) {
+                return;
+            }
             widgets::form_label_in(ui, &text("connections.proxy"), 110.0, label_color);
             self.proxy_row(ui, d, finished);
             ui.end_row();
@@ -597,7 +604,7 @@ impl DownloadWindow {
                 }
                 if self.proxy_pick == ProxyPick::Custom {
                     let p = theme::of(ui);
-                    let mut edit = egui::TextEdit::singleline(&mut self.proxy_text).hint_text(&text("connections.proxy.address.hint")).desired_width(f32::INFINITY);
+                    let mut edit = egui::TextEdit::singleline(&mut self.proxy_text).hint_text(&text("connections.proxy.address.hint")).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY);
                     if self.proxy_bad {
                         edit = edit.text_color(p.danger);
                     }

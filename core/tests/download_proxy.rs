@@ -133,3 +133,58 @@ fn pausing_while_it_reconnects_leaves_it_paused() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(row(&m, id).status, Status::Paused, "it didn't start again");
 }
+
+#[test]
+fn a_proxy_changed_after_pause_leaves_it_paused() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    let mut f = MockFile::new(pattern(4 * MIB, 5));
+    f.rate = Some(128 * 1024);
+    s.put("/q.bin", f);
+    let dir = common::Scratch::new("download-proxy-after-pause");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = common::unsorted(&dir);
+    let id = m.add(NewDownload { url: s.url("/q.bin"), folder: dir.join("files"), connections: 2, connections_per_server: 32, retries: 2, start: true, ..Default::default() });
+    wait(&m, id, "data", |r| r.downloaded > 0);
+    // The pause first, the change before its run has ended: the change doesn't start it again.
+    m.pause(&[id]);
+    m.set_proxy(id, DownloadProxy::None);
+    wait(&m, id, "the pause", |r| r.status == Status::Paused);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(row(&m, id).status, Status::Paused, "it didn't start again");
+    assert_eq!(m.detail(id).unwrap().proxy, DownloadProxy::None, "the new proxy is kept for its next run");
+}
+
+#[test]
+fn an_ftp_download_keeps_the_systems_proxy() {
+    let dir = common::Scratch::new("download-proxy-ftp");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = common::unsorted(&dir);
+    let id = m.add(NewDownload { url: "ftp://127.0.0.1:1/f.bin".into(), folder: dir.join("files"), start: false, ..Default::default() });
+    m.set_proxy(id, DownloadProxy::None);
+    assert_eq!(m.detail(id).unwrap().proxy, DownloadProxy::System, "its engine has no proxy of its own");
+}
+
+#[test]
+fn a_proxys_password_is_never_written_to_disk() {
+    let dir = common::Scratch::new("download-proxy-password");
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let m = common::unsorted(&dir);
+    let id = m.add(NewDownload { url: "http://127.0.0.1:1/f.bin".into(), folder: dir.join("files"), start: false, ..Default::default() });
+    m.set_proxy(id, DownloadProxy::Custom("http://someone:s3cret-word@127.0.0.1:8080".into()));
+    assert_eq!(m.detail(id).unwrap().proxy, DownloadProxy::Custom("http://someone:s3cret-word@127.0.0.1:8080".into()), "used until the app quits");
+    drop(m);
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            if e.path().is_dir() { files(&e.path(), out) } else { out.push(e.path()) }
+        }
+    }
+    let mut all = Vec::new();
+    files(&dir, &mut all);
+    for f in &all {
+        let bytes = std::fs::read(f).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("s3cret-word"), "the password is in {}", f.display());
+    }
+    let again = common::unsorted(&dir);
+    assert_eq!(again.detail(id).unwrap().proxy, DownloadProxy::Custom("http://127.0.0.1:8080".into()), "kept without its sign-in");
+}

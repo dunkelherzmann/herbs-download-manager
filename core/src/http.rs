@@ -18,7 +18,8 @@ pub enum DownloadProxy {
     System,
     None,
     /// "socks5://127.0.0.1:1080", "http://user:password@proxy.example:8080": checked by `proxy_address`.
-    Custom(String),
+    /// Written without its sign-in: a password is kept only until the app quits, as a site's is (§9.1).
+    Custom(#[serde(serialize_with = "without_sign_in")] String),
 }
 
 impl DownloadProxy {
@@ -58,6 +59,12 @@ pub fn proxy_address(text: &str) -> Option<String> {
     let url = reqwest::Url::parse(&format!("{scheme}://{authority}")).ok()?;
     url.host_str().filter(|h| !h.is_empty())?;
     Some(format!("{scheme}://{authority}"))
+}
+
+/// "socks5://127.0.0.1:1080" from "socks5://user:pw@127.0.0.1:1080", for the download list on disk.
+fn without_sign_in<S: serde::Serializer>(address: &str, s: S) -> Result<S::Ok, S::Error> {
+    let scheme = address.split_once("://").map_or("", |(k, _)| k);
+    s.serialize_str(&format!("{scheme}://{}", proxy_host_port(address)))
 }
 
 /// "127.0.0.1:1080" from "socks5://user:pw@127.0.0.1:1080": the address without its kind or sign-in.

@@ -305,6 +305,11 @@ impl Control {
         self.stop.subscribe()
     }
 
+    /// Whether this run was already told to stop (a pause, or a cancel).
+    pub fn is_stopping(&self) -> bool {
+        *self.stop.borrow() != RUN
+    }
+
     pub fn pause(&self) {
         // `send` drops the value while no engine listens yet.
         self.stop.send_replace(PAUSE);
