@@ -387,6 +387,9 @@ impl Desktop for Native {
     fn closes_for_real(&self) -> bool {
         self.linux.wayland && (self.linux.has_icon() || linux::status_area())
     }
+    fn language_changed(&mut self) {
+        self.linux.relabel();
+    }
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
     }
@@ -460,6 +463,13 @@ mod linux {
                 }
             } else if !on && let Some(handle) = self.icon.take() {
                 handle.shutdown();
+            }
+        }
+
+        /// The icon's menu in the language in use: ksni keeps the menu it built until it is told to build it again.
+        pub fn relabel(&self) {
+            if let Some(handle) = &self.icon {
+                handle.update(|_| {});
             }
         }
 

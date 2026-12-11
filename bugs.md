@@ -1108,10 +1108,10 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] 2026-12-11: **The tray menu and Follow the System don't follow a language change while the app runs.** *Found in review* (#403's Reviewer and hand-over). On Linux and Windows the tray's Show and Quit/Exit keep the old language until the app restarts (the Mac's menu bar is rebuilt); and Follow the System doesn't notice the system's language changing while the app runs. Also low: `text::interned` takes a lock and builds a String for each text each frame.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] 2026-12-11: **The tray menu and Follow the System don't follow a language change while the app runs.** *Found in review* (#403's Reviewer and hand-over). On Linux and Windows the tray's Show and Quit/Exit keep the old language until the app restarts (the Mac's menu bar is rebuilt); and Follow the System doesn't notice the system's language changing while the app runs. Also low: `text::interned` takes a lock and builds a String for each text each frame.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [x] 2026-12-11: **GitHub's Linux job sometimes failed before building, while installing Mesa.** *Found in CI* (fold PR #404, run 48758838484, job 149893197035; the second time). The runner image's own packages.microsoft.com source answered 403, so `apt-get update` exited 100 and the `rust` job's Mesa step (`.github/workflows/build.yml`) stopped there, though Ubuntu's lists, which hold Mesa, came through. Now a failed update only warns, the install gets three tries 20 s apart, and the step fails only if `mesa-vulkan-drivers` still isn't installed. It was the workflows' only apt-get step.
 - [ ] 2026-12-11: **The feature tests gave up on the test server after 5 s and ran without its checksum.** *Found by the full check on main* (7daa7746). On the Mac, "A checksum set by hand" and "A name in use: keep both" failed in every run: the debug test server (hd-mock) takes about 6 s to make its test files before it prints its checksum, but `app/scripts/features.sh` waited only 5 s and went on with an empty checksum. It and `features.ps1` (Windows) now wait for the server while it runs, up to 120 s, and stop with the cause if it never answers.
   - [x] Mac

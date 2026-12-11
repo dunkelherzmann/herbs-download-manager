@@ -1338,8 +1338,10 @@ has no Site Logins window: a server's login is asked for when a download needs i
   under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
   Then **Language** (`design/desktop/gd3-features/settings-general-language*.png`): a pop-up of Follow the System
   (with the language it gives: "Follow the System (English)"), English, Español, then each imported language by its
-  own name, "Imported" at the menu's right; the whole app changes at once, the Mac's menu bar too, and the choice is
-  kept in the data folder's `language` file for the next start. **Remove** beside it is live only for an imported
+  own name, "Imported" at the menu's right; the whole app changes at once, the Mac's menu bar and the tray's menu too,
+  and the choice is kept in the data folder's `language` file for the next start. With Follow the System, a change of
+  the system's language is followed while the app runs (read again every 3 s; Linux gives apps a new one at the next
+  login). **Remove** beside it is live only for an imported
   language and asks first ("Remove Deutsch?", Cancel · Remove), then goes back to Follow the System. A line under it
   says what the choice gives (the system's language; Built in; "Imported · 312 of 340 texts translated, the rest in
   English"), then how to translate, then **Export English Language File…** (saves the whole English file as

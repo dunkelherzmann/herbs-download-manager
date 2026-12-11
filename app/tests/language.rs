@@ -340,3 +340,35 @@ fn each_language_change_is_counted_for_the_menu_bar() {
     text::pick(&d.dir, None).unwrap();
     assert_eq!(text::changes(), before + 2);
 }
+
+#[test]
+fn follow_the_system_takes_a_new_system_language_while_the_app_runs() {
+    let d = data("live");
+    text::follow(&d.dir);
+    let mut watch = text::SystemWatch::new();
+    assert!(!watch.look(&d.dir), "the system's languages haven't changed");
+    let before = text::changes();
+    text::pretend_system_languages(Some(&["es-ES", "en-US"]));
+    assert!(watch.look(&d.dir), "the system now speaks Spanish first");
+    assert_eq!((hd_core::language::current_code(), mw::PAUSE()), ("es".to_string(), "Pausar"));
+    assert_eq!(text::changes(), before + 1, "the menus hear of it once");
+    assert!(!watch.look(&d.dir), "a change is taken once");
+    // Another Spanish: the same language, nothing to redraw.
+    text::pretend_system_languages(Some(&["es-MX"]));
+    assert!(!watch.look(&d.dir));
+    assert_eq!(text::changes(), before + 1);
+}
+
+#[test]
+fn a_language_picked_stays_when_the_system_s_changes() {
+    let d = data("live-picked");
+    text::pick(&d.dir, Some("en")).unwrap();
+    let mut watch = text::SystemWatch::new();
+    let before = text::changes();
+    text::pretend_system_languages(Some(&["es-ES"]));
+    assert!(!watch.look(&d.dir), "English was picked, not Follow the System");
+    assert_eq!((hd_core::language::current_code(), mw::PAUSE(), text::changes()), ("en".to_string(), "Pause", before));
+    // Follow the System chosen afterwards speaks the system's language at once.
+    text::pick(&d.dir, None).unwrap();
+    assert_eq!(hd_core::language::current_code(), "es");
+}
