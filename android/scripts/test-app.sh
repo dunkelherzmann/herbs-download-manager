@@ -32,6 +32,24 @@ until mkdir "$lock" 2>/dev/null; do
     sleep 5
 done
 echo $$ > "$lock/pid"
+# The phone settings tests change for a test (Base.setForTest; the phone is Herbert's own): each test puts its own back,
+# and the values from before the run are kept in a file on the Mac until the run ends. A run killed before its end left
+# its file, and the next run puts those values back first. Each line: tool, namespace, key, value ("null": unset).
+kept_list="settings secure immersive_mode_confirmations"
+kept="$HDM_CACHE/test-app-kept-$(adb get-serialno 2>/dev/null | tr -d '\r')"
+put_back() {
+    [ -f "$kept" ] || return 0
+    while read -r tool ns key value; do
+        if [ "$value" = null ]; then adb shell "$tool delete $ns $key" </dev/null >/dev/null 2>&1
+        else adb shell "$tool put $ns $key $value" </dev/null >/dev/null 2>&1; fi
+    done <"$kept"
+    rm -f "$kept"
+}
+put_back
+echo "$kept_list" | while read -r tool ns key; do
+    value="$(adb shell "$tool get $ns $key" </dev/null 2>/dev/null | tr -d '\r')"
+    echo "$tool $ns $key ${value:-null}"
+done >"$kept"
 # The test servers (hd-mock) on the Mac, reached from the device through adb reverse: P to P+2 the feature servers
 # ($L, $M1, $M2), P+10 a file without ranges that can't resume ($NR). P is 8480 on the emulator and 8580 on a phone
 # (HDM_DEVICE naming one, or slot.py's phone lane): the phone and the emulator slots run at once on one Mac, and a
@@ -52,7 +70,7 @@ stop_phone() {
     adb shell am force-stop com.herbertcisneros.herbsdownloadmanager.test >/dev/null 2>&1; adb shell am force-stop com.herbertcisneros.herbsdownloadmanager >/dev/null 2>&1
     if hdm_on_phone; then adb shell svc wifi enable >/dev/null 2>&1; fi
 }
-trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; rm -rf "$lock"' EXIT
+trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; put_back; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
 # P+3 is the feature servers' FTP ($F), P+4 to P+9 its data connections (hd-mock's passive ports).
 for p in $P $((P + 1)) $((P + 2)) $((P + 3)) $((P + 4)) $((P + 5)) $((P + 6)) $((P + 7)) $((P + 8)) $((P + 9)) $((P + 10)); do adb reverse tcp:$p tcp:$p >/dev/null; done
@@ -120,6 +138,9 @@ tests = fails = 0
 for f in glob.glob(sys.argv[1] + "/**/*.xml", recursive=True):
     for case in ET.parse(f).getroot().iter("testcase"):
         tests += 1
+        # A skipped test (an assumption, such as the doze test's alarm clock due) is named, so a pass isn't read as it.
+        if case.find("skipped") is not None:
+            print(f"SKIP {case.get('classname').split('.')[-1]}.{case.get('name')}")
         for bad in list(case.iter("failure")) + list(case.iter("error")):
             fails += 1
             print(f"FAIL {case.get('classname').split('.')[-1]}.{case.get('name')}")

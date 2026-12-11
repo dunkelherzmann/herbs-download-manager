@@ -1579,6 +1579,10 @@ class BrowseTest : Base() {
         shown()
         tile("Full screen")
         hidden()
+        // Espresso's Back waits 10 s for the app's window to have the focus; another window holding it is named.
+        val focus = { deviceShell("dumpsys window").lines().firstOrNull { "mCurrentFocus" in it }?.trim() ?: "" }
+        val focused = (1..100).any { focus().contains(ctx.packageName) || run { Thread.sleep(100); false } }
+        assertTrue("another window has the focus: ${focus()}", focused)
         Espresso.pressBack()
         shown()
         assertTrue("Back left full screen, not the page: ${page.url}", page.url.contains("wikipedia.org/wiki/Web_browser"))
@@ -1726,6 +1730,7 @@ class BrowseTest : Base() {
 
     /** ☰ ▸ a tile of its grid. */
     private fun tile(name: String) {
+        if (name == "Full screen") noFullScreenNotice()
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithTag("tile:$name").performClick()
     }
