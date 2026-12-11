@@ -2657,7 +2657,6 @@ dependencies = [
  "windows-core",
  "winresource",
  "zbus",
- "zip",
 ]
 
 [[package]]

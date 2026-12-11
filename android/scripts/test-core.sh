@@ -38,7 +38,7 @@ for name in hd_core $(cd core/tests && /bin/ls *.rs | sed 's/\.rs$//'); do
 done
 dev=/data/local/tmp/hdm
 # One run at a time on the emulator, as test-app.sh: another session's run of this script would share (and remove) $dev.
-lock="$HDM_CACHE/hdm-test-emulator.lock"
+lock="${HDM_CACHE:?env.sh sets it}/hdm-test-emulator.lock"
 if hdm_on_phone; then lock="$HDM_CACHE/hdm-test-phone.lock"; fi
 until mkdir "$lock" 2>/dev/null; do
   if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi

@@ -61,8 +61,8 @@ could also make a matching digest. Two free steps narrow that:
 | Mac `.app` (in `/Applications` or anywhere the user can write) | `…-macOS.zip` | Unpacks next to the app, checks the new bundle (`codesign --verify --strict`, same bundle id), swaps it in, puts the old one in the Trash, opens the new one and quits | below |
 | Windows, installed by the installer | `…-Windows-Setup.exe` | Runs it with `/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`; the app quits for it and comes back | [doc: jrsoftware.org/ishelp/topic_setupcmdline.htm] |
 | Windows, installed for all users (`install-windows.ps1`) | `…-Windows-Setup.exe` | The same with `/ALLUSERS`, which asks Windows for administrator rights (the UAC prompt) | [inferred] |
-| Windows portable `.exe` (from the zip; portable by the spec, unproven until an egui zip runs on a clean machine) | `…-Windows.zip` | Moves the running `.exe` aside, puts the new one (and `hdm.exe`) in its place, opens it and quits; the old one is deleted at the next start | [doc: docs.rs/self-replace] |
-| Linux portable binary | `…-Linux-x86_64.tar.gz` | The same (with `hdm` and `hdm-pages`), with an atomic rename | [doc: docs.rs/self-replace] |
+| Windows copy the installer didn't install | `…-Windows-Setup.exe` | Can't install itself: downloads and checks the installer, saves it to Downloads and says to open it | [ours] |
+| Linux portable binary | `…-Linux-x86_64.tar.gz` | Moves the running programs aside, puts the new ones (with `hdm` and `hdm-pages`) in their place with an atomic rename, opens the app and quits; the old ones are deleted at the next start | [doc: docs.rs/self-replace] |
 | Linux Flatpak | `…-Linux.flatpak` | Can't install itself: downloads and checks the bundle, saves it to Downloads and says to open it (GNOME Software installs it over the old one) | below |
 
 **Mac.** Our app is ad-hoc signed and not notarized (`codesign --sign -` in `app/scripts/build-mac.sh`) [ours].
@@ -109,12 +109,12 @@ the sandbox would need `flatpak-spawn --host` and the `org.freedesktop.Flatpak` 
    `release.sh` publish only once every file is uploaded.
 4. **Publish the Linux binary's archive** with each release (done: `release.sh` and SHA256SUMS), and **replace in place**
    on the Mac, Windows (both installs) and the portable Linux binary; **download and hand over**
-   for the Flatpak, and for a Mac copy that is translocated or can't be written.
+   for the Flatpak, a Windows copy the installer didn't install, and a Mac copy that is translocated or can't be written.
 5. **Later, if wanted:** a Flatpak repository on GitHub Pages (free, still GitHub only), built by `build-linux.sh`
    with `--repo-url`, would let the portal and GNOME Software update the Flatpak like any other app. It adds a
    publishing step and a signing key (GPG for the repo), so it's a separate decision.
 6. Proved in the build piece, after the first 0.2.N release: a swapped Mac copy opens without a Gatekeeper prompt; Windows runs the downloaded
-   installer without SmartScreen; a running Windows portable copy is replaced; a cut-off and an altered download are
+   installer without SmartScreen; a cut-off and an altered download are
    both refused.
 
 ## What's sent

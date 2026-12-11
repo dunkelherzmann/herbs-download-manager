@@ -45,8 +45,6 @@ It downloads the installer, checks it against `SHA256SUMS.txt`, installs the app
 
 Or download `Herbs-Download-Manager-VERSION-Windows-Setup.exe` and open it: it installs the app for your account only (no administrator password), after SmartScreen's "Windows protected your PC" (click **More info**, then **Run anyway**). Settings ▸ Apps removes it.
 
-To use it without installing, download `Herbs-Download-Manager-VERSION-Windows.zip` instead and extract it. Keep `HerbsDownloadManager.exe` and `hdm.exe` in the same folder, because `hdm.exe` is what the browser extension talks to. SmartScreen may stop it the same way.
-
 **Android** (8 or later, arm64 phones): download `Herbs-Download-Manager-VERSION-Android.apk` on the phone and open it. It isn't on Google Play, so Android asks first to let your browser or Files app install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. To update later, install the newer APK over it: your downloads and settings stay.
 
 ## Browser extension (EXTENSION)

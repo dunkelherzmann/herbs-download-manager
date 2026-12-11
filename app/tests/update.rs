@@ -4,7 +4,9 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use egui::Theme;
@@ -13,7 +15,9 @@ use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotResults};
 use hd_core::settings::Updates;
 use hd_mock::{MockFile, MockServer, pattern};
-use hdm_app::update::replace::{self, Install};
+#[cfg(not(windows))]
+use hdm_app::update::replace;
+use hdm_app::update::replace::Install;
 use hdm_app::update::text as t;
 use hdm_app::update::window::{State, Updater};
 use hdm_app::update::{self, Failure, Found, Progress, Release};
@@ -187,6 +191,7 @@ fn a_failed_download_leaves_no_file_under_its_name() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+#[cfg(not(windows))]
 /// This build's own program, to stand in for both the copy and its update.
 fn built_program() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_herbs-download-manager"))
@@ -220,20 +225,6 @@ fn release_archive(dir: &Path, version: &str, marker: &[u8]) -> PathBuf {
     path
 }
 
-#[cfg(windows)]
-fn release_archive(dir: &Path, version: &str, marker: &[u8]) -> PathBuf {
-    use std::io::Write;
-    let path = dir.join(format!("Herbs-Download-Manager-{version}-Windows.zip"));
-    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    zip.start_file("HerbsDownloadManager.exe", options).unwrap();
-    zip.write_all(&std::fs::read(built_program()).unwrap()).unwrap();
-    zip.start_file("hdm.exe", options).unwrap();
-    zip.write_all(marker).unwrap();
-    zip.finish().unwrap();
-    path
-}
-
 /// A `.app` around this build's program, ad-hoc signed as the release's is.
 #[cfg(target_os = "macos")]
 fn make_app(folder: &Path, name: &str, id: &str, marker: &[u8]) -> PathBuf {
@@ -261,6 +252,7 @@ fn release_archive(dir: &Path, version: &str, marker: &[u8]) -> PathBuf {
     path
 }
 
+#[cfg(not(windows))]
 /// A test copy of this system's kind, in a folder of its own: its program (and `hdm`, saying "old").
 fn test_copy(dir: &Path) -> Install {
     #[cfg(target_os = "macos")]
@@ -270,21 +262,24 @@ fn test_copy(dir: &Path) -> Install {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let exe = dir.join(if cfg!(windows) { "HerbsDownloadManager.exe" } else { "herbs-download-manager" });
+        let exe = dir.join("herbs-download-manager");
         std::fs::copy(built_program(), &exe).unwrap();
-        std::fs::write(exe.with_file_name(if cfg!(windows) { "hdm.exe" } else { "hdm" }), b"old").unwrap();
+        std::fs::write(exe.with_file_name("hdm"), b"old").unwrap();
         Install::detect_at(&exe, false)
     }
 }
 
+#[cfg(not(windows))]
 fn hdm_of(install: &Install) -> PathBuf {
     match install {
         Install::Mac { app } => app.join("Contents/Resources/marker"),
-        Install::Portable { exe } => exe.with_file_name(if cfg!(windows) { "hdm.exe" } else { "hdm" }),
+        Install::Portable { exe } => exe.with_file_name("hdm"),
         other => panic!("{other:?}"),
     }
 }
 
+// Windows has no copy that replaces itself this way: its installer takes the update (replace.rs's own tests).
+#[cfg(not(windows))]
 #[test]
 fn a_test_copy_downloads_checks_and_replaces_itself_from_a_published_release() {
     let m = mock();
@@ -375,7 +370,7 @@ fn sample_release() -> Release {
         serde_json_string(NOTES)
     ))
     .unwrap();
-    for name in ["macOS.zip", "Windows.zip", "Windows-Setup.exe", "Linux-x86_64.tar.gz", "Linux.flatpak"] {
+    for name in ["macOS.zip", "Windows-Setup.exe", "Linux-x86_64.tar.gz", "Linux.flatpak"] {
         r.assets.push(update::Asset { name: format!("Herbs-Download-Manager-0.2.40-{name}"), url: String::new(), size: 38_000_000, digest: None });
     }
     r
@@ -436,6 +431,8 @@ fn updater(install: Install, state: State) -> Updater {
 fn own_kind() -> Install {
     if cfg!(target_os = "macos") {
         Install::Mac { app: PathBuf::from("/Applications/Herb’s DM.app") }
+    } else if cfg!(windows) {
+        Install::WindowsInstalled { exe: PathBuf::from(r"C:\Program Files\Herb’s Download Manager\HerbsDownloadManager.exe"), all_users: true }
     } else {
         Install::Portable { exe: PathBuf::from("herbs-download-manager") }
     }

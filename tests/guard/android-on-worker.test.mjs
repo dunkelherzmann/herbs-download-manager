@@ -48,9 +48,9 @@ test('env.sh on Linux: its SDK in ~/Android/Sdk, JDK 21, the x86_64 ABI, a phone
   assert.deepEqual(envOn('Linux').slice(0, 5), ['x86_64', 'hdm-test', '~/Android/Sdk', '/usr/lib/jvm/java-21-openjdk-amd64', '~/.cache']);
 });
 
-test('env.sh on the Mac stays as it was: arm64, hdm-test, ~/Library', () => {
+test('env.sh on the Mac: arm64, hdm-test, ~/Library, locks in Application Support (a cleaner app empties ~/Library/Caches)', () => {
   const [abi, avd, sdk, jdk, cache] = envOn('Darwin');
-  assert.deepEqual([abi, avd, sdk, cache], ['arm64-v8a', 'hdm-test', '~/Library/Android/sdk', '~/Library/Caches']);
+  assert.deepEqual([abi, avd, sdk, cache], ['arm64-v8a', 'hdm-test', '~/Library/Android/sdk', '~/Library/Application Support/hdm-android']);
   assert.match(jdk, /openjdk@21/);
 });
 
@@ -141,8 +141,8 @@ function onLinux({ machine = 'linux', script = 'test-app.sh', args = [], pushed 
     const events = join(dir, 'events');
     const running = join(dir, 'running');
     const cache = join(dir, 'cache');
-    // Run records are state, not cache: they live in Application Support (a path with a space), never under
-    // HDM_CACHE, which macOS or a clean-up may purge mid-run.
+    // Run records are state, not cache: they live in Application Support (a path with a space), in a folder of their
+    // own, not under HDM_CACHE (on a worker a real cache folder, which a clean-up may purge mid-run).
     const recordsDir = join(dir, 'home', 'Library', 'Application Support', 'hdm-on-worker', machine);
     for (const r of records) {
       mkdirSync(join(recordsDir, r.name), { recursive: true });

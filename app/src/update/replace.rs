@@ -1,11 +1,10 @@
 //! How each kind of copy takes its checked update (docs/self-update.md, "How each kind of install replaces itself"):
-//! the Mac `.app` and the portable programs (Windows `.exe`, Linux binary) unpack the new copy next to themselves,
-//! check it, swap it in and open it once this copy has quit; an installed Windows copy runs the downloaded installer
-//! silently once it has quit; the Flatpak, a translocated Mac copy and a copy in a folder the user can't write keep
-//! the checked file in Downloads and say what to do.
+//! the Mac `.app` and the portable Linux binary unpack the new copy next to themselves, check it, swap it in and open
+//! it once this copy has quit; a Windows copy the installer installed runs the downloaded installer silently once it
+//! has quit (Windows has no portable copy); the Flatpak, a translocated Mac copy, a Windows copy the installer didn't
+//! install and a copy in a folder the user can't write keep the checked file in Downloads and say what to do.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::io::Read as _;
 use std::process::Command;
 
@@ -34,11 +33,12 @@ pub enum Install {
     /// Windows, installed by the installer; `all_users` under Program Files (`install-windows.ps1`'s), which asks for
     /// administrator rights.
     WindowsInstalled { exe: PathBuf, all_users: bool },
-    /// The Windows `.exe` from the zip, or the Linux binary from its archive, in a folder the user can write.
+    /// The Linux binary from its archive, in a folder the user can write.
     Portable { exe: PathBuf },
     /// The Flatpak: it can't install a file over itself from inside its sandbox.
     Flatpak,
-    /// A Mac copy opened from where the browser saved it (translocated), or any copy in a folder the user can't write.
+    /// A Mac copy opened from where the browser saved it (translocated), a Windows copy the installer didn't install
+    /// (an old portable one: it takes the installer, run by hand), or any copy in a folder the user can't write.
     CantReplace { at: PathBuf },
 }
 
@@ -72,7 +72,7 @@ impl Install {
             let under = |var: &str| std::env::var_os(var).is_some_and(|d| !d.is_empty() && exe.starts_with(d));
             return Install::WindowsInstalled { exe: exe.to_path_buf(), all_users: under("ProgramFiles") || under("ProgramW6432") };
         }
-        if !writable(folder) {
+        if cfg!(windows) || !writable(folder) {
             return Install::CantReplace { at: exe.to_path_buf() };
         }
         Install::Portable { exe: exe.to_path_buf() }
@@ -90,7 +90,7 @@ impl Install {
             Install::Flatpak => format!("{base}-Linux.flatpak"),
             Install::WindowsInstalled { .. } => format!("{base}-Windows-Setup.exe"),
             _ if cfg!(target_os = "macos") => format!("{base}-macOS.zip"),
-            _ if cfg!(windows) => format!("{base}-Windows.zip"),
+            _ if cfg!(windows) => format!("{base}-Windows-Setup.exe"),
             _ => format!("{base}-Linux-{}.tar.gz", std::env::consts::ARCH),
         }
     }
@@ -111,6 +111,7 @@ impl Install {
         match self {
             Install::Flatpak => t::OPEN_FROM_DOWNLOADS.to_string(),
             _ if cfg!(target_os = "macos") => fill(t::MOVE_TO_APPLICATIONS, &[("version", version)]),
+            _ if cfg!(windows) => fill(t::RUN_INSTALLER, &[("version", version)]),
             _ => fill(t::PUT_IN_PLACE, &[("version", version)]),
         }
     }
@@ -288,31 +289,6 @@ fn bundle_id(app: &Path) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// How long a move waits out a file held by something else (a virus scan of the file just downloaded).
-const HELD_FOR: Duration = Duration::from_secs(10);
-
-/// Runs `step` again every 100 ms while it fails with an error `held` calls a hold-up, for up to `wait`.
-fn retry_while<T>(held: impl Fn(&std::io::Error) -> bool, wait: Duration, mut step: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
-    let until = std::time::Instant::now() + wait;
-    loop {
-        match step() {
-            Err(e) if held(&e) && std::time::Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
-            done => return done,
-        }
-    }
-}
-
-/// Windows refuses to move a file another process has open: a sharing violation (32) or, from some virus scanners,
-/// access denied (5). Both pass once the scan lets go (GitHub's Windows runner, #361).
-fn held(e: &std::io::Error) -> bool {
-    cfg!(windows) && matches!(e.raw_os_error(), Some(32) | Some(5))
-}
-
-/// `std::fs::rename`, waiting out a file held for a moment.
-fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<()> {
-    retry_while(held, HELD_FOR, || std::fs::rename(&from, &to))
-}
-
 /// Puts the new copy in place of this one. A failed swap puts the old one back.
 pub fn swap(ready: &Ready) -> Result<(), String> {
     let error = |e: std::io::Error| fill(t::UNCHANGED, &[("error", &e.to_string())]);
@@ -320,9 +296,9 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
         Ready::App { new, old } => {
             let aside = new.parent().unwrap_or(Path::new(".")).join("old.app");
             let _ = std::fs::remove_dir_all(&aside);
-            rename(old, &aside).map_err(error)?;
-            if let Err(e) = rename(new, old) {
-                let _ = rename(&aside, old);
+            std::fs::rename(old, &aside).map_err(error)?;
+            if let Err(e) = std::fs::rename(new, old) {
+                let _ = std::fs::rename(&aside, old);
                 return Err(error(e));
             }
             // The old copy goes to the Trash, so it can still be put back by hand; with no Trash it stays beside the
@@ -331,7 +307,7 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
                 let stem = old.file_stem().unwrap_or_default().to_string_lossy().to_string();
                 let kept = old.with_file_name(format!("{stem} (old).app"));
                 if !kept.exists() {
-                    let _ = rename(&aside, &kept);
+                    let _ = std::fs::rename(&aside, &kept);
                 }
             }
             Ok(())
@@ -342,14 +318,14 @@ pub fn swap(ready: &Ready) -> Result<(), String> {
                 let aside = aside_of(place);
                 let _ = std::fs::remove_file(&aside);
                 let had = place.exists();
-                let moved = (if had { rename(place, &aside) } else { Ok(()) }).and_then(|()| rename(new, place));
+                let moved = (if had { std::fs::rename(place, &aside) } else { Ok(()) }).and_then(|()| std::fs::rename(new, place));
                 if let Err(e) = moved {
                     if had && !place.exists() {
-                        let _ = rename(&aside, place);
+                        let _ = std::fs::rename(&aside, place);
                     }
                     for put in done {
                         let _ = std::fs::remove_file(put);
-                        let _ = rename(aside_of(put), put);
+                        let _ = std::fs::rename(aside_of(put), put);
                     }
                     return Err(error(e));
                 }
@@ -405,11 +381,6 @@ pub fn restart_after_quit(ready: &Ready, pid: u32) -> Result<(), String> {
                 quoted(exe)
             );
             powershell(&script)
-        }
-        #[cfg(windows)]
-        Ready::Programs { pairs } => {
-            let exe = &pairs[0].1;
-            powershell(&format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Process -FilePath {}", quoted(exe)))
         }
         #[cfg(unix)]
         Ready::App { old: app, .. } => {
@@ -501,35 +472,13 @@ pub fn hand_over(file: &Path, version: &str) -> Result<PathBuf, String> {
     Ok(file.to_path_buf())
 }
 
-/// Unpacks a release archive (`.zip`, `.tar.gz`) into `folder`.
+/// Unpacks a release archive (the Linux `.tar.gz`) into `folder`.
 pub fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let name = archive.file_name().unwrap_or_default().to_string_lossy().to_string();
     let file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
     if name.ends_with(".tar.gz") {
         untar(flate2::read::GzDecoder::new(std::io::BufReader::new(file)), folder)
-    } else if name.ends_with(".zip") {
-        let mut zip = zip::ZipArchive::new(file).map_err(|_| t::BAD_ARCHIVE.to_string())?;
-        for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(|_| t::BAD_ARCHIVE.to_string())?;
-            let Some(inside) = entry.enclosed_name() else { return Err(t::BAD_ARCHIVE.into()) };
-            let path = folder.join(inside);
-            if entry.is_dir() {
-                std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-                continue;
-            }
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            let mut out = std::fs::File::create(&path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut entry, &mut out).map_err(|_| t::BAD_ARCHIVE.to_string())?;
-            #[cfg(unix)]
-            if let Some(mode) = entry.unix_mode() {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode & 0o777));
-            }
-        }
-        Ok(())
     } else {
         Err(t::BAD_ARCHIVE.to_string())
     }
@@ -626,23 +575,6 @@ const LONG_NAME_MOST: u64 = 64 * 1024;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_move_held_up_for_a_moment_is_tried_again_and_a_lasting_error_is_not() {
-        let held = || std::io::Error::other("held");
-        let mut tries = 0;
-        let moved = retry_while(|_| true, Duration::from_secs(5), || {
-            tries += 1;
-            if tries < 3 { Err(held()) } else { Ok(()) }
-        });
-        assert!(moved.is_ok() && tries == 3, "{tries} tries");
-        let mut tries = 0;
-        assert!(retry_while(|_| false, Duration::from_secs(5), || { tries += 1; Err::<(), _>(held()) }).is_err());
-        assert_eq!(tries, 1, "an error that isn't a hold-up fails at once");
-        let started = std::time::Instant::now();
-        assert!(retry_while(|_| true, Duration::from_millis(300), || Err::<(), _>(held())).is_err());
-        assert!(started.elapsed() < Duration::from_secs(2), "it gives up after its time");
-    }
 
     #[cfg(windows)]
     #[test]
@@ -844,6 +776,25 @@ mod tests {
         assert_eq!(names, expected);
     }
 
+    /// Windows has the installer only: a copy it didn't install (an old portable one) is handed the installer, to open
+    /// from Downloads, and never swaps programs itself.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_copy_the_installer_didnt_install_is_handed_the_installer() {
+        let dir = std::env::temp_dir().join(format!("hdm-kind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("HerbsDownloadManager.exe");
+        let copy = Install::detect_at(&exe, false);
+        assert!(matches!(copy, Install::CantReplace { .. }), "{copy:?}");
+        assert!(!copy.replaces_itself());
+        assert_eq!(copy.file_name("0.2.40"), "Herbs-Download-Manager-0.2.40-Windows-Setup.exe");
+        assert_eq!(copy.download_folder("0.2.40"), crate::downloads_folder());
+        assert!(copy.what_to_do("0.2.40").contains("installer"), "{}", copy.what_to_do("0.2.40"));
+        std::fs::write(dir.join("unins000.exe"), b"").unwrap();
+        assert!(matches!(Install::detect_at(&exe, false), Install::WindowsInstalled { all_users: false, .. }));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn each_kind_of_copy_takes_its_own_file() {
         assert_eq!(Install::Flatpak.file_name("0.2.40"), "Herbs-Download-Manager-0.2.40-Linux.flatpak");
@@ -853,7 +804,7 @@ mod tests {
         let expected = if cfg!(target_os = "macos") {
             "Herbs-Download-Manager-0.2.40-macOS.zip"
         } else if cfg!(windows) {
-            "Herbs-Download-Manager-0.2.40-Windows.zip"
+            "Herbs-Download-Manager-0.2.40-Windows-Setup.exe"
         } else {
             "Herbs-Download-Manager-0.2.40-Linux-x86_64.tar.gz"
         };
@@ -871,7 +822,8 @@ mod tests {
         let exe = if cfg!(target_os = "macos") { d.join("Herb’s DM.app/Contents/MacOS/herbs-download-manager") } else { d.join("herbs-download-manager") };
         assert_eq!(Install::detect_at(&exe, true), Install::Flatpak);
         let kind = Install::detect_at(&exe, false);
-        assert!(kind.replaces_itself(), "{kind:?}");
+        // On Windows only the installer's copy replaces itself (the next test).
+        assert_eq!(kind.replaces_itself(), !cfg!(windows), "{kind:?}");
         if cfg!(target_os = "macos") {
             let moved = PathBuf::from("/private/var/folders/x/AppTranslocation/ABC/d/Herb’s DM.app/Contents/MacOS/herbs-download-manager");
             assert!(matches!(Install::detect_at(&moved, false), Install::CantReplace { .. }), "a translocated copy hands over");

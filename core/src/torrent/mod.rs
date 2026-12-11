@@ -625,16 +625,13 @@ impl Engine {
             .as_ref()
             .map(|l| (speed(l.download_speed.mbps), speed(l.upload_speed.mbps), l.snapshot.peer_stats.live))
             .unwrap_or((0, 0, 0));
-        let sending = self.peers(torrent).iter().filter(|p| p.down > 0).count() as u32;
+        let sending = sending(&self.peers(torrent));
         // The pieces it has, counted where librqbit can tell (a finished torrent with files left out hasn't them all).
         let api = librqbit::Api::new(self.session.clone(), None);
         let haves = api.api_dump_haves(torrent.handle.id().into()).ok();
         let has = |i: usize| haves.as_ref().is_some_and(|(bits, _)| bits.get(i).is_some_and(|b| *b));
-        let pieces_have = match &haves {
-            Some((_, total)) => (0..*total as usize).filter(|i| has(*i)).count() as u32,
-            None if stats.finished => torrent.pieces,
-            None => (stats.progress_bytes / u64::from(torrent.piece_size.max(1))).min(u64::from(torrent.pieces)) as u32,
-        };
+        let counted = haves.as_ref().map(|(_, total)| (0..*total as usize).filter(|i| has(*i)).count() as u32);
+        let pieces_have = pieces_held(counted, stats.finished, stats.progress_bytes, torrent.piece_size, torrent.pieces);
         // librqbit counts whole pieces, so the ends of files not chosen too: only the chosen files' bytes count here.
         let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
         chosen.sort_unstable();
@@ -721,6 +718,21 @@ pub fn sharing_done(after: AfterFinish, uploaded: u64, size: u64) -> bool {
         AfterFinish::StopAtOnce => true,
         AfterFinish::ShareToRatio => uploaded >= size,
         AfterFinish::ShareUntilStopped => false,
+    }
+}
+
+/// How many of these peers are sending: those whose download speed from them is above nothing.
+fn sending(peers: &[Peer]) -> u32 {
+    peers.iter().filter(|p| p.down > 0).count() as u32
+}
+
+/// The pieces it has: as counted from librqbit's map when there is one; else all of them once finished, or the
+/// whole pieces its bytes so far make, never more than it has.
+fn pieces_held(counted: Option<u32>, finished: bool, progress_bytes: u64, piece_size: u32, pieces: u32) -> u32 {
+    match counted {
+        Some(n) => n,
+        None if finished => pieces,
+        None => (progress_bytes / u64::from(piece_size.max(1))).min(u64::from(pieces)) as u32,
     }
 }
 
@@ -913,5 +925,28 @@ mod tests {
         assert!(status_line(&Status { peers: 0, sending: 0, ..s.clone() }).ends_with(" · No peers"));
         // Paused, every figure is 0: no line.
         assert_eq!(status_line(&Status { state: State::Paused, ..s.clone() }), "");
+    }
+
+    #[test]
+    fn only_peers_sending_something_count_as_sending() {
+        let peer = |down| Peer { address: String::new(), client: None, down, up: 500 };
+        assert_eq!(sending(&[]), 0);
+        assert_eq!(sending(&[peer(0), peer(1), peer(0), peer(70_000)]), 2);
+        assert_eq!(sending(&[peer(0)]), 0);
+    }
+
+    #[test]
+    fn without_librqbits_map_the_pieces_held_come_from_the_bytes() {
+        // librqbit's map, when it gives one, decides, finished or not.
+        assert_eq!(pieces_held(Some(7), true, 0, 16_384, 31), 7);
+        assert_eq!(pieces_held(Some(7), false, 31 * 16_384, 16_384, 31), 7);
+        // No map: finished means every piece.
+        assert_eq!(pieces_held(None, true, 0, 16_384, 31), 31);
+        // Not finished: whole pieces of the bytes so far (2.5 pieces is 2), never more than the torrent has.
+        assert_eq!(pieces_held(None, false, 40_960, 16_384, 31), 2);
+        assert_eq!(pieces_held(None, false, 16_384, 16_384, 31), 1);
+        assert_eq!(pieces_held(None, false, 40 * 16_384, 16_384, 31), 31);
+        // A piece size of 0 (no details yet) counts bytes, not a division by zero.
+        assert_eq!(pieces_held(None, false, 5, 0, 31), 5);
     }
 }
