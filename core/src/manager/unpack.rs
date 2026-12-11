@@ -86,6 +86,11 @@ impl Manager {
     }
 
     /// Whether an archive is being unpacked (for tests and quitting).
+    pub fn unpack_percent(&self, id: u64) -> Option<u8> {
+        self.inner.unpacks.progress.lock().unwrap().get(&id).copied()
+    }
+
+    /// Whether any download unpacks now.
     pub fn unpacking(&self) -> bool {
         !self.inner.unpacks.progress.lock().unwrap().is_empty()
     }

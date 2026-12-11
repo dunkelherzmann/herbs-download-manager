@@ -1203,8 +1203,8 @@ fn the_first_width_keeps_a_margin_on_a_narrow_screen() {
 
 // ---- Unpacking archives (§20 of Part I) ----
 
-/// The sample list with four TEST archives: one finished and not unpacked, one unpacking, a split set waiting for its
-/// parts, and one unpacked into its folder. `ask` puts "TEST photos.zip" waiting for a password, `wrong` after a wrong one.
+/// The sample list with four archives: one finished and not unpacked, one unpacking, a split set waiting for its
+/// parts, and one unpacked into its folder. `ask` puts "album.zip" waiting for a password, `wrong` after a wrong one.
 fn unpack_fake(ask: bool, wrong: bool) -> Fake {
     use std::path::PathBuf;
     let folder = PathBuf::from("/Users/test/Downloads");
@@ -1216,17 +1216,18 @@ fn unpack_fake(ask: bool, wrong: bool) -> Fake {
         rows.push(r.clone());
         r
     };
-    add(30, "TEST photos.zip", "Finished");
-    add(31, "TEST backup.7z", "Unpacking 45%");
-    add(32, "TEST film.7z.001", "Waiting for parts 2 and 3");
-    add(33, "TEST docs.zip", "Finished · unpacked into TEST docs");
-    rows.last_mut().unwrap().unpacked = Some(folder.join("TEST docs"));
+    add(30, "album.zip", "Finished");
+    add(31, "backup.7z", "Unpacking 45%");
+    add(32, "holiday.7z.001", "Waiting for parts 2 and 3");
+    add(33, "Photos.zip", "Finished · unpacked into Photos");
+    rows.last_mut().unwrap().unpacked = Some(folder.join("Photos"));
     let fake = Fake::with(rows);
     {
         let mut s = fake.0.lock().unwrap();
         s.unpackable.extend([30, 33]);
+        s.unpack_percent.insert(31, 45);
         if ask {
-            s.asks.push(hd_core::manager::PasswordAsk { id: 30, name: "TEST photos.zip".into(), wrong, tries_left: if wrong { 2 } else { 3 } });
+            s.asks.push(hd_core::manager::PasswordAsk { id: 30, name: "album.zip".into(), wrong, tries_left: if wrong { 2 } else { 3 } });
         }
     }
     fake
@@ -1247,7 +1248,7 @@ fn archives_show_unpacking_waiting_and_unpacked_and_unpack_is_in_their_menu_only
     let mut pictures = both_unpack("unpack_rows", false, false, |h| h.run_steps(3));
     pictures.extend(both_unpack("unpack_menu", false, false, |h| {
         h.run_steps(3);
-        row_named!(h, "TEST photos.zip").click_secondary();
+        row_named!(h, "album.zip").click_secondary();
         h.run_steps(4);
         h.get_by_label(t::UNPACK).hover();
         h.run_steps(8);
@@ -1255,14 +1256,14 @@ fn archives_show_unpacking_waiting_and_unpacked_and_unpack_is_in_their_menu_only
     let fake = unpack_fake(false, false);
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
-    for plain in ["report.pdf", "TEST backup.7z"] {
+    for plain in ["report.pdf", "backup.7z"] {
         row_named!(h, plain).click_secondary();
         h.run_steps(4);
         assert!(h.query_by_label(t::UNPACK).is_none(), "{plain} can't be unpacked");
         h.key_press(Key::Escape);
         h.run_steps(3);
     }
-    row_named!(h, "TEST photos.zip").click_secondary();
+    row_named!(h, "album.zip").click_secondary();
     h.run_steps(4);
     h.get_by_label(t::UNPACK).click();
     h.run_steps(3);
@@ -1274,7 +1275,7 @@ fn an_unpacked_archive_says_where_its_folder_shows() {
     let fake = unpack_fake(false, false);
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
-    let status = "Finished · unpacked into TEST docs";
+    let status = "Finished · unpacked into Photos";
     h.get_by_label(status).hover();
     h.run_steps(8);
     let show = System::CURRENT.show_in_folder();
@@ -1285,6 +1286,11 @@ fn an_unpacked_archive_says_where_its_folder_shows() {
 fn an_archive_that_needs_a_password_asks_for_it_and_skip_leaves_it_packed() {
     let mut pictures = both_unpack("password_alert", true, false, |h| h.run_steps(3));
     pictures.extend(both_unpack("password_alert_wrong", true, true, |h| h.run_steps(3)));
+    pictures.extend(both_unpack("hover_unpack_password", true, false, |h| {
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::Button, t::UNPACK).hover();
+        h.run_steps(8);
+    }));
     pictures.extend(both_unpack("hover_skip_unpack", true, false, |h| {
         h.run_steps(3);
         h.get_by_role_and_label(Role::Button, t::SKIP).hover();
@@ -1295,7 +1301,7 @@ fn an_archive_that_needs_a_password_asks_for_it_and_skip_leaves_it_packed() {
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Password { id: 30, .. })));
-    h.get_by_label(&hd_core::unpack::Failure::NeedsPassword.message("TEST photos.zip"));
+    h.get_by_label(&hd_core::unpack::Failure::NeedsPassword.message("album.zip"));
     let buttons: Vec<f32> = [t::SKIP, t::UNPACK].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
     assert!(buttons[0] < buttons[1], "Skip first: {buttons:?}");
     assert!(h.query_by_label_contains("Wrong password").is_none());

@@ -1111,7 +1111,7 @@ impl MainWindow {
                                 }
                                 if *c == Column::Name {
                                     let many_files = torrent.as_ref().is_some_and(|t| t.files.len() > 1);
-                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
+                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), self.engine.unpack_percent(r.id), palette);
                                     return;
                                 }
                                 let text = match (*c, &torrent) {
@@ -1409,7 +1409,7 @@ impl MainWindow {
                     if let Some(wrong) = &wrong {
                         let danger = theme::of(ui).danger;
                         ui.painter().rect_stroke(r.rect, 6.0, Stroke::new(2.0, danger), egui::StrokeKind::Inside);
-                        ui.label(RichText::new(wrong).color(danger));
+                        ui.with_layout(EguiLayout::top_down(Align::Min), |ui| ui.label(RichText::new(wrong).color(danger)));
                     }
                 })
             }
@@ -2576,8 +2576,9 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
     (row, chevron)
 }
 
-/// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
-fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
+/// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in; while an archive
+/// unpacks, how much of it was read (P20).
+fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], unpack: Option<u8>, palette: theme::Palette) {
     let rect = ui.available_rect_before_wrap();
     let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
     // A torrent of several files is a folder (P18).
@@ -2588,7 +2589,7 @@ fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segmen
         label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));
         label.on_hover_text(&r.url);
     };
-    if !list::shows_bar(r) {
+    if !list::shows_bar(r) && unpack.is_none() {
         // Centred in the row, as the other columns' words are.
         name(ui);
         return;
@@ -2599,8 +2600,17 @@ fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segmen
         name(ui);
         let width = (rect.right() - ui.cursor().left() - 8.0).max(20.0);
         let (track, response) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
-        crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
-        response.on_hover_text(list::bar_hover(r));
+        let colors = crate::segments_bar::Colors::of(ui);
+        if let Some(percent) = unpack {
+            let radius = (track.height() / 2.0).min(4.0);
+            ui.painter().rect_filled(track, radius, colors.track);
+            let read = egui::Rect::from_x_y_ranges(track.left()..=track.left() + track.width() * f32::from(percent.min(100)) / 100.0, track.y_range());
+            ui.painter().rect_filled(read, radius, colors.working);
+            response.on_hover_text(&r.status_text);
+        } else {
+            crate::segments_bar::paint(ui.painter(), track, r, segments, colors);
+            response.on_hover_text(list::bar_hover(r));
+        }
     });
 }
 

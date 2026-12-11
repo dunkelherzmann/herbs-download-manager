@@ -149,6 +149,11 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::AFTER_UNTIL_STOPPED).hover();
         h.run_steps(4);
     });
+    // S28's hover text while S27 is off says why it is dimmed.
+    both("hover_archive_dimmed", &mut results, Page::Downloads, true, |h| {
+        h.get_by_role_and_label(Role::ComboBox, "Then the archive").hover();
+        h.run_steps(8);
+    });
     // S27 on and the Then the archive menu open (S28), the Trash's hover text beside it; off, it is dimmed (downloads).
     both("hover_archive_menu", &mut results, Page::Downloads, true, |h| {
         click(h, t::UNPACK_ARCHIVES);

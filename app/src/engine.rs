@@ -97,6 +97,10 @@ pub trait Engine {
         false
     }
     fn unpack(&self, _ids: &[u64]) {}
+    /// The share of an archive read while it unpacks, for its row's bar.
+    fn unpack_percent(&self, _id: u64) -> Option<u8> {
+        None
+    }
     /// The archives waiting for a password, oldest first; `None` answers Skip.
     fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
         Vec::new()
@@ -206,6 +210,9 @@ impl Engine for Manager {
     }
     fn unpack(&self, ids: &[u64]) {
         Manager::unpack(self, ids)
+    }
+    fn unpack_percent(&self, id: u64) -> Option<u8> {
+        Manager::unpack_percent(self, id)
     }
     fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
         Manager::password_asks(self)

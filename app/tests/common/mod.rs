@@ -156,6 +156,7 @@ pub struct State {
     /// Finished archives Unpack applies to, and the passwords archives wait for (§20).
     pub unpackable: std::collections::HashSet<u64>,
     pub asks: Vec<hd_core::manager::PasswordAsk>,
+    pub unpack_percent: std::collections::HashMap<u64, u8>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -345,6 +346,9 @@ impl Engine for Fake {
     }
     fn unpack(&self, ids: &[u64]) {
         self.call(format!("unpack {ids:?}"));
+    }
+    fn unpack_percent(&self, id: u64) -> Option<u8> {
+        self.0.lock().unwrap().unpack_percent.get(&id).copied()
     }
     fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
         self.0.lock().unwrap().asks.clone()
