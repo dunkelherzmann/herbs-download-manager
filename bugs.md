@@ -1037,3 +1037,5 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **Linux: the Settings window tests sometimes crash with SIGSEGV when run in parallel** (*found in testing* 2026-12-11, W1 on T1). `cargo test -p hdm-app --test settings` on the Linux worker (real GPU, not the VM) died with signal 11 in 1 run of 5 on main at c8ec096d and 1 of 3 on feat/t1-desktop-torrents; with `--test-threads 1` it passed every time. Like the VM's crash in `download.rs`, likely wgpu with several harnesses at once; `scripts/check.sh` runs Linux's window tests in parallel, so it can fail a check at random.
+  - [ ] Linux
