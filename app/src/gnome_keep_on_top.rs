@@ -29,9 +29,9 @@ impl Outcome {
 pub fn message(outcome: &Outcome) -> Option<(String, String)> {
     match outcome {
         Outcome::Done => None,
-        Outcome::NeedsLogin => Some((t::KEEP_ON_TOP_LOGIN.into(), t::KEEP_ON_TOP_LOGIN_BODY.into())),
-        Outcome::NotGnome => Some((t::KEEP_ON_TOP_NOT_GNOME.into(), t::KEEP_ON_TOP_NOT_GNOME_BODY.into())),
-        Outcome::Failed(why) => Some((t::KEEP_ON_TOP_FAILED.into(), why.clone())),
+        Outcome::NeedsLogin => Some((t::KEEP_ON_TOP_LOGIN().into(), t::KEEP_ON_TOP_LOGIN_BODY().into())),
+        Outcome::NotGnome => Some((t::KEEP_ON_TOP_NOT_GNOME().into(), t::KEEP_ON_TOP_NOT_GNOME_BODY().into())),
+        Outcome::Failed(why) => Some((t::KEEP_ON_TOP_FAILED().into(), why.clone())),
     }
 }
 

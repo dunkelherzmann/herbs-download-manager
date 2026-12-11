@@ -329,7 +329,7 @@ fn a_mac_update_of_another_app_is_refused_and_this_copy_kept() {
     std::fs::create_dir_all(&staging).unwrap();
     let staged = staging.join("Other.zip");
     std::fs::copy(&zip, &staged).unwrap();
-    assert_eq!(replace::prepare(&install, &staged).unwrap_err(), t::NOT_SAME_APP);
+    assert_eq!(replace::prepare(&install, &staged).unwrap_err(), t::NOT_SAME_APP());
     assert_eq!(std::fs::read(hdm_of(&install)).unwrap(), b"old");
     let _ = std::fs::remove_dir_all(dir);
     let _ = std::fs::remove_dir_all(build);
@@ -450,6 +450,24 @@ fn picture(results: &mut SnapshotResults, h: &mut Harness<'static, Alone>, name:
     results.extend(h.take_snapshot_results());
 }
 
+/// Software Update in Spanish (NAME_es): a newer version, the question while downloads run, and the progress.
+#[test]
+fn software_update_is_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let store = Arc::new(FakeStore { running: 2, ..FakeStore::default() });
+        let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
+        picture(&mut results, &mut h, "available_es", suffix);
+        h.get_by_role_and_label(Role::Button, t::UPDATE());
+        let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
+        picture(&mut results, &mut h, "pause_es", suffix);
+        let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress: at(12_400_000, 0) }), store.clone());
+        picture(&mut results, &mut h, "progress_es", suffix);
+    }
+    hd_core::language::set_for_this_thread(None);
+}
+
 #[test]
 fn software_update_is_pictured_in_each_state_in_light_and_dark() {
     let mut results = SnapshotResults::new();
@@ -460,33 +478,33 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         h.get_by_label("Herb\u{2019}s DM 0.2.40 is available");
         h.get_by_label("You have 0.2.31.");
         h.get_by_label("\u{2022} Open at login");
-        h.get_by_role_and_label(Role::Button, t::UPDATE);
-        hover(&mut results, &mut h, t::SKIP, "hover_skip", suffix);
+        h.get_by_role_and_label(Role::Button, t::UPDATE());
+        hover(&mut results, &mut h, t::SKIP(), "hover_skip", suffix);
         let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
-        hover(&mut results, &mut h, t::UPDATE, "hover_update", suffix);
+        hover(&mut results, &mut h, t::UPDATE(), "hover_update", suffix);
         let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
-        hover(&mut results, &mut h, t::LATER, "hover_later", suffix);
+        hover(&mut results, &mut h, t::LATER(), "hover_later", suffix);
 
         let mut h = harness(theme, updater(Install::Flatpak, State::Available(sample_release())), store.clone());
         picture(&mut results, &mut h, "flatpak", suffix);
-        h.get_by_role_and_label(Role::Button, t::DOWNLOAD);
-        assert!(h.query_by_label(t::UPDATE).is_none(), "the Flatpak downloads, it doesn't update");
-        hover(&mut results, &mut h, t::DOWNLOAD, "hover_download", suffix);
+        h.get_by_role_and_label(Role::Button, t::DOWNLOAD());
+        assert!(h.query_by_label(t::UPDATE()).is_none(), "the Flatpak downloads, it doesn't update");
+        hover(&mut results, &mut h, t::DOWNLOAD(), "hover_download", suffix);
 
         let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
         picture(&mut results, &mut h, "pause", suffix);
-        h.get_by_label(t::PAUSE_ASK);
-        h.get_by_role_and_label(Role::Button, t::PAUSE_AND_UPDATE);
-        hover(&mut results, &mut h, t::PAUSE_AND_UPDATE, "hover_pause", suffix);
+        h.get_by_label(t::PAUSE_ASK());
+        h.get_by_role_and_label(Role::Button, t::PAUSE_AND_UPDATE());
+        hover(&mut results, &mut h, t::PAUSE_AND_UPDATE(), "hover_pause", suffix);
         let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
-        hover(&mut results, &mut h, t::CANCEL, "hover_pause_cancel", suffix);
+        hover(&mut results, &mut h, t::CANCEL(), "hover_pause_cancel", suffix);
 
         let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress: at(12_400_000, 0) }), store.clone());
         picture(&mut results, &mut h, "progress", suffix);
         h.get_by_label("12.4 of 38.0 MB");
-        h.get_by_label(t::STEP_CHECKING);
-        h.get_by_label(t::STEP_RESTARTING);
-        hover(&mut results, &mut h, t::CANCEL, "hover_cancel", suffix);
+        h.get_by_label(t::STEP_CHECKING());
+        h.get_by_label(t::STEP_RESTARTING());
+        hover(&mut results, &mut h, t::CANCEL(), "hover_cancel", suffix);
 
         let checking = State::Updating { release: sample_release(), progress: at(38_000_000, hdm_app::update::STEP_CHECKING) };
         let mut h = harness(theme, updater(own_kind(), checking), store.clone());
@@ -497,26 +515,26 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
         let only = State::Updating { release: sample_release(), progress: at(12_400_000, 0) };
         let mut h = harness(theme, updater(Install::Flatpak, only), store.clone());
         picture(&mut results, &mut h, "download_only", suffix);
-        assert!(h.query_by_label(t::STEP_REPLACING).is_none(), "a download-only copy replaces nothing");
+        assert!(h.query_by_label(t::STEP_REPLACING()).is_none(), "a download-only copy replaces nothing");
 
         let failed = State::Failed {
             release: sample_release(),
             progress: at(38_000_000, hdm_app::update::STEP_CHECKING),
-            heading: t::NOT_CHECKED.into(),
-            body: t::MISMATCH.into(),
+            heading: t::NOT_CHECKED().into(),
+            body: t::MISMATCH().into(),
             page: true,
         };
         let mut h = harness(theme, updater(own_kind(), failed), store.clone());
         picture(&mut results, &mut h, "mismatch", suffix);
-        h.get_by_label(t::MISMATCH);
-        h.get_by_role_and_label(Role::Button, t::SHOW_PAGE);
-        assert!(h.query_by_label(t::CANCEL).is_none(), "nothing to cancel under the alert");
-        hover(&mut results, &mut h, t::SHOW_PAGE, "hover_show_page", suffix);
+        h.get_by_label(t::MISMATCH());
+        h.get_by_role_and_label(Role::Button, t::SHOW_PAGE());
+        assert!(h.query_by_label(t::CANCEL()).is_none(), "nothing to cancel under the alert");
+        hover(&mut results, &mut h, t::SHOW_PAGE(), "hover_show_page", suffix);
 
         let handed = || State::HandedOver { release: sample_release(), progress: at(38_000_000, hdm_app::update::STEP_REPLACING), file: PathBuf::from("/tmp/x") };
         let mut h = harness(theme, updater(Install::Flatpak, handed()), store.clone());
         picture(&mut results, &mut h, "flatpak_done", suffix);
-        h.get_by_label(t::OPEN_FROM_DOWNLOADS);
+        h.get_by_label(t::OPEN_FROM_DOWNLOADS());
         let show = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Folder" };
         hover(&mut results, &mut h, show, "hover_show", suffix);
 
@@ -525,14 +543,14 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
             let moved = Install::CantReplace { at: PathBuf::from("/private/var/folders/x/AppTranslocation/y/d/Herb\u{2019}s DM.app") };
             let mut h = harness(theme, updater(moved, handed()), store.clone());
             picture(&mut results, &mut h, "cant_replace", suffix);
-            h.get_by_label(&t::MOVE_TO_APPLICATIONS.replace("{version}", "0.2.40"));
+            h.get_by_label(&t::MOVE_TO_APPLICATIONS().replace("{version}", "0.2.40"));
         }
 
         let mut h = harness(theme, updater(own_kind(), State::UpToDate), store.clone());
         picture(&mut results, &mut h, "none", suffix);
         h.get_by_label("Herb\u{2019}s DM 0.2.31 is the newest version");
-        h.get_by_label(t::CHECKED_NOW);
-        hover(&mut results, &mut h, t::OK, "hover_ok", suffix);
+        h.get_by_label(t::CHECKED_NOW());
+        hover(&mut results, &mut h, t::OK(), "hover_ok", suffix);
     }
 }
 
@@ -540,13 +558,13 @@ fn software_update_is_pictured_in_each_state_in_light_and_dark() {
 fn skip_later_and_pause_do_what_they_say() {
     let store = Arc::new(FakeStore::default());
     let mut h = harness(Theme::Light, updater(own_kind(), State::Available(sample_release())), store.clone());
-    h.get_by_role_and_label(Role::Button, t::SKIP).click();
+    h.get_by_role_and_label(Role::Button, t::SKIP()).click();
     h.run_steps(2);
     assert_eq!(store.updates.lock().unwrap().skipped.as_deref(), Some("0.2.40"), "Skip This Version is kept");
     assert!(!h.state().updater.is_open());
 
     let mut h = harness(Theme::Light, updater(own_kind(), State::Available(sample_release())), store.clone());
-    h.get_by_role_and_label(Role::Button, t::LATER).click();
+    h.get_by_role_and_label(Role::Button, t::LATER()).click();
     h.run_steps(2);
     assert_eq!(h.state().updater.offered(), Some("0.2.40"), "Later leaves the offer for the footer");
     h.state_mut().updater.reopen();
@@ -555,17 +573,17 @@ fn skip_later_and_pause_do_what_they_say() {
     // Downloads running: Update asks first, and Cancel leaves them running.
     let busy = Arc::new(FakeStore { running: 2, ..FakeStore::default() });
     let mut h = harness(Theme::Light, updater(own_kind(), State::Available(sample_release())), busy.clone());
-    h.get_by_role_and_label(Role::Button, t::UPDATE).click();
+    h.get_by_role_and_label(Role::Button, t::UPDATE()).click();
     h.run_steps(3);
     assert!(matches!(h.state().updater.state, State::AskPause(_)));
-    h.get_by_role_and_label(Role::Button, t::CANCEL).click();
+    h.get_by_role_and_label(Role::Button, t::CANCEL()).click();
     h.run_steps(2);
     assert!(matches!(h.state().updater.state, State::Available(_)));
     assert!(!*busy.paused.lock().unwrap(), "Cancel pauses nothing");
 
     // The Flatpak only downloads: nothing to pause.
     let mut h = harness(Theme::Light, updater(Install::Flatpak, State::Available(sample_release())), busy.clone());
-    h.get_by_role_and_label(Role::Button, t::DOWNLOAD).click();
+    h.get_by_role_and_label(Role::Button, t::DOWNLOAD()).click();
     h.run_steps(2);
     assert!(matches!(h.state().updater.state, State::Updating { .. } | State::Failed { .. }), "a download-only copy doesn't ask");
     assert!(!*busy.paused.lock().unwrap(), "nothing is paused for a download");

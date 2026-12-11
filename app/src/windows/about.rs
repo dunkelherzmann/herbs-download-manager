@@ -57,15 +57,15 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
             ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(64.0, 64.0)));
         }
         ui.add_space(8.0);
-        ui.label(theme::bold(RichText::new(t::ABOUT_NAME).size(16.0)));
+        ui.label(theme::bold(RichText::new(t::ABOUT_NAME()).size(16.0)));
         let secondary = theme::of(ui).secondary;
         let (app, core) = versions();
-        ui.label(RichText::new(fill(t::ABOUT_VERSION, &[("version", &app), ("core", &core)])).color(secondary));
+        ui.label(RichText::new(fill(t::ABOUT_VERSION(), &[("version", &app), ("core", &core)])).color(secondary));
         ui.add_space(6.0);
-        ui.add(egui::Label::new(t::ABOUT_WHAT).wrap());
+        ui.add(egui::Label::new(t::ABOUT_WHAT()).wrap());
         ui.add_space(6.0);
-        ui.label(RichText::new(t::ABOUT_BY).color(secondary));
-        let home = ui.hyperlink_to(t::ABOUT_LINK, t::ABOUT_LINK_URL).on_hover_text(t::ABOUT_LINK_HOVER);
+        ui.label(RichText::new(t::ABOUT_BY()).color(secondary));
+        let home = ui.hyperlink_to(t::ABOUT_LINK(), t::ABOUT_LINK_URL()).on_hover_text(t::ABOUT_LINK_HOVER());
         ui.add_space(6.0);
         ui.add(egui::Label::new(RichText::new(text("about.notice")).small().color(secondary)).wrap());
         let licence = ui.link(text("about.licence")).on_hover_text(LICENCE_HOVER);
@@ -81,7 +81,7 @@ pub fn ui(ui: &mut Ui) -> Option<Action> {
         }
         on_link = home.has_focus() || licence.has_focus();
         ui.add_space(6.0);
-        if widgets::default_button(ui, t::OK).on_hover_text(t::ABOUT_OK_HOVER).clicked() {
+        if widgets::default_button(ui, t::OK()).on_hover_text(t::ABOUT_OK_HOVER()).clicked() {
             action = Some(Action::Close);
         }
     });
@@ -186,7 +186,7 @@ fn licence(ui: &mut Ui) -> bool {
     ui.data_mut(|d| d.insert_temp(scrolled, out.state.clamped_offset().y));
     ui.add_space(8.0);
     widgets::bottom_row(ui, |ui| {
-        if widgets::default_button(ui, t::OK).on_hover_text(BACK_HOVER).clicked() {
+        if widgets::default_button(ui, t::OK()).on_hover_text(BACK_HOVER).clicked() {
             back = true;
         }
     });

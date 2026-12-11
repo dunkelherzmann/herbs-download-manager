@@ -105,5 +105,8 @@
   "desktop.add.batchLinks.one": "{n} enlace",
   "desktop.add.batchLinks.other": "{n} enlaces",
   "desktop.key.return": "Retorno",
-  "desktop.key.enter": "Intro"
+  "desktop.key.enter": "Intro",
+  "desktop.key.delete": "Supr",
+  "desktop.key.backspace": "Retroceso",
+  "desktop.key.shift": "Mayús"
 }

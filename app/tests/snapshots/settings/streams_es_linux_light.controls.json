@@ -1,0 +1,18 @@
+[
+{"role": "Tab", "label": "General", "x": 22.3, "y": 18.0, "w": 73.7, "h": 26.0},
+{"role": "Tab", "label": "Descargas", "x": 98.0, "y": 18.0, "w": 93.4, "h": 26.0},
+{"role": "Tab", "label": "Conexiones", "x": 193.5, "y": 18.0, "w": 101.2, "h": 26.0},
+{"role": "Tab", "label": "Cola", "x": 296.7, "y": 18.0, "w": 51.1, "h": 26.0},
+{"role": "Tab", "label": "Video en transmisión", "x": 349.8, "y": 18.0, "w": 164.7, "h": 26.0},
+{"role": "Tab", "label": "Navegador", "x": 516.6, "y": 18.0, "w": 95.7, "h": 26.0},
+{"role": "Tab", "label": "Torrents", "x": 614.2, "y": 18.0, "w": 77.4, "h": 26.0},
+{"role": "ComboBox", "label": "Calidad del video en transmisión", "x": 240.0, "y": 76.0, "w": 120.0, "h": 26.0},
+{"role": "Label", "label": "Calidad del video en transmisión:", "x": 21.0, "y": 80.8, "w": 211.0, "h": 16.5},
+{"role": "TextRun", "label": "Calidad del video en transmisión:", "x": 21.0, "y": 80.8, "w": 210.9, "h": 16.5},
+{"role": "ComboBox", "label": "Idioma del audio", "x": 240.0, "y": 108.0, "w": 161.5, "h": 26.0},
+{"role": "Label", "label": "Idioma del audio:", "x": 123.5, "y": 112.8, "w": 108.5, "h": 16.5},
+{"role": "TextRun", "label": "Idioma del audio:", "x": 123.5, "y": 112.8, "w": 108.4, "h": 16.5},
+{"role": "ComboBox", "label": "Subtítulos", "x": 240.0, "y": 140.0, "w": 120.0, "h": 26.0},
+{"role": "Label", "label": "Subtítulos:", "x": 164.5, "y": 144.8, "w": 67.5, "h": 16.5},
+{"role": "TextRun", "label": "Subtítulos:", "x": 164.5, "y": 144.8, "w": 67.4, "h": 16.5}
+]

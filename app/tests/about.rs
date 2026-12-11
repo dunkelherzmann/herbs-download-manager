@@ -53,8 +53,8 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
             common::assert_no_overlaps(&h, &name);
             results.extend(h.take_snapshot_results());
         }
-        h.get_by_label(t::ABOUT_NAME);
-        h.get_by_label(t::ABOUT_LINK);
+        h.get_by_label(t::ABOUT_NAME());
+        h.get_by_label(t::ABOUT_LINK());
         h.get_by_label_contains("0.1.42");
         h.get_by_label(&text("about.notice"));
 
@@ -71,16 +71,34 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
         h.get_by_label_contains(&text("about.licence.notice"));
         h.get_by_label_contains(&text("about.licence.mit"));
         h.get_by_label_contains("Copyright (c) 2026 Herbert Cisneros");
-        assert!(h.query_by_label(t::ABOUT_NAME).is_none(), "Licence replaces About's content");
-        h.get_by_role_and_label(Role::Button, t::OK).click();
+        assert!(h.query_by_label(t::ABOUT_NAME()).is_none(), "Licence replaces About's content");
+        h.get_by_role_and_label(Role::Button, t::OK()).click();
         h.run_steps(2);
         assert!(h.state().0.is_none(), "Licence's OK goes back to About");
-        h.get_by_label(t::ABOUT_NAME);
+        h.get_by_label(t::ABOUT_NAME());
 
-        h.get_by_role_and_label(Role::Button, t::OK).click();
+        h.get_by_role_and_label(Role::Button, t::OK()).click();
         h.run_steps(2);
         assert!(matches!(h.state().0, Some(hdm_app::windows::Action::Close)));
     }
+}
+
+/// About in Spanish (about_es), where the longer words must fit and overlap nothing.
+#[test]
+fn about_is_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    hdm_app::windows::about::set_versions_for_this_thread("0.1.42", "0.1.42");
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = alone(theme);
+        let name = format!("about/about_es_{}_{suffix}", common::SYSTEM);
+        h.snapshot(&name);
+        common::check_controls(&h, &name);
+        common::assert_no_overlaps(&h, &name);
+        results.extend(h.take_snapshot_results());
+        h.get_by_label(t::ABOUT_NAME());
+    }
+    hd_core::language::set_for_this_thread(None);
 }
 
 #[test]
@@ -136,7 +154,7 @@ fn return_on_the_licence_link_opens_licence_and_the_keys_scroll_it() {
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     assert!(h.state().0.is_none(), "Return in Licence closed About");
-    h.get_by_label(t::ABOUT_NAME);
+    h.get_by_label(t::ABOUT_NAME());
 
     // Licence opens at the top again, not where it was left.
     h.get_by_label(&text("about.licence")).click();
@@ -167,12 +185,12 @@ fn space_on_licences_focused_ok_goes_back_and_scrolls_nothing() {
     let mut h = alone(Theme::Light);
     h.get_by_label(&text("about.licence")).click();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, t::OK).focus();
+    h.get_by_role_and_label(Role::Button, t::OK()).focus();
     h.run_steps(1);
     h.key_press(egui::Key::Space);
     h.run_steps(3);
     assert!(h.state().0.is_none());
-    h.get_by_label(t::ABOUT_NAME);
+    h.get_by_label(t::ABOUT_NAME());
     assert_eq!(hdm_app::windows::about::licence_scrolled(&h.ctx), 0.0);
 }
 
@@ -202,7 +220,7 @@ fn the_arrows_on_licences_focused_ok_scroll_the_text_and_keep_ok_focused() {
     let mut h = alone(Theme::Light);
     h.get_by_label(&text("about.licence")).click();
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, t::OK).focus();
+    h.get_by_role_and_label(Role::Button, t::OK()).focus();
     h.run_steps(2);
     for _ in 0..3 {
         h.key_press(egui::Key::ArrowDown);
@@ -211,7 +229,7 @@ fn the_arrows_on_licences_focused_ok_scroll_the_text_and_keep_ok_focused() {
     assert!(hdm_app::windows::about::licence_scrolled(&h.ctx) > 0.0, "Down didn't scroll");
     h.key_press(egui::Key::ArrowUp);
     h.run_steps(2);
-    assert!(h.get_by_role_and_label(Role::Button, t::OK).is_focused(), "the arrows moved the keyboard off OK");
+    assert!(h.get_by_role_and_label(Role::Button, t::OK()).is_focused(), "the arrows moved the keyboard off OK");
 }
 
 #[test]

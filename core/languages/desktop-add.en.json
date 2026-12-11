@@ -105,5 +105,8 @@
   "desktop.add.batchLinks.one": "{n} link",
   "desktop.add.batchLinks.other": "{n} links",
   "desktop.key.return": "Return",
-  "desktop.key.enter": "Enter"
+  "desktop.key.enter": "Enter",
+  "desktop.key.delete": "Delete",
+  "desktop.key.backspace": "Backspace",
+  "desktop.key.shift": "Shift"
 }

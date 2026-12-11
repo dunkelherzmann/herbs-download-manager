@@ -1,0 +1,19 @@
+[
+{"role": "Label", "label": "Herb's Download Manager", "x": 116.2, "y": 102.0, "w": 207.5, "h": 19.5},
+{"role": "TextRun", "label": "Herb's Download Manager", "x": 116.5, "y": 102.0, "w": 207.5, "h": 19.5},
+{"role": "Label", "label": "Versión 0.1.42 (núcleo 0.1.42)", "x": 126.8, "y": 127.5, "w": 186.4, "h": 16.5},
+{"role": "TextRun", "label": "Versión 0.1.42 (núcleo 0.1.42)", "x": 127.0, "y": 127.5, "w": 186.4, "h": 16.5},
+{"role": "Label", "label": "Un gestor de descargas · Muchas conexiones · Espejos · Transmisiones", "x": 39.8, "y": 156.0, "w": 360.4, "h": 33.0},
+{"role": "TextRun", "label": "Un gestor de descargas · Muchas conexiones · Espejos · ", "x": 40.0, "y": 156.0, "w": 360.4, "h": 16.5},
+{"role": "TextRun", "label": "Transmisiones", "x": 174.0, "y": 172.5, "w": 92.1, "h": 16.5},
+{"role": "Label", "label": "De dunkelherzmann", "x": 156.3, "y": 201.0, "w": 127.5, "h": 16.5},
+{"role": "TextRun", "label": "De dunkelherzmann", "x": 156.5, "y": 201.0, "w": 127.5, "h": 16.5},
+{"role": "Link", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 42.5, "y": 223.5, "w": 355.1, "h": 16.5},
+{"role": "TextRun", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 42.5, "y": 223.5, "w": 355.1, "h": 16.5},
+{"role": "Label", "label": "Se ofrece tal cual, sin garantía. Tú eres responsable de lo que descargas y de usarlo legalmente; el autor no es responsable del mal uso.", "x": 26.7, "y": 252.0, "w": 386.7, "h": 27.0},
+{"role": "TextRun", "label": "Se ofrece tal cual, sin garantía. Tú eres responsable de lo que descargas y ", "x": 26.5, "y": 252.0, "w": 386.7, "h": 13.5},
+{"role": "TextRun", "label": "de usarlo legalmente; el autor no es responsable del mal uso.", "x": 61.0, "y": 265.5, "w": 318.2, "h": 13.5},
+{"role": "Link", "label": "Licencia", "x": 193.5, "y": 285.0, "w": 53.1, "h": 16.5},
+{"role": "TextRun", "label": "Licencia", "x": 193.5, "y": 285.0, "w": 53.1, "h": 16.5},
+{"role": "Button", "label": "Aceptar", "x": 178.0, "y": 313.5, "w": 84.0, "h": 28.0}
+]

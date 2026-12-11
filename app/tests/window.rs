@@ -27,7 +27,7 @@ fn item(words: &str, c: Command) -> String {
 
 /// Delete's third answer, naming this system's bin ("Trash", "Recycle Bin").
 fn trash_too() -> String {
-    t::MOVE_TO_TRASH_TOO.replace("{trash}", S.trash())
+    t::MOVE_TO_TRASH_TOO().replace("{trash}", S.trash())
 }
 use hdm_app::text::fill;
 
@@ -131,7 +131,7 @@ fn the_filled_list_shows_every_download_with_the_footer_summing_up() {
     assert!(h.state().is_selected(6) && h.state().is_selected(7), "⌘-click adds to the selection");
     assert!(h.state().footer_text().starts_with("2 selected"));
     // Pause is dimmed with only finished downloads selected; Resume, too.
-    assert!(h.get_by_role_and_label(Role::Button, t::PAUSE).accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::Button, t::PAUSE()).accesskit_node().is_disabled());
 }
 
 /// Every column shown at first fits the window's first size whole, Name taking what's left (an old Linux bug: the
@@ -197,8 +197,8 @@ fn an_empty_list_says_how_to_add_a_download() {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let mut h = harness(&Fake::with(Vec::new()), theme);
-        h.get_by_label(t::NO_DOWNLOADS);
-        assert!(h.get_by_role_and_label(Role::Button, t::DELETE).accesskit_node().is_disabled());
+        h.get_by_label(t::NO_DOWNLOADS());
+        assert!(h.get_by_role_and_label(Role::Button, t::DELETE()).accesskit_node().is_disabled());
         picture(&mut h, &format!("main_window/empty_{}_{suffix}", common::SYSTEM), &mut results);
     }
 }
@@ -208,40 +208,61 @@ fn the_find_bar_narrows_the_list_as_you_type_and_esc_closes_it() {
     let _pictures = both("find_bar", |h| {
         h.key_press_modifiers(Modifiers::COMMAND, Key::F);
         h.run_steps(3);
-        h.get_by_label(t::FIND_FIELD).type_text("bunny");
+        h.get_by_label(t::FIND_FIELD()).type_text("bunny");
         h.run_steps(3);
     });
     let mut h = harness(&Fake::with(sample()), Theme::Light);
     h.key_press_modifiers(Modifiers::COMMAND, Key::F);
     h.run_steps(3);
-    assert!(h.get_by_label(t::FIND_FIELD).is_focused(), "⌘F puts the keys in the field");
-    h.get_by_label(t::FIND_FIELD).type_text("anna");
+    assert!(h.get_by_label(t::FIND_FIELD()).is_focused(), "⌘F puts the keys in the field");
+    h.get_by_label(t::FIND_FIELD()).type_text("anna");
     h.run_steps(3);
     h.get_by_label("1 of 8 shown");
     assert!(h.query_by_label_contains("ubuntu-24.04").is_none());
     h.key_press(Key::Escape);
     h.run_steps(3);
     assert_eq!(h.state().search_text(), None);
-    assert!(h.query_by_label(t::FIND_FIELD).is_none());
+    assert!(h.query_by_label(t::FIND_FIELD()).is_none());
     row_named!(h, "ubuntu-24.04-desktop-amd64.iso");
 }
 
 #[test]
 fn done_closes_the_find_bar_and_esc_in_an_open_menu_closes_only_the_menu() {
     let mut h = harness(&Fake::with(sample()), Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::SEARCH).click();
+    h.get_by_role_and_label(Role::Button, t::SEARCH()).click();
     h.run_steps(3);
     assert_eq!(h.state().search_text(), Some(""));
-    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
     h.run_steps(3);
-    h.get_by_label(t::TASKS);
+    h.get_by_label(t::TASKS());
     h.key_press(Key::Escape);
     h.run_steps(3);
-    assert!(h.query_by_label(t::TASKS).is_none(), "the menu closed");
+    assert!(h.query_by_label(t::TASKS()).is_none(), "the menu closed");
     assert_eq!(h.state().search_text(), Some(""), "the find bar stayed");
-    h.get_by_label(t::DONE).click();
+    h.get_by_label(t::DONE()).click();
     h.run_steps(3);
     assert_eq!(h.state().search_text(), None);
+}
+
+/// The list, the ☰ menu and a row's menu in Spanish (NAME_es), where the longer words must fit and overlap nothing.
+#[test]
+fn the_list_and_its_menus_are_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    let mut pictures = both("list_es", |h| {
+        row_named!(h, "Big Buck Bunny.mp4").click();
+        h.run_steps(3);
+    });
+    pictures.extend(both("main_menu_es", |h| {
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
+        h.run_steps(3);
+        h.get_by_label(t::TASKS()).hover();
+        h.run_steps(4);
+    }));
+    pictures.extend(both("context_menu_es", |h| {
+        row_named!(h, "photos-2026.zip").click_secondary();
+        h.run_steps(3);
+    }));
+    hd_core::language::set_for_this_thread(None);
 }
 
 #[test]
@@ -249,11 +270,11 @@ fn the_main_menu_opens_with_its_submenus() {
     let _pictures = both("main_menu", |h| {
         row_named!(h, "photos-2026.zip").click();
         h.run_steps(2);
-        h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
         h.run_steps(3);
-        h.get_by_label(t::TASKS).hover();
+        h.get_by_label(t::TASKS()).hover();
         h.run_steps(4);
-        h.get_all_by_label(t::DELETE).last().unwrap().hover();
+        h.get_all_by_label(t::DELETE()).last().unwrap().hover();
         h.run_steps(4);
         delete_opens_beside_tasks(h);
     });
@@ -261,14 +282,14 @@ fn the_main_menu_opens_with_its_submenus() {
     let mut h = harness(&Fake::with(sample()), Theme::Light);
     h.set_size(vec2(760.0, 420.0));
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
     h.run_steps(3);
-    h.get_by_label(t::TASKS).hover();
+    h.get_by_label(t::TASKS()).hover();
     h.run_steps(4);
-    h.get_all_by_label(t::DELETE).last().unwrap().hover();
+    h.get_all_by_label(t::DELETE()).last().unwrap().hover();
     h.run_steps(4);
     delete_opens_beside_tasks(&h);
-    for item in [t::DELETE_SELECTED, t::DELETE_ALL] {
+    for item in [t::DELETE_SELECTED(), t::DELETE_ALL()] {
         let r = h.get_by_label_contains(item).rect();
         assert!(r.left() >= 0.0 && r.right() <= 760.0 && r.bottom() <= 420.0, "{item} at {r:?} leaves the 760×420 window");
     }
@@ -277,9 +298,9 @@ fn the_main_menu_opens_with_its_submenus() {
 /// Delete ▸ opens on the side Tasks ▸ opened on (the left, at the window's right edge), so it covers neither Tasks nor
 /// the ☰ menu's Quit.
 fn delete_opens_beside_tasks(h: &Harness<'_, App>) {
-    let entire = h.get_by_label(t::DELETE_ALL).rect();
+    let entire = h.get_by_label(t::DELETE_ALL()).rect();
     // Tasks ▸'s own Delete ▸ item (the toolbar's Delete is higher up).
-    let tasks = h.get_all_by_label(t::DELETE).map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    let tasks = h.get_all_by_label(t::DELETE()).map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
     assert!(entire.right() <= tasks.left(), "Delete ▸ ({entire:?}) opens over Tasks ▸ ({tasks:?})");
     // Its accessible name ends with its key.
     let quit = h.get_by_label_contains(System::CURRENT.quit()).rect();
@@ -289,11 +310,11 @@ fn delete_opens_beside_tasks(h: &Harness<'_, App>) {
 #[test]
 fn every_submenu_of_the_main_menu_is_pictured() {
     let mut pictures = SnapshotResults::new();
-    for menu in [t::FILE, t::EDIT, t::VIEW, t::WINDOW, t::HELP] {
+    for menu in [t::FILE(), t::EDIT(), t::VIEW(), t::WINDOW(), t::HELP()] {
         pictures.extend(both(&format!("main_menu_{}", menu.to_lowercase()), |h| {
             row_named!(h, "report.pdf").click();
             h.run_steps(2);
-            h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+            h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
             h.run_steps(3);
             h.get_by_label(menu).hover();
             h.run_steps(4);
@@ -316,13 +337,13 @@ fn open_with_in_the_context_menu_is_pictured() {
     let _pictures = both_with("context_menu_open_with", rows, |h| {
         row_named!(h, "report.pdf").click_secondary();
         h.run_steps(4);
-        h.get_by_label(t::OPEN_WITH).hover();
+        h.get_by_label(t::OPEN_WITH()).hover();
         h.run_steps(4);
         // The default first and marked; Windows ends with its own chooser, the others with the apps alone.
         let default = format!("{} (default)", seeded[0].0);
         assert!(h.query_by_label(&default).is_some(), "no {default}");
-        assert_eq!(h.query_by_label(t::CHOOSE_ANOTHER_APP).is_some(), System::CURRENT == System::Windows);
-        assert!(h.query_by_label(t::CHOOSE_APP).is_none());
+        assert_eq!(h.query_by_label(t::CHOOSE_ANOTHER_APP()).is_some(), System::CURRENT == System::Windows);
+        assert!(h.query_by_label(t::CHOOSE_APP()).is_none());
     });
     hdm_app::open_with::seed_for_this_thread(None);
 }
@@ -340,22 +361,22 @@ fn a_right_click_selects_the_row_and_opens_its_menu() {
     // A finished download can be renamed and moved; it has no Connections submenu.
     h.get_by_label(&item("Rename…", Command::Rename));
     h.get_by_label("Open");
-    assert!(h.get_by_label(&item(t::RESUME, Command::Resume)).accesskit_node().is_disabled(), "a finished download can't be resumed");
-    assert_eq!(h.get_all_by_label(t::CONNECTIONS).count(), 2, "only the column's title and its words");
-    h.get_by_label(&item(t::DELETE_ASK, Command::DeleteSelected)).click();
+    assert!(h.get_by_label(&item(t::RESUME(), Command::Resume)).accesskit_node().is_disabled(), "a finished download can't be resumed");
+    assert_eq!(h.get_all_by_label(t::CONNECTIONS()).count(), 2, "only the column's title and its words");
+    h.get_by_label(&item(t::DELETE_ASK(), Command::DeleteSelected)).click();
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Delete { ids, .. }) if ids == &vec![6]));
 }
 
 /// The Delete alert's own Delete, the lowest of the buttons so named (the toolbar's is higher up).
 fn alert_delete<'a>(h: &'a Harness<'_, App>) -> egui_kittest::Node<'a> {
-    h.get_all_by_role_and_label(Role::Button, t::DELETE_FOR_GOOD).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap()
+    h.get_all_by_role_and_label(Role::Button, t::DELETE_FOR_GOOD()).max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap()
 }
 
 fn ask_to_delete(h: &mut Harness<'_, App>, name: &str) {
     row_named!(h, name).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, t::DELETE).click();
+    h.get_by_role_and_label(Role::Button, t::DELETE()).click();
     h.run_steps(3);
 }
 
@@ -367,16 +388,16 @@ fn delete_asks_with_cancel_first_and_four_answers() {
     ask_to_delete(&mut h, "report.pdf");
     h.get_by_label("Delete “report.pdf”?");
     h.get_by_label_contains("can't be undone");
-    let buttons: Vec<f32> = [t::CANCEL, t::REMOVE_FROM_LIST, &trash_too()]
+    let buttons: Vec<f32> = [t::CANCEL(), t::REMOVE_FROM_LIST(), &trash_too()]
         .into_iter()
         .map(|label| h.get_by_role_and_label(Role::Button, label).rect().left())
         .chain([alert_delete(&h).rect().left()])
         .collect();
     assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove, Trash, Delete: {buttons:?}");
     // His request (2026-12-06): one word each, the hover text saying what each does.
-    assert_eq!([t::REMOVE_FROM_LIST, t::DELETE_FOR_GOOD], ["Remove", "Delete"]);
+    assert_eq!([t::REMOVE_FROM_LIST(), t::DELETE_FOR_GOOD()], ["Remove", "Delete"]);
     assert_eq!(trash_too(), S.trash());
-    h.get_by_label(t::CANCEL).click();
+    h.get_by_label(t::CANCEL()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
     assert!(fake.calls().is_empty(), "Cancel changes nothing");
@@ -392,7 +413,7 @@ fn remove_from_list_can_be_undone_from_the_footer() {
     assert_eq!(fake.calls(), ["remove [6] files false"], "Return answers Remove from List");
     assert!(h.query_by_label_contains("report.pdf, ").is_none());
     assert_eq!(h.state().notice_text(), Some("1 removed from the list"));
-    h.get_by_label(t::UNDO_BUTTON).click();
+    h.get_by_label(t::UNDO_BUTTON()).click();
     h.run_steps(3);
     assert_eq!(fake.calls().last().unwrap(), "undo_remove");
     row_named!(h, "report.pdf");
@@ -412,12 +433,12 @@ fn delete_answers_follow_the_arrow_keys_and_return() {
     assert!(focused(&h, &trash_too()), "Right from the default: Trash");
     h.key_press(Key::ArrowRight);
     h.run_steps(2);
-    assert!(focused(&h, t::DELETE_FOR_GOOD), "Right: Delete");
+    assert!(focused(&h, t::DELETE_FOR_GOOD()), "Right: Delete");
     for _ in 0..3 {
         h.key_press(Key::ArrowLeft);
         h.run_steps(2);
     }
-    assert!(focused(&h, t::CANCEL), "Left three times: Cancel");
+    assert!(focused(&h, t::CANCEL()), "Left three times: Cancel");
     h.key_press(Key::ArrowRight);
     h.run_steps(2);
     h.key_press(Key::ArrowRight);
@@ -430,7 +451,7 @@ fn delete_answers_follow_the_arrow_keys_and_return() {
     ask_to_delete(&mut h, "README.md");
     h.key_press(Key::ArrowLeft);
     h.run_steps(2);
-    assert!(focused(&h, t::CANCEL), "Left from the default: Cancel");
+    assert!(focused(&h, t::CANCEL()), "Left from the default: Cancel");
     h.key_press(Key::Space);
     h.run_steps(3);
     assert!(h.state().dialog().is_none(), "Space on Cancel closes it");
@@ -445,7 +466,7 @@ fn move_to_trash_too_moves_the_files_to_the_systems_bin() {
     h.get_by_label(&trash_too()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), ["remove [7] files true"]);
-    h.get_by_label(t::UNDO_BUTTON);
+    h.get_by_label(t::UNDO_BUTTON());
 }
 
 #[test]
@@ -454,14 +475,14 @@ fn delete_files_for_good_leaves_nothing_to_undo() {
     let mut h = harness(&fake, Theme::Light);
     // An earlier removal could be undone; erasing forgets it, as the engine does.
     ask_to_delete(&mut h, "README.md");
-    h.get_by_label(t::REMOVE_FROM_LIST).click();
+    h.get_by_label(t::REMOVE_FROM_LIST()).click();
     h.run_steps(3);
     ask_to_delete(&mut h, "report.pdf");
     alert_delete(&h).click();
     h.run_steps(3);
     assert_eq!(fake.calls().last().unwrap(), "remove_for_good [6]");
     assert_eq!(h.state().notice_text(), Some("1 deleted for good"));
-    assert!(h.query_by_label(t::UNDO_BUTTON).is_none());
+    assert!(h.query_by_label(t::UNDO_BUTTON()).is_none());
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     h.run_steps(3);
     assert!(!fake.calls().contains(&"undo_remove".to_string()), "⌘Z has nothing to put back");
@@ -470,11 +491,11 @@ fn delete_files_for_good_leaves_nothing_to_undo() {
 #[test]
 fn windows_not_built_yet_say_so() {
     let mut h = harness(&Fake::with(sample()), Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::SETTINGS).click();
+    h.get_by_role_and_label(Role::Button, t::SETTINGS()).click();
     h.run_steps(3);
     assert_eq!(h.state().dialog(), Some(&Dialog::NotBuilt(Window::Settings)));
-    h.get_by_label(t::NOT_BUILT);
-    h.get_by_label(t::OK).click();
+    h.get_by_label(t::NOT_BUILT());
+    h.get_by_label(t::OK()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
 }
@@ -502,28 +523,28 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
 #[test]
 fn every_control_explains_itself_on_hover() {
     let mut results = both("hover_keep_on_top", |h| {
-        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).hover();
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP()).hover();
         h.run_steps(4);
     });
     // Nothing selected: Pause is dimmed and its hover text says why.
     results.extend(both("hover_dimmed", |h| {
-        h.get_by_role_and_label(Role::Button, t::PAUSE).hover();
+        h.get_by_role_and_label(Role::Button, t::PAUSE()).hover();
         h.run_steps(4);
     }));
     results.extend(both("hover_context_pause", |h| {
         row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click_secondary();
         h.run_steps(3);
-        h.get_by_label_contains(&format!("{} ", t::PAUSE)).hover();
+        h.get_by_label_contains(&format!("{} ", t::PAUSE())).hover();
         h.run_steps(4);
     }));
     results.extend(both("hover_done", |h| {
         h.key_press_modifiers(Modifiers::COMMAND, Key::F);
         h.run_steps(3);
-        h.get_by_label(t::DONE).hover();
+        h.get_by_label(t::DONE()).hover();
         h.run_steps(4);
     }));
     // The Delete alert's answers, each with its bubble (his request, 2026-12-06).
-    for (name, label) in [("hover_alert_cancel", t::CANCEL), ("hover_alert_remove", t::REMOVE_FROM_LIST), ("hover_alert_trash", "")] {
+    for (name, label) in [("hover_alert_cancel", t::CANCEL()), ("hover_alert_remove", t::REMOVE_FROM_LIST()), ("hover_alert_trash", "")] {
         results.extend(both(name, |h| {
             ask_to_delete(h, "report.pdf");
             let label = if label.is_empty() { trash_too() } else { label.to_string() };
@@ -540,7 +561,7 @@ fn every_control_explains_itself_on_hover() {
         ask_to_delete(h, "report.pdf");
         h.key_press(Key::Enter);
         h.run_steps(3);
-        h.get_by_label(t::UNDO_BUTTON).hover();
+        h.get_by_label(t::UNDO_BUTTON()).hover();
         h.run_steps(4);
     }));
 }
@@ -548,14 +569,14 @@ fn every_control_explains_itself_on_hover() {
 #[test]
 fn keep_on_top_on_shows_the_pin_filled() {
     let _pictures = both("keep_on_top_on", |h| {
-        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+        h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP()).click();
         h.run_steps(3);
     });
     let mut h = harness(&Fake::with(sample()), Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).click();
+    h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP()).click();
     h.run_steps(3);
     assert!(h.state().layout.keep_on_top);
-    assert_eq!(h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert_eq!(h.get_by_role_and_label(Role::Button, t::KEEP_ON_TOP()).accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
 }
 
 #[test]
@@ -573,7 +594,7 @@ fn files_dragged_over_an_unfinished_download_highlight_only_its_row() {
         row_named!(h, "photos-2026.zip").hover();
         h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
         h.run_steps(2);
-        h.get_by_label(t::DROP_AS_MIRRORS);
+        h.get_by_label(t::DROP_AS_MIRRORS());
     });
 }
 
@@ -586,7 +607,7 @@ fn files_dragged_over_the_footer_below_a_cut_off_row_open_add_links_not_mirrors(
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(300.0, bottom - 6.0)));
     h.input_mut().hovered_files.push(egui::HoveredFile { path: Some("/tmp/links.txt".into()), mime: "text/plain".into() });
     h.run_steps(2);
-    assert!(h.query_by_label(t::DROP_AS_MIRRORS).is_none(), "a drag over the footer highlighted a row cut off above it");
+    assert!(h.query_by_label(t::DROP_AS_MIRRORS()).is_none(), "a drag over the footer highlighted a row cut off above it");
 }
 
 #[test]
@@ -647,13 +668,13 @@ fn type_in(h: &mut Harness<'_, App>, field: &str, text: &str) {
 
 #[test]
 fn note_shows_the_old_note_and_save_sets_the_new_one() {
-    let _pictures = both("note_alert", |h| from_menu(h, "photos-2026.zip", t::NOTE));
+    let _pictures = both("note_alert", |h| from_menu(h, "photos-2026.zip", t::NOTE()));
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);
-    from_menu(&mut h, "photos-2026.zip", t::NOTE);
+    from_menu(&mut h, "photos-2026.zip", t::NOTE());
     assert!(matches!(h.state().dialog(), Some(Dialog::Note { text, .. }) if text == "Anna's trip"));
-    type_in(&mut h, t::NOTE_FIELD, "Anna's trip, part 2");
-    h.get_by_role_and_label(Role::Button, t::SAVE).click();
+    type_in(&mut h, t::NOTE_FIELD(), "Anna's trip, part 2");
+    h.get_by_role_and_label(Role::Button, t::SAVE()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
     assert_eq!(fake.calls(), ["set_note 3 Anna's trip, part 2"]);
@@ -676,23 +697,23 @@ fn rename_selects_the_name_and_says_why_a_bad_one_fails() {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let (_folder, rows) = with_report_on_disk();
         let mut h = harness(&Fake::with(rows), theme);
-        from_menu(&mut h, "report.pdf", t::RENAME);
+        from_menu(&mut h, "report.pdf", t::RENAME());
         picture(&mut h, &format!("main_window/rename_alert_{}_{suffix}", common::SYSTEM), &mut results);
     }
     let (_folder, rows) = with_report_on_disk();
     let fake = Fake::with(rows);
     let mut h = harness(&fake, Theme::Light);
-    from_menu(&mut h, "report.pdf", t::RENAME);
-    h.get_by_label(&hdm_app::text::fill(t::RENAME_HEADING, &[("name", "report.pdf")]));
-    type_in(&mut h, t::RENAME_FIELD, "tax/2026.pdf");
+    from_menu(&mut h, "report.pdf", t::RENAME());
+    h.get_by_label(&hdm_app::text::fill(t::RENAME_HEADING(), &[("name", "report.pdf")]));
+    type_in(&mut h, t::RENAME_FIELD(), "tax/2026.pdf");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Tell { body, .. }) if body == "That isn't a file name"), "nothing silently does nothing");
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
-    from_menu(&mut h, "report.pdf", t::RENAME);
-    type_in(&mut h, t::RENAME_FIELD, "tax-2026.pdf");
-    h.get_by_role_and_label(Role::Button, t::RENAME_BUTTON).click();
+    from_menu(&mut h, "report.pdf", t::RENAME());
+    type_in(&mut h, t::RENAME_FIELD(), "tax-2026.pdf");
+    h.get_by_role_and_label(Role::Button, t::RENAME_BUTTON()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), ["rename_file 6 tax/2026.pdf", "rename_file 6 tax-2026.pdf"]);
     row_named!(h, "tax-2026.pdf");
@@ -701,20 +722,20 @@ fn rename_selects_the_name_and_says_why_a_bad_one_fails() {
 #[test]
 fn add_mirror_takes_one_address_a_line_and_says_how_many_were_added() {
     let _pictures = both("add_mirror_alert", |h| {
-        from_menu(h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
-        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+        from_menu(h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR());
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD()).focus();
         h.run_steps(1);
-        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://mirror.example.net/ubuntu-24.04-desktop-amd64.iso");
+        h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD()).type_text("https://mirror.example.net/ubuntu-24.04-desktop-amd64.iso");
         h.run_steps(2);
     });
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);
-    from_menu(&mut h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR);
-    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).focus();
+    from_menu(&mut h, "ubuntu-24.04-desktop-amd64.iso", t::ADD_MIRROR());
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD()).focus();
     h.run_steps(1);
-    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD).type_text("https://a.example/u.iso\nhttps://b.example/u.iso");
+    h.get_by_role_and_label(Role::TextInput, t::MIRROR_FIELD()).type_text("https://a.example/u.iso\nhttps://b.example/u.iso");
     h.run_steps(1);
-    h.get_by_role_and_label(Role::Button, t::MIRROR_ADD).click();
+    h.get_by_role_and_label(Role::Button, t::MIRROR_ADD()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), [r#"add_mirrors 1 ["https://a.example/u.iso", "https://b.example/u.iso"]"#]);
     assert_eq!(h.state().notice_text(), Some("Added 2 mirrors to “ubuntu-24.04-desktop-amd64.iso”"));
@@ -740,7 +761,7 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
         show_crash(h);
         h.run_steps(3);
     });
-    for (name, button) in [("hover_crash_show", S.show_in_folder()), ("hover_crash_copy", t::COPY_REPORT), ("hover_crash_ok", t::OK)] {
+    for (name, button) in [("hover_crash_show", S.show_in_folder()), ("hover_crash_copy", t::COPY_REPORT()), ("hover_crash_ok", t::OK())] {
         pictures.extend(both(name, |h| {
             show_crash(h);
             h.run_steps(3);
@@ -751,10 +772,10 @@ fn after_a_crash_the_notice_says_where_the_report_is_and_copies_it() {
     let mut h = harness(&Fake::with(sample()), Theme::Light);
     show_crash(&mut h);
     h.run_steps(3);
-    h.get_by_label(t::CRASHED);
+    h.get_by_label(t::CRASHED());
     h.get_by_label_contains("crashes/2026-12-03 09-41-07.txt");
-    h.get_by_label(t::CRASH_REPORT);
-    h.get_by_role_and_label(Role::Button, t::COPY_REPORT).click();
+    h.get_by_label(t::CRASH_REPORT());
+    h.get_by_role_and_label(Role::Button, t::COPY_REPORT()).click();
     h.step();
     let copied = h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t.contains("Pool::take")));
     assert!(copied, "Copy Report puts the whole report on the clipboard");
@@ -799,7 +820,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
         picture(&mut h, &format!("main_window/queue_done_alert_{}_{suffix}", common::SYSTEM), &mut pictures);
     }
     let (mut h, fake, now) = queue_done(WhenDone::Quit, Theme::Light);
-    h.get_by_label(t::QUEUE_DONE);
+    h.get_by_label(t::QUEUE_DONE());
     h.get_by_label("Herb's Download Manager will quit in 60 seconds.");
     now.fetch_add(18, Ordering::SeqCst);
     h.run_steps(2);
@@ -810,7 +831,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
     assert!(fake.0.lock().unwrap().queue_done.is_none(), "asked once");
 
     let (mut h, _, _) = queue_done(WhenDone::Quit, Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::QUIT_NOW).click();
+    h.get_by_role_and_label(Role::Button, t::QUIT_NOW()).click();
     h.run_steps(2);
     assert!(h.state().quitting(), "Quit Now quits");
 
@@ -821,7 +842,7 @@ fn when_the_queue_is_done_a_minute_counts_down_with_cancel_first() {
 
     let (mut h, _, _) = queue_done(WhenDone::ShutDown, Theme::Light);
     h.get_by_label(&hdm_app::queue_done::sentence(WhenDone::ShutDown, S, 60));
-    h.get_by_role_and_label(Role::Button, t::SHUT_DOWN_NOW);
+    h.get_by_role_and_label(Role::Button, t::SHUT_DOWN_NOW());
     assert!(h.state_mut().0.cancel_countdown(WhenDone::Sleep).is_err(), "it counts down to shutting down");
     h.state_mut().0.cancel_countdown(WhenDone::ShutDown).unwrap();
     h.run_steps(2);
@@ -843,8 +864,8 @@ fn the_countdown_names_the_computer_as_each_system_does() {
 fn resume_with_nothing_selected_starts_the_waiting_downloads_as_start_queue_does() {
     let fake = Fake::with(sample());
     let mut h = harness(&fake, Theme::Light);
-    assert!(!h.get_by_role_and_label(Role::Button, t::RESUME).accesskit_node().is_disabled(), "one download waits");
-    h.get_by_role_and_label(Role::Button, t::RESUME).click();
+    assert!(!h.get_by_role_and_label(Role::Button, t::RESUME()).accesskit_node().is_disabled(), "one download waits");
+    h.get_by_role_and_label(Role::Button, t::RESUME()).click();
     h.run_steps(2);
     assert_eq!(fake.calls(), ["start_queue"]);
 }
@@ -864,25 +885,25 @@ fn a_server_that_wants_a_login_is_asked_for_one_kept_until_the_app_quits() {
     let mut pictures = both_with("sign_in_alert", with_login_wanted(), |h| h.run_steps(3));
     pictures.extend(both_with("hover_sign_in", with_login_wanted(), |h| {
         h.run_steps(3);
-        h.get_by_role_and_label(Role::Button, t::SIGN_IN).hover();
+        h.get_by_role_and_label(Role::Button, t::SIGN_IN()).hover();
         h.run_steps(8);
     }));
     pictures.extend(both_with("hover_sign_in_password", with_login_wanted(), |h| {
         h.run_steps(3);
-        h.get_by_role_and_label(Role::TextInput, t::PASSWORD_FIELD).hover();
+        h.get_by_role_and_label(Role::TextInput, t::PASSWORD_FIELD()).hover();
         h.run_steps(8);
     }));
     let fake = Fake::with(with_login_wanted());
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::SignIn { host, .. }) if host == "files.example.org"));
-    h.get_by_label(&fill(t::SIGN_IN_HEADING, &[("host", "files.example.org")]));
-    h.get_by_label(&fill(t::SIGN_IN_BODY, &[("name", "podcast-ep12.mp3")]));
-    let buttons: Vec<f32> = [t::CANCEL, t::SIGN_IN].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
+    h.get_by_label(&fill(t::SIGN_IN_HEADING(), &[("host", "files.example.org")]));
+    h.get_by_label(&fill(t::SIGN_IN_BODY(), &[("name", "podcast-ep12.mp3")]));
+    let buttons: Vec<f32> = [t::CANCEL(), t::SIGN_IN()].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
     assert!(buttons[0] < buttons[1], "Cancel first: {buttons:?}");
-    type_in(&mut h, t::USER_NAME_FIELD, "herb");
-    type_in(&mut h, t::PASSWORD_FIELD, "secret");
-    h.get_by_role_and_label(Role::Button, t::SIGN_IN).click();
+    type_in(&mut h, t::USER_NAME_FIELD(), "herb");
+    type_in(&mut h, t::PASSWORD_FIELD(), "secret");
+    h.get_by_role_and_label(Role::Button, t::SIGN_IN()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
     assert_eq!(fake.calls(), ["sign_in files.example.org herb secret"]);
@@ -896,7 +917,7 @@ fn cancelling_the_login_leaves_the_download_failed_and_asks_no_more() {
     let fake = Fake::with(with_login_wanted());
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
-    h.get_by_role_and_label(Role::Button, t::CANCEL).click();
+    h.get_by_role_and_label(Role::Button, t::CANCEL()).click();
     h.run_steps(5);
     assert!(h.state().dialog().is_none());
     assert!(fake.calls().is_empty(), "Cancel changes nothing");
@@ -919,9 +940,9 @@ fn keep_on_top_reaches_the_windows_open_over_the_main_one() {
 fn keep_on_top_on_gnome_says_what_it_needs() {
     use hdm_app::gnome_keep_on_top::Outcome;
     let outcomes = [
-        ("keep_on_top_login_alert", Outcome::NeedsLogin, t::KEEP_ON_TOP_LOGIN),
-        ("keep_on_top_not_gnome_alert", Outcome::NotGnome, t::KEEP_ON_TOP_NOT_GNOME),
-        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.\n\nGNOME's reason: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED),
+        ("keep_on_top_login_alert", Outcome::NeedsLogin, t::KEEP_ON_TOP_LOGIN()),
+        ("keep_on_top_not_gnome_alert", Outcome::NotGnome, t::KEEP_ON_TOP_NOT_GNOME()),
+        ("keep_on_top_failed_alert", Outcome::Failed("GNOME couldn't start the Keep on Top helper, so Keep on Top stays off.\n\nGNOME's reason: TypeError: window.get_wm_class is not a function.".into()), t::KEEP_ON_TOP_FAILED()),
     ];
     let mut pictures = SnapshotResults::new();
     if System::CURRENT == System::Linux {
@@ -944,7 +965,7 @@ fn keep_on_top_on_gnome_says_what_it_needs() {
         h.run_steps(3);
         h.get_by_label(heading);
         assert_eq!(h.state().layout.keep_on_top, !off, "{heading}: Keep on Top {}", if off { "goes back off" } else { "stays on" });
-        h.get_by_role_and_label(Role::Button, t::OK).click();
+        h.get_by_role_and_label(Role::Button, t::OK()).click();
         h.run_steps(2);
         assert!(h.state().dialog().is_none());
     }
@@ -990,7 +1011,7 @@ fn a_queue_waiting_for_a_retry_offers_retry_now_and_stop_retrying() {
         row_named!(h, "Big Buck Bunny.mp4").click();
         h.run_steps(3);
         picture(&mut h, &format!("main_window/retry_{}_{suffix}", common::SYSTEM), &mut pictures);
-        for (name, words) in [("stop", t::STOP_RETRYING), ("now", t::RETRY_NOW)] {
+        for (name, words) in [("stop", t::STOP_RETRYING()), ("now", t::RETRY_NOW())] {
             h.get_by_label(words).hover();
             h.run_steps(4);
             picture(&mut h, &format!("main_window/retry_hover_{name}_{}_{suffix}", common::SYSTEM), &mut pictures);
@@ -1002,16 +1023,16 @@ fn a_queue_waiting_for_a_retry_offers_retry_now_and_stop_retrying() {
     let fake = waiting_for_retries();
     let mut h = harness(&fake, Theme::Light);
     assert_eq!(h.state().footer_text(), "0 active · Queue done · 3 failed, 2 to retry · retry 2 of 3 in 4:12");
-    h.get_by_label(t::STOP_RETRYING).hover();
+    h.get_by_label(t::STOP_RETRYING()).hover();
     h.run_steps(4);
     h.get_by_label("Stop Retrying: no more retries; the 2 downloads stay failed");
-    h.get_by_label(t::RETRY_NOW).click();
+    h.get_by_label(t::RETRY_NOW()).click();
     h.run_steps(2);
     assert_eq!(fake.calls(), ["retry_now"]);
-    h.get_by_label(t::STOP_RETRYING).click();
+    h.get_by_label(t::STOP_RETRYING()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), ["retry_now", "stop_retrying"]);
-    assert!(h.query_by_label(t::STOP_RETRYING).is_none() && h.query_by_label(t::RETRY_NOW).is_none(), "no round left: no buttons");
+    assert!(h.query_by_label(t::STOP_RETRYING()).is_none() && h.query_by_label(t::RETRY_NOW()).is_none(), "no round left: no buttons");
 }
 
 /// A copy that can't be one the tests replace, offering 0.2.40 to 0.2.31; its address answers nothing.
@@ -1042,20 +1063,20 @@ fn later_leaves_the_newer_version_in_the_footer_and_update_opens_it_again() {
         row_named!(h, "ubuntu-24.04-desktop-amd64.iso").click();
         h.run_steps(3);
         picture(&mut h, &format!("main_window/update_{}_{suffix}", common::SYSTEM), &mut pictures);
-        h.get_by_label(t::UPDATE_BUTTON).hover();
+        h.get_by_label(t::UPDATE_BUTTON()).hover();
         h.run_steps(4);
         picture(&mut h, &format!("main_window/update_hover_{}_{suffix}", common::SYSTEM), &mut pictures);
     }
     let mut h = harness_of(&Fake::with(sample()), Theme::Light, 0.25, put_off);
     h.get_by_label("Version 0.2.40 is available");
-    h.get_by_label(t::UPDATE_BUTTON).hover();
+    h.get_by_label(t::UPDATE_BUTTON()).hover();
     h.run_steps(4);
     h.get_by_label("Update: show what's new in 0.2.40 and update");
     assert!(!h.state().update_window_open());
-    h.get_by_label(t::UPDATE_BUTTON).click();
+    h.get_by_label(t::UPDATE_BUTTON()).click();
     h.run_steps(2);
     assert!(h.state().update_window_open(), "Update… shows the offer again");
-    assert!(h.query_by_label(t::UPDATE_BUTTON).is_none(), "the footer gives the offer back to the window");
+    assert!(h.query_by_label(t::UPDATE_BUTTON()).is_none(), "the footer gives the offer back to the window");
 }
 
 /// ☰ ▸ Help ▸ Check for Updates… asks at once and shows the answer (here: none, as nothing answers).
@@ -1065,20 +1086,20 @@ fn check_for_updates_in_help_asks_at_once() {
     let manager = hd_core::manager::Manager::open(&root.join("data")).unwrap();
     let mut pictures = SnapshotResults::new();
     pictures.extend(both("main_menu_help_check", |h| {
-        h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
         h.run_steps(3);
-        h.get_by_label(t::HELP).hover();
+        h.get_by_label(t::HELP()).hover();
         h.run_steps(4);
-        h.get_by_label(t::CHECK_FOR_UPDATES).hover();
+        h.get_by_label(t::CHECK_FOR_UPDATES()).hover();
         h.run_steps(4);
     }));
     let mut h = harness_of(&Fake::with(sample()), Theme::Light, 0.25, |w| w.with_manager(manager).with_updater(updater()));
     assert!(!h.state().update_window_open());
-    h.get_by_role_and_label(Role::Button, t::MAIN_MENU).click();
+    h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
     h.run_steps(3);
-    h.get_by_label(t::HELP).hover();
+    h.get_by_label(t::HELP()).hover();
     h.run_steps(4);
-    h.get_by_label(t::CHECK_FOR_UPDATES).click();
+    h.get_by_label(t::CHECK_FOR_UPDATES()).click();
     h.run_steps(3);
     assert!(h.state().update_window_open(), "the check shows its window");
 }
@@ -1139,16 +1160,16 @@ fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
     for plain in ["report.pdf", "Blender Open Movies"] {
         row_named!(h, plain).click_secondary();
         h.run_steps(4);
-        assert!(h.query_by_label_contains(t::STOP_SHARING).is_none(), "{plain} isn't sharing");
+        assert!(h.query_by_label_contains(t::STOP_SHARING()).is_none(), "{plain} isn't sharing");
         h.key_press(Key::Escape);
         h.run_steps(3);
     }
     row_named!(h, "Sintel.mkv").click_secondary();
     h.run_steps(4);
-    h.get_by_label(t::STOP_SHARING).hover();
+    h.get_by_label(t::STOP_SHARING()).hover();
     h.run_steps(4);
-    h.get_by_label(&t::STOP_SHARING_HOVER.replace("{ratio}", "0.4"));
-    h.get_by_label(t::STOP_SHARING).click();
+    h.get_by_label(&t::STOP_SHARING_HOVER().replace("{ratio}", "0.4"));
+    h.get_by_label(t::STOP_SHARING()).click();
     h.run_steps(3);
     assert!(fake.calls().contains(&"stop_sharing 21".to_string()), "{:?}", fake.calls());
 }
@@ -1185,7 +1206,7 @@ fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
         h.run_steps(3);
         row_named!(h, "Sintel.mkv").click_secondary();
         h.run_steps(4);
-        h.get_by_label(t::STOP_SHARING).hover();
+        h.get_by_label(t::STOP_SHARING()).hover();
         h.run_steps(4);
         picture(&mut h, &format!("main_window/torrent_rows_menu_{}_{suffix}", common::SYSTEM), &mut results);
     }
@@ -1250,7 +1271,7 @@ fn archives_show_unpacking_waiting_and_unpacked_and_unpack_is_in_their_menu_only
         h.run_steps(3);
         row_named!(h, "album.zip").click_secondary();
         h.run_steps(4);
-        h.get_by_label(t::UNPACK).hover();
+        h.get_by_label(t::UNPACK()).hover();
         h.run_steps(8);
     }));
     let fake = unpack_fake(false, false);
@@ -1259,13 +1280,13 @@ fn archives_show_unpacking_waiting_and_unpacked_and_unpack_is_in_their_menu_only
     for plain in ["report.pdf", "backup.7z"] {
         row_named!(h, plain).click_secondary();
         h.run_steps(4);
-        assert!(h.query_by_label(t::UNPACK).is_none(), "{plain} can't be unpacked");
+        assert!(h.query_by_label(t::UNPACK()).is_none(), "{plain} can't be unpacked");
         h.key_press(Key::Escape);
         h.run_steps(3);
     }
     row_named!(h, "album.zip").click_secondary();
     h.run_steps(4);
-    h.get_by_label(t::UNPACK).click();
+    h.get_by_label(t::UNPACK()).click();
     h.run_steps(3);
     assert_eq!(fake.calls(), ["unpack [30]"]);
 }
@@ -1279,7 +1300,7 @@ fn an_unpacked_archive_says_where_its_folder_shows() {
     h.get_by_label(status).hover();
     h.run_steps(8);
     let show = System::CURRENT.show_in_folder();
-    h.get_by_label(&fill(t::UNPACKED_STATUS_HOVER, &[("status", status), ("show", show)]));
+    h.get_by_label(&fill(t::UNPACKED_STATUS_HOVER(), &[("status", status), ("show", show)]));
 }
 
 #[test]
@@ -1288,12 +1309,12 @@ fn an_archive_that_needs_a_password_asks_for_it_and_skip_leaves_it_packed() {
     pictures.extend(both_unpack("password_alert_wrong", true, true, |h| h.run_steps(3)));
     pictures.extend(both_unpack("hover_unpack_password", true, false, |h| {
         h.run_steps(3);
-        h.get_by_role_and_label(Role::Button, t::UNPACK).hover();
+        h.get_by_role_and_label(Role::Button, t::UNPACK()).hover();
         h.run_steps(8);
     }));
     pictures.extend(both_unpack("hover_skip_unpack", true, false, |h| {
         h.run_steps(3);
-        h.get_by_role_and_label(Role::Button, t::SKIP).hover();
+        h.get_by_role_and_label(Role::Button, t::SKIP()).hover();
         h.run_steps(8);
     }));
     // Unpack gives the password typed.
@@ -1302,11 +1323,11 @@ fn an_archive_that_needs_a_password_asks_for_it_and_skip_leaves_it_packed() {
     h.run_steps(3);
     assert!(matches!(h.state().dialog(), Some(Dialog::Password { id: 30, .. })));
     h.get_by_label(&hd_core::unpack::Failure::NeedsPassword.message("album.zip"));
-    let buttons: Vec<f32> = [t::SKIP, t::UNPACK].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
+    let buttons: Vec<f32> = [t::SKIP(), t::UNPACK()].iter().map(|l| h.get_by_role_and_label(Role::Button, l).rect().left()).collect();
     assert!(buttons[0] < buttons[1], "Skip first: {buttons:?}");
     assert!(h.query_by_label_contains("Wrong password").is_none());
-    type_in(&mut h, t::PASSWORD_FIELD, "secret");
-    h.get_by_role_and_label(Role::Button, t::UNPACK).click();
+    type_in(&mut h, t::PASSWORD_FIELD(), "secret");
+    h.get_by_role_and_label(Role::Button, t::UNPACK()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
     assert_eq!(fake.calls(), ["answer_password 30 Some(\"secret\")"]);
@@ -1314,8 +1335,8 @@ fn an_archive_that_needs_a_password_asks_for_it_and_skip_leaves_it_packed() {
     let fake = unpack_fake(true, true);
     let mut h = harness(&fake, Theme::Light);
     h.run_steps(3);
-    h.get_by_label(&fill(t::PASSWORD_WRONG, &[("n", "2")]));
-    h.get_by_role_and_label(Role::Button, t::SKIP).click();
+    h.get_by_label(&fill(t::PASSWORD_WRONG(), &[("n", "2")]));
+    h.get_by_role_and_label(Role::Button, t::SKIP()).click();
     h.run_steps(3);
     assert!(h.state().dialog().is_none());
     assert_eq!(fake.calls(), ["answer_password 30 None"]);

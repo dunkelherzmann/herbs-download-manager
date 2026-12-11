@@ -61,17 +61,17 @@ impl Column {
 
     pub fn title(self) -> &'static str {
         match self {
-            Column::Name => t::COLUMN_NAME,
-            Column::Note => t::COLUMN_NOTE,
-            Column::Status => t::COLUMN_STATUS,
-            Column::Size => t::COLUMN_SIZE,
-            Column::Speed => t::COLUMN_SPEED,
-            Column::TimeLeft => t::COLUMN_TIME_LEFT,
-            Column::Connections => t::COLUMN_CONNECTIONS,
-            Column::Mirrors => t::COLUMN_MIRRORS,
-            Column::Added => t::COLUMN_ADDED,
-            Column::Finished => t::COLUMN_FINISHED,
-            Column::Location => t::COLUMN_LOCATION,
+            Column::Name => t::COLUMN_NAME(),
+            Column::Note => t::COLUMN_NOTE(),
+            Column::Status => t::COLUMN_STATUS(),
+            Column::Size => t::COLUMN_SIZE(),
+            Column::Speed => t::COLUMN_SPEED(),
+            Column::TimeLeft => t::COLUMN_TIME_LEFT(),
+            Column::Connections => t::COLUMN_CONNECTIONS(),
+            Column::Mirrors => t::COLUMN_MIRRORS(),
+            Column::Added => t::COLUMN_ADDED(),
+            Column::Finished => t::COLUMN_FINISHED(),
+            Column::Location => t::COLUMN_LOCATION(),
         }
     }
 
@@ -205,10 +205,10 @@ pub fn bar_hover(r: &Row) -> String {
     let done = format::bytes(r.downloaded);
     match (r.fraction, r.size) {
         (Some(f), Some(size)) => {
-            let percent = fill(t::PERCENT, &[("n", &((f * 100.0).floor() as u32).to_string())]);
-            fill(t::BAR_HOVER, &[("percent", &percent), ("done", &done), ("size", &format::bytes(size))])
+            let percent = fill(t::PERCENT(), &[("n", &((f * 100.0).floor() as u32).to_string())]);
+            fill(t::BAR_HOVER(), &[("percent", &percent), ("done", &done), ("size", &format::bytes(size))])
         }
-        _ => fill(t::BAR_UNKNOWN_HOVER, &[("done", &done)]),
+        _ => fill(t::BAR_UNKNOWN_HOVER(), &[("done", &done)]),
     }
 }
 
