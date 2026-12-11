@@ -77,7 +77,7 @@ fn harness_of(fake: &Fake, theme: Theme, step: f32, more: impl FnOnce(MainWindow
         .with_step_dt(step)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    let builder = builder.wgpu();
+    let builder = builder.wgpu_setup(common::wgpu_setup());
     let mut h = builder.build_eframe(|_| App(window));
     h.run_steps(3);
     h
@@ -783,7 +783,7 @@ fn queue_done(action: hd_core::schedule::WhenDone, theme: Theme) -> (Harness<'st
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install);
-    let builder = builder.wgpu();
+    let builder = builder.wgpu_setup(common::wgpu_setup());
     let mut h = builder.build_eframe(|_| App(window));
     h.run_steps(3);
     (h, fake, now)
