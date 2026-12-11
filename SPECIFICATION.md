@@ -1139,7 +1139,7 @@ pause sign, Finished a checkmark in a circle, Unfinished a clock.
 Each filter shows its count. Under each filter, the groups are the **categories** (§21 of Part I), which narrow the
 list: the six built in, **Music**, **Videos**, **Pictures**, **Documents**, **Programs** and **Archives**, then one's
 own in alphabetical order with a tag for its icon, then **Other** last. A category's hover text says what it takes:
-"Courses: downloads from learn.example.edu, whatever their type, in ~/Courses". Right-clicking a category offers
+"Courses: downloads from learn.example.edu and courses.example.org, whatever their type, in ~/Courses". Right-clicking a category offers
 **Show in Finder** (Show in Folder: its folder, dimmed while S31 is off), **Edit Category…** (opens Settings ▸
 Categories with it chosen; dimmed on Other), a separator and **New Category…** (opens it with a new one named in
 place); while the menu is open, the category's row is outlined in the accent.
