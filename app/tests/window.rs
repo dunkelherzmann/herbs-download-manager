@@ -1091,6 +1091,7 @@ fn torrent_fake() -> Fake {
         files: names.iter().enumerate().map(|(i, n)| TorrentFile { index: i, path: n.to_string(), size: 1_000_000_000, have: 0, chosen: true }).collect(),
         pieces_have: 0,
         pieces: 100,
+        piece_map: Vec::new(),
         uploaded: 0,
         ratio,
         line: line.into(),
@@ -1098,20 +1099,30 @@ fn torrent_fake() -> Fake {
         trackers: Vec::new(),
         sharing,
     };
+    // The sizes and line of the Download window's pictures of it (tests/torrent.rs).
     let mut blender = common::row(20, "Blender Open Movies", Status::Downloading);
-    blender.status_text = "Downloading 38%".into();
-    blender.fraction = Some(0.38);
-    blender.connections_text = "14 peers".into();
+    blender.status_text = "Downloading 37%".into();
+    blender.downloaded = 1_384_156_000;
+    blender.size = Some(3_702_156_000);
+    blender.fraction = Some(0.374);
+    blender.speed = 2_100_000;
+    blender.time_left = Some((3_702_156_000 - 1_384_156_000) / 2_100_000);
+    blender.connections_text = "14 peers (3 sending)".into();
+    blender.connections_sort = 14;
+    blender.mirrors_text = String::new();
     let mut sintel = common::row(21, "Sintel.mkv", Status::Finished);
     sintel.status_text = "Sharing · ↑ 180 KB/s".into();
-    sintel.connections_text = "14 peers (3 sending)".into();
+    (sintel.downloaded, sintel.size) = (1_000_000_000, Some(1_000_000_000));
+    sintel.connections_text = "6 peers (0 sending)".into();
+    sintel.connections_sort = 6;
+    sintel.mirrors_text = String::new();
     let mut rows = sample();
     rows.extend([blender, sintel]);
     let fake = Fake::with(rows);
     {
         let mut s = fake.0.lock().unwrap();
         s.torrents.insert(20, view(&["a.mkv", "b.mkv", "c.mkv"], false, 0.0, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"));
-        s.torrents.insert(21, view(&["Sintel.mkv"], true, 0.44, "↑ 180 KB/s · 14 peers (3 sending)"));
+        s.torrents.insert(21, view(&["Sintel.mkv"], true, 0.44, "↑ 180 KB/s · 6 peers (0 sending)"));
     }
     fake
 }
@@ -1140,9 +1151,19 @@ fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
 #[test]
 fn a_torrents_status_hover_joins_its_status_and_its_line() {
     let mut h = harness(&torrent_fake(), Theme::Light);
-    h.get_by_label("Downloading 38%").hover();
+    h.get_by_label("Downloading 37%").hover();
     h.run_steps(4);
-    h.get_by_label("Downloading 38%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)");
+    h.get_by_label("Downloading 37%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)");
+}
+
+#[test]
+fn a_torrents_connections_cell_reads_its_peers_with_who_sends_in_its_hover() {
+    let mut h = harness(&torrent_fake(), Theme::Light);
+    assert!(h.query_by_label("14 peers (3 sending)").is_none(), "the short form in the cell");
+    h.get_by_label("14 peers").hover();
+    h.run_steps(4);
+    h.get_by_label("14 peers (3 sending)");
+    h.get_by_label("6 peers");
 }
 
 #[test]

@@ -41,17 +41,25 @@ const LINK: &str = "https://torrents.example.org/blender-open-movies.torrent";
 
 // ---- The Download window of a torrent, over the fake engine ----
 
-/// The torrent at 38% with two files skipped (1), and the same torrent finished and sharing (2).
+/// The torrent at 37% with two files skipped (1), and the same torrent finished and sharing (2), in the folder named
+/// after it. Their rows' sizes are their views' chosen files', so the header and the tabs agree.
 fn fake() -> Fake {
-    let mut running = row(1, NAME, Status::Downloading);
-    running.url = LINK.into();
-    running.folder = PathBuf::from("/Users/test/Downloads/Blender Open Movies");
-    running.fraction = Some(0.38);
-    running.downloaded = 1_440_000_000;
-    running.size = Some(3_800_000_000);
-    let mut sharing = row(2, NAME, Status::Finished);
-    sharing.url = LINK.into();
-    let fake = Fake::with(vec![running, sharing]);
+    let folder = PathBuf::from("/Users/test/Downloads/Blender Open Movies");
+    let rows = [(1, Status::Downloading, false), (2, Status::Finished, true)].map(|(id, status, finished)| {
+        let v = view(finished);
+        let chosen = v.files.iter().filter(|f| f.chosen);
+        let (size, have): (u64, u64) = chosen.fold((0, 0), |(s, h), f| (s + f.size, h + f.have));
+        let mut r = row(id, NAME, status);
+        r.url = LINK.into();
+        r.folder = folder.clone();
+        r.path = Some(folder.clone());
+        r.size = Some(size);
+        r.downloaded = have;
+        r.fraction = Some(have as f64 / size as f64);
+        r.mirrors_text = String::new();
+        r
+    });
+    let fake = Fake::with(rows.to_vec());
     {
         let mut s = fake.0.lock().unwrap();
         s.torrents.insert(1, view(false));
@@ -79,11 +87,28 @@ fn view(finished: bool) -> TorrentView {
     TorrentView {
         hash: "9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88".into(),
         files,
-        pieces_have: if finished { 3_120 } else { 1_204 },
+        pieces_have: if finished { 3_120 } else { 959 },
         pieces: 3_120,
+        // 390 runs of 8 pieces, about as many as it has: the first ones, then some here and there (rarest first).
+        piece_map: (0..390).map(|i| finished || i < 50 || (i / 5 * 37) % 100 < 22).collect(),
         uploaded: 1_200_000_000,
-        ratio: 0.31,
-        line: if finished { "↑ 180 KB/s · 6 peers".into() } else { "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)".into() },
+        ratio: 0.32,
+        // Worded by the core, in the picture's language.
+        line: hd_core::torrent::status_line(&hd_core::torrent::Status {
+            state: hd_core::torrent::State::Running,
+            have: 0,
+            size: 0,
+            finished,
+            down: 2_100_000,
+            up: 180_000,
+            uploaded: 0,
+            peers: if finished { 6 } else { 14 },
+            sending: if finished { 0 } else { 3 },
+            pieces_have: 0,
+            pieces: 0,
+            piece_map: Vec::new(),
+            file_progress: Vec::new(),
+        }),
         peers: vec![
             peer("203.0.113.24:51413", "Transmission 4.0", 820_000, 40_000),
             peer("198.51.100.7:6881", "qBittorrent 5.0", 610_000, 0),
@@ -136,7 +161,10 @@ fn both(name: &str, id: u64, tab: Tab, results: &mut SnapshotResults, setup: imp
             let name = format!("torrent/{name}{words}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::check_controls(&h, &name);
-            common::assert_no_overlaps(&h, &name);
+            // A hover text lies over what's under it on purpose.
+            if !name.contains("_hover") {
+                common::assert_no_overlaps(&h, &name);
+            }
             results.extend(h.take_snapshot_results());
         }
     }
@@ -161,6 +189,53 @@ fn each_torrent_tab_is_pictured_in_light_and_dark() {
     both("trackers", 1, Tab::Trackers, &mut results, |_| {});
     both("options", 1, Tab::Options, &mut results, |_| {});
     both("sharing", 2, Tab::Info, &mut results, |_| {});
+}
+
+/// Hovers `node` until its hover text shows.
+fn hover(h: &mut Harness<'_, Alone>, role: Role, label: &str) {
+    h.get_by_role_and_label(role, label).hover();
+    h.run_steps(4);
+}
+
+#[test]
+fn the_torrent_tabs_hover_texts_are_pictured() {
+    let mut results = SnapshotResults::new();
+    both("info_copy_hover", 1, Tab::Info, &mut results, |h| {
+        hover(h, Role::Button, &text("torrentWindow.copy"));
+        h.get_by_label(&text("torrentWindow.copy.hover"));
+    });
+    both("files_skipped_hover", 1, Tab::Files, &mut results, |h| {
+        close_folder(h, "Sprite Fright");
+        close_folder(h, "Wing It!");
+        hover(h, Role::CheckBox, "charge-4k.mp4");
+        h.get_by_label(&hdm_app::text::text_with("torrentWindow.file.hover", &[("name", "charge-4k.mp4")]));
+    });
+    both("options_limit_hover", 1, Tab::Options, &mut results, |h| {
+        hover(h, Role::CheckBox, &text("desktop.download.limitTo"));
+        h.get_by_label(&text("torrentWindow.speedLimit.hover"));
+    });
+}
+
+#[test]
+fn the_peers_tab_reads_a_still_peer_as_0_b_per_second() {
+    let h = alone(&fake(), 1, Tab::Peers, Theme::Light);
+    assert_eq!(h.get_all_by_label("0 B/s").count(), 2, "qBittorrent's ↑ and Deluge's ↓");
+    assert!(h.query_by_label_contains("bytes/s").is_none());
+}
+
+#[test]
+fn the_header_of_a_torrent_breaks_its_line_rather_than_cut_it() {
+    // A narrow window: the line goes on a second line, every part of it whole.
+    let fake = fake();
+    hdm_app::list::set_home_for_this_thread(Some("/Users/test".into()));
+    let engine: std::rc::Rc<dyn hdm_app::engine::Engine> = std::rc::Rc::new(fake.clone());
+    let window = DownloadWindow::new(engine, System::CURRENT, 1, Tab::Info).with_clock(noon);
+    let mut h = Harness::builder().with_size(vec2(560.0, 500.0)).with_theme(Theme::Light).with_os(common::OS).with_context_setup(hdm_app::theme::install).build_eframe(|_| Alone(window));
+    h.run_steps(3);
+    let node = h.get_by_label_contains("14 peers (3 sending)");
+    let line = node.accesskit_node().label().or_else(|| node.accesskit_node().value()).unwrap_or_default();
+    assert!(line.contains('\n'), "broken onto two lines: {line:?}");
+    assert!(line.starts_with("1.4 GB / 3.7 GB") && !line.contains('…'), "{line:?}");
 }
 
 #[test]
