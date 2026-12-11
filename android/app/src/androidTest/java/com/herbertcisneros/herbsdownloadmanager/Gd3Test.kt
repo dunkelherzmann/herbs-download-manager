@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * The Android halves of three Ghost-Downloader-3 features (mockups design/android/gd3-features): Categories (the
@@ -29,6 +30,44 @@ class Gd3Test : Base() {
     private fun finished(id: ULong) = waitUntil(60) { model.rows.value.any { it.id == id && it.status.isFinished } }
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
+    /**
+     * With `shots` (light or dark) and `shotsDir` (shots.sh with SHOTS_CLASS=Gd3Test), the tests picture each
+     * screen of these features for the design check into Download/shotsDir, once more at font scale 1.3; without them, nothing.
+     */
+    private val shotsMode = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("shots")
+    private fun shell(command: String) = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+    @org.junit.Before fun shotsMode() {
+        if (shotsMode == null) return
+        shell("cmd uimode night ${if (shotsMode == "dark") "yes" else "no"}")
+        Thread.sleep(1500)
+    }
+    @org.junit.After fun lightAgain() {
+        if (shotsMode != null) shell("cmd uimode night no")
+    }
+    private fun save(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots").apply { mkdirs() }
+        File(dir, "gd3-$name-$shotsMode.png").outputStream().use {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        // Beside it each control's role, label, place and size, for the design check's spacing and targets.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controlsOnScreen(rule, ctx.resources.displayMetrics.density) }.getOrElse { Thread.sleep(300); null } }
+        list?.let { File(dir, "gd3-$name-$shotsMode.controls.json").writeText(it) }
+    }
+    /**
+     * A picture as the screen is, and with `large` one more at font scale 1.3. `ready` runs before each (bringing the
+     * pictured part into sight, or opening again a menu the font change closed).
+     */
+    private fun picture(name: String, large: Boolean = false, ready: () -> Unit = {}) {
+        if (shotsMode == null) return
+        ready()
+        save(name)
+        if (large) fontScale(1.3f) { ready(); save("$name-large") }
+        ready()
+    }
+
     @Test fun theCategoryChipCountsAndFiltersTheList() {
         val zip = addDirect("$L/album.zip")
         val bin = addDirect("$L/sum.bin")
@@ -37,6 +76,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("category-chip").performClick()
         waitFor("All categories")
         rule.onNodeWithTag("category:all").assertExists()
+        picture("category-sheet", large = true)
         // Each choice says how many downloads it holds; Archives holds the zip, Other the .bin.
         rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:archives")), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:other")), useUnmergedTree = true).assertExists()
@@ -44,6 +84,7 @@ class Gd3Test : Base() {
         waitGone("sum.bin")
         rule.onNodeWithText("album.zip").assertExists()
         assertEquals("archives", model.category.value)
+        picture("category-filtered")
         // The chip reads the category picked; All categories brings the list back.
         rule.onNodeWithContentDescription("Category: Archives").performClick()
         rule.onNodeWithTag("category:all").performClick()
@@ -56,6 +97,7 @@ class Gd3Test : Base() {
         waitFor("Auto-categorize downloads")
         // On by default on Android too: finished files go into their category's folder.
         assertTrue(model.categories.value.moveFinished)
+        picture("categories", large = true)
         rule.onNodeWithText("Auto-categorize downloads").performClick()
         waitUntil { !model.categories.value.moveFinished }
         rule.onNodeWithText("Auto-categorize downloads").performClick()
@@ -68,6 +110,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("cat-types").performTextInput("pdf mp4x")
         // pdf belongs to Documents: said in red and left out; mp4x is kept.
         waitFor("pdf is already in Documents")
+        picture("category-type-taken", large = true)
         val own = model.categories.value.list.single { !it.builtin }
         assertEquals("TEST Lectures", own.name)
         assertEquals(listOf("mp4x"), own.types)
@@ -84,11 +127,13 @@ class Gd3Test : Base() {
     @Test fun aZipWithPartsGivesTheFilesPickedUnpacked() {
         newDownload("$L/album.zip")
         waitFor("files, as one zip")
+        picture("zip-row", large = true)
         rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
         waitFor("hello.txt")
         // Every file starts ticked; untick run.sh and download only hello.txt.
         rule.onNodeWithContentDescription("Download run.sh").performClick()
         waitFor("1 of 2 files")
+        picture("zip-picker", large = true)
         rule.onNodeWithTag("zip-download").performClick()
         waitUntil(60) { model.rows.value.isNotEmpty() && model.rows.value.all { it.status.isFinished } }
         val files = dl.walkTopDown().filter { it.isFile }.map { it.name }.toList()
@@ -101,6 +146,7 @@ class Gd3Test : Base() {
         newDownload("$L/album-whole.zip")
         waitFor("Only the whole zip: this server can't send parts of it")
         rule.onNodeWithTag("zip-choose").assertIsNotEnabled()
+        picture("zip-whole-only", large = true)
     }
 
     @Test fun aDownloadsProxyIsChosenAndAChangeWhileItRunsCanBeUndone() {
@@ -111,11 +157,13 @@ class Gd3Test : Base() {
         rule.onNodeWithText("Connections").performClick()
         waitFor("connections")
         rule.onNodeWithTag("connections-line").assertExists()
+        picture("connections-line")
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithTag("proxy").assertExists()
         waitFor("Phone's proxy")
         rule.onNodeWithTag("proxy").performClick()
         waitFor("Proxy for this download")
+        picture("proxy-choices", large = true)
         rule.onNodeWithTag("proxy:none", useUnmergedTree = true).performClick()
         waitFor("Reconnecting without a proxy…")
         assertEquals("none", model.core.detail(id)?.proxy)
@@ -129,12 +177,14 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextInput("70000")
         rule.onNodeWithTag("proxy-ok", useUnmergedTree = true).performClick()
         waitFor("A port is a number from 1 to 65535")
+        picture("proxy-manual-bad-port", large = true)
         assertEquals("", model.core.detail(id)?.proxy)
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextClearance()
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextInput("3128")
         rule.onNodeWithTag("proxy-ok", useUnmergedTree = true).performClick()
         waitFor("Reconnecting through proxy.example.net:3128…")
         waitFor("HTTP · proxy.example.net:3128")
+        picture("proxy-reconnecting")
         assertTrue(model.core.detail(id)?.proxy.orEmpty().contains("proxy.example.net:3128"))
         rule.onNode(hasText("Manual proxy") and hasAnyAncestor(isDialog())).assertDoesNotExist()
     }
