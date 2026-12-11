@@ -486,8 +486,9 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             }
             // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish); at large
             // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer), each "·" kept
-            // with the figure after it, never left at a line's end.
-            Text(rowLine(row).replace(" · ", " ·\u00A0"), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+            // with the figure after it, never left at a line's end. A failed unpack's cause and next step may take
+            // three lines at any size, so the next step is never cut off (§20).
+            Text(rowLine(row).replace(" · ", " ·\u00A0"), maxLines = if (largeText() || row.unpackFailed) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                  color = if (row.status.isFailed || row.unpackFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
@@ -560,8 +561,10 @@ fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, wide: Boolean = fals
 fun rowLine(row: DownloadRow): String {
     // Nothing fetched and no size known yet: "0 bytes / Unknown" says nothing (round 3), so it's left out.
     val size = if (row.downloaded == 0uL && row.size == null) "" else row.sizeText
-    // A failed unpack's row leaves out the archive's name, which the row already shows (§20, P6).
-    if (row.unpackFailed) return listOf(row.statusText.removeSuffix(" ${row.name}"), size).filter { it.isNotEmpty() }.joinToString(" · ")
+    // A failed unpack's row leaves out the archive's name, which the row already shows (§20, P6): "The archive is
+    // damaged. Restart downloads it again". The core's texts never start with the name; only the whole name goes, so
+    // an archive named "a" doesn't take the "a" of "archive".
+    if (row.unpackFailed) return listOf(row.statusText.replaceFirst(Regex(" " + Regex.escape(row.name) + "(?=[\\s.,:;]|$)"), ""), size).filter { it.isNotEmpty() }.joinToString(" · ")
     return when (row.status) {
         is DownloadStatus.Failed -> listOf(row.statusText, size).filter { it.isNotEmpty() }.joinToString(" · ")
         DownloadStatus.Downloading -> listOfNotNull(

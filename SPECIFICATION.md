@@ -981,7 +981,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
   crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
-  "Photos.rar uses a kind of compression Herb's DM can't read". A ZIP or 7z packed with a method these crates don't
+  "The archive Photos.rar uses a kind of compression Herb's DM can't read: open it with another app". A ZIP or 7z packed with a method these crates don't <!-- humanize: ok -->
   read gets the same message, not a damaged one. The format is told by the name's ending.
 - **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
   taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
@@ -1000,10 +1000,14 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
   is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
   listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
-  enough space to unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped: Photos.zip would
-  unpack to more than 10 GB"), or 100,000 entries. Files that may run (a Unix mode with an x bit) stay runnable.
-- **Failures** remove what was unpacked and leave the archive as it was, naming the cause: "Photos.zip is damaged",
-  the password and space messages above.
+  enough space: free some, then unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped:
+  the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app"), or 100,000 entries (the
+  same next step). Files that may run (a Unix mode with an x bit) stay runnable.
+- **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
+  "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any <!-- humanize: ok -->
+  other error "Couldn't unpack Photos.zip: (the system's reason). Unpack tries again". The password messages need
+  none: the app asks for one. These texts never start with the archive's name, so Android's row can leave it out
+  ("The archive is damaged. Restart downloads it again", Part III). <!-- humanize: ok -->
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 ## 22. Files from inside a zip online
@@ -1841,8 +1845,9 @@ against the torrent's hash as it arrives."
 settings-files). A finished archive's long-press menu has **Unpack** under Open file, whatever S27 is, and its Info
 ends with an **Archive** row: "Zip · not unpacked" with a tonal Unpack at its end, "Unpacking 45%" over a slim bar
 meanwhile (the title row says it too), then "Unpacked into Photos", or why it failed, in red. A row unpacking shows
-"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red and leaves out the archive's name, and the
-finished notification says it again with §20's whole message. An archive that needs a password asks for it over any
+"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red, leaves out the archive's name ("The archive
+is damaged. Restart downloads it again") and takes up to three lines, so its next step is never cut off; the finished
+notification says it again with §20's whole message, all of it when expanded. An archive that needs a password asks for it over any
 screen, near the top: Skip · Unpack after an automatic unpack ("Skip leaves it packed"), Cancel · Unpack after Unpack
 from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries left". Settings ▸ Files has Unpack
 archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
