@@ -1287,7 +1287,7 @@ has no Site Logins window: a server's login is asked for when a download needs i
 - **Browser**: under TAKE OVER DOWNLOADS, From sites (S17) and its list (S18), File types (S21) and its list (S22) and
   From browsers (S23) (§13.1), then the browser extension.
 - **Torrents**: S25 (After a torrent finishes: Stop at once, Share until ratio 1.0, Share until stopped) and S26 (Upload
-  speed limit: Limit to, the number, KB/s or MB/s), with "Torrents' downloading follows Connections ▸ Speed limit."
+  speed limit: Limit to, the number, KB/s or MB/s), with "Torrents download within the Connections page's speed limit."
   under it.
 
 ### 9.2 The system's proxy

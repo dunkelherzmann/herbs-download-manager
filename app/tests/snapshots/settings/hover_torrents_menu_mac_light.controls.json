@@ -18,7 +18,7 @@
 {"role": "TextRun", "label": "500", "x": 274.3, "y": 113.0, "w": 24.3, "h": 16.0},
 {"role": "Button", "label": "Share until ratio 1.0", "x": 395.0, "y": 115.0, "w": 176.0, "h": 26.0},
 {"role": "Label", "label": "Share until stopped: a finished torrent goes on sending to others until you press Stop Sharing or quit", "x": 378.0, "y": 143.0, "w": 295.1, "h": 32.0},
-{"role": "Label", "label": "Torrents' downloading follows Connections ▸ Speed limit.", "x": 198.0, "y": 146.5, "w": 259.2, "h": 13.0},
-{"role": "TextRun", "label": "Torrents' downloading follows Connections ▸ Speed limit.", "x": 198.0, "y": 146.5, "w": 259.2, "h": 13.0},
+{"role": "Label", "label": "Torrents download within the Connections page's speed limit.", "x": 198.0, "y": 146.5, "w": 280.0, "h": 13.0},
+{"role": "TextRun", "label": "Torrents download within the Connections page's speed limit.", "x": 198.0, "y": 146.5, "w": 280.0, "h": 13.0},
 {"role": "Button", "label": "Share until stopped", "x": 395.0, "y": 147.0, "w": 176.0, "h": 26.0}
 ]

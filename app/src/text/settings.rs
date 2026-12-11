@@ -199,4 +199,4 @@ pub const UPLOAD_LIMIT: &str = "Upload speed limit:";
 pub const UPLOAD_LIMIT_HOVER: &str = "The most torrents send to others, all together";
 pub const UPLOAD_LIMIT_FIELD: &str = "Upload speed limit";
 pub const UPLOAD_LIMIT_UNIT: &str = "Upload speed limit unit";
-pub const UPLOAD_LIMIT_HELP: &str = "Torrents' downloading follows Connections ▸ Speed limit.";
+pub const UPLOAD_LIMIT_HELP: &str = "Torrents download within the Connections page's speed limit.";

@@ -54,5 +54,5 @@
   "torrentWindow.noTrackers": "Sin trackers",
   "torrentWindow.alsoFrom": "También llegan pares de la DHT y de otros pares",
   "torrentWindow.noChecksum": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar",
-  "torrentWindow.speedLimit.hover": "Límite de velocidad: lo máximo a lo que descarga este torrent; el límite de Ajustes ▸ Conexiones sigue valiendo para todas las descargas juntas"
+  "torrentWindow.speedLimit.hover": "Límite de velocidad: lo máximo a lo que descarga este torrent; el límite de la página Conexiones de Ajustes sigue valiendo para todas las descargas juntas"
 }

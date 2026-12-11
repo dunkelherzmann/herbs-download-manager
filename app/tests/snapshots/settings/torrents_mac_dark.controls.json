@@ -15,6 +15,6 @@
 {"role": "Label", "label": "Upload speed limit:", "x": 82.5, "y": 113.0, "w": 107.5, "h": 16.0},
 {"role": "TextRun", "label": "Upload speed limit:", "x": 82.5, "y": 113.0, "w": 107.4, "h": 16.0},
 {"role": "TextRun", "label": "500", "x": 274.3, "y": 113.0, "w": 24.3, "h": 16.0},
-{"role": "Label", "label": "Torrents' downloading follows Connections ▸ Speed limit.", "x": 198.0, "y": 146.5, "w": 259.2, "h": 13.0},
-{"role": "TextRun", "label": "Torrents' downloading follows Connections ▸ Speed limit.", "x": 198.0, "y": 146.5, "w": 259.2, "h": 13.0}
+{"role": "Label", "label": "Torrents download within the Connections page's speed limit.", "x": 198.0, "y": 146.5, "w": 280.0, "h": 13.0},
+{"role": "TextRun", "label": "Torrents download within the Connections page's speed limit.", "x": 198.0, "y": 146.5, "w": 280.0, "h": 13.0}
 ]

@@ -54,5 +54,5 @@
   "torrentWindow.noTrackers": "No trackers",
   "torrentWindow.alsoFrom": "Peers also come from the DHT and from other peers",
   "torrentWindow.noChecksum": "No checksum to set: every piece is checked against the torrent's hash as it arrives",
-  "torrentWindow.speedLimit.hover": "Speed limit: the most this torrent downloads at; Settings ▸ Connections' limit still holds for all downloads together"
+  "torrentWindow.speedLimit.hover": "Speed limit: the most this torrent downloads at; the speed limit on Settings' Connections page still holds for all downloads together"
 }
