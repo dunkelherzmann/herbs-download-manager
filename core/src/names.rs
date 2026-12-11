@@ -147,6 +147,14 @@ mod tests {
     }
 
     #[test]
+    fn a_drive_that_numbers_no_file_never_has_two_names_for_one() {
+        assert!(one_file(Some((7, 42)), Some((7, 42))));
+        assert!(!one_file(Some((7, 42)), Some((7, 43))) && !one_file(Some((7, 42)), Some((8, 42))));
+        assert!(!one_file(Some((7, 0)), Some((7, 0))), "0 numbers no file");
+        assert!(!one_file(None, None) && !one_file(Some((7, 42)), None));
+    }
+
+    #[test]
     fn a_new_spelling_of_a_files_own_name_renames_it_and_another_file_is_never_replaced() {
         let dir = crate::scratch::Scratch::dir("names-case");
         let (upper, lower) = (dir.join("A.txt"), dir.join("a.txt"));
@@ -249,17 +257,21 @@ pub fn move_to(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Whether `a` and `b` are one file on the disk (a missing one is no file).
+/// Whether two files' (drive, number on it) are one file's: a missing one is no file, and a number of 0 is a drive
+/// that numbers no file (some network and FUSE drives), so every file there is taken for another.
+fn one_file(a: Option<(u64, u64)>, b: Option<(u64, u64)>) -> bool {
+    a.is_some_and(|a| a.1 != 0 && Some(a) == b)
+}
+
+/// Whether `a` and `b` are one file on the disk: its drive and inode.
 #[cfg(unix)]
 fn same_file(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    match (std::fs::metadata(a), std::fs::metadata(b)) {
-        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
-        _ => false,
-    }
+    let id = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    one_file(id(a), id(b))
 }
 
-/// Whether `a` and `b` are one file on the disk (a missing one is no file): its drive and its file index.
+/// Whether `a` and `b` are one file on the disk: its drive and its file index.
 #[cfg(windows)]
 fn same_file(a: &Path, b: &Path) -> bool {
     use std::os::windows::io::AsRawHandle;
@@ -268,9 +280,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
         let f = std::fs::File::open(p).ok()?;
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         (unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut info) } != 0)
-            .then_some((info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow))
+            .then_some((info.dwVolumeSerialNumber as u64, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64))
     };
-    id(a).is_some_and(|x| Some(x) == id(b))
+    one_file(id(a), id(b))
 }
 
 /// `move_new`'s copy, read from `source` (`from`'s contents): into `<to>.hdpart` first, so a copy cut short (the app
