@@ -726,6 +726,31 @@ mod tests {
     }
 
     #[test]
+    fn a_zip_with_the_longest_comment_is_still_listed() {
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        w.start_file("a.txt", zip::write::SimpleFileOptions::default()).unwrap();
+        w.write_all(b"hello").unwrap();
+        w.set_raw_comment(vec![b'x'; 65_535].into()).unwrap();
+        let zip = w.finish().unwrap().into_inner();
+        assert_eq!(listing(&zip).len(), 1);
+    }
+
+    #[test]
+    fn a_files_download_is_its_record_and_the_tree_shows_every_file() {
+        let zip = zip_of(&["a.txt", "b.txt", "c.txt"], 1000, false);
+        let files = listing(&zip);
+        // b.txt is deflated: its record is its 30-byte header, its name and fewer bytes than it holds.
+        let b = &files[1];
+        assert!(b.start > 0);
+        assert_eq!(b.packed(), b.end - b.start);
+        assert!(b.packed() < 1000 && b.packed() > 30, "b.txt's record is {} bytes", b.packed());
+        let l = Listing { size: zip.len() as u64, validator: None, directory: (0, 0), files: files.clone() };
+        assert_eq!(l.to_download(&[0, 2]), files[0].packed() + files[2].packed());
+        let tree: Vec<(usize, String, u64)> = l.tree_files().into_iter().map(|f| (f.index, f.path.join("/"), f.size)).collect();
+        assert_eq!(tree, [(0, "a.txt".to_string(), 1000), (1, "b.txt".to_string(), 1000), (2, "c.txt".to_string(), 1000)]);
+    }
+
+    #[test]
     fn what_isnt_a_zip_has_no_end() {
         assert_eq!(end(b"just some text, not a zip at all", 0), None);
         assert_eq!(end(&[], 0), None);
