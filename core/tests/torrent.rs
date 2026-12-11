@@ -124,6 +124,10 @@ async fn a_torrent_file_downloads_only_the_files_chosen() {
     assert_eq!(torrent.size(), 5_000);
     wait_for(&engine, &torrent, "the chosen file", |s| s.finished).await;
     assert_file(&into, "c.txt", 5_000, 29);
+    // Finished with only c.txt: it has c.txt's one piece, not all of them.
+    let status = engine.status(&torrent);
+    assert_eq!((status.pieces_have, status.pieces), (1, 31));
+    assert_eq!(status.piece_map.iter().filter(|b| **b).count(), 1);
     assert!(!into.join("a.bin").exists(), "a.bin wasn't chosen but was written");
     // c.txt's first piece is shared with b.bin's end: that end waits in .hdparts, not in b.bin.
     assert!(!into.join("Sub").exists(), "Sub/b.bin wasn't chosen but was written");

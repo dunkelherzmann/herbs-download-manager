@@ -626,19 +626,22 @@ impl Engine {
             .map(|l| (speed(l.download_speed.mbps), speed(l.upload_speed.mbps), l.snapshot.peer_stats.live))
             .unwrap_or((0, 0, 0));
         let sending = self.peers(torrent).iter().filter(|p| p.down > 0).count() as u32;
-        let pieces_have = if stats.finished {
-            torrent.pieces
-        } else {
-            (stats.progress_bytes / u64::from(torrent.piece_size.max(1))).min(u64::from(torrent.pieces)) as u32
+        // The pieces it has, counted where librqbit can tell (a finished torrent with files left out hasn't them all).
+        let api = librqbit::Api::new(self.session.clone(), None);
+        let haves = api.api_dump_haves(torrent.handle.id().into()).ok();
+        let has = |i: usize| haves.as_ref().is_some_and(|(bits, _)| bits.get(i).is_some_and(|b| *b));
+        let pieces_have = match &haves {
+            Some((_, total)) => (0..*total as usize).filter(|i| has(*i)).count() as u32,
+            None if stats.finished => torrent.pieces,
+            None => (stats.progress_bytes / u64::from(torrent.piece_size.max(1))).min(u64::from(torrent.pieces)) as u32,
         };
         // librqbit counts whole pieces, so the ends of files not chosen too: only the chosen files' bytes count here.
         let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
         chosen.sort_unstable();
         let have = stats.file_progress.iter().enumerate().filter(|(i, _)| chosen.contains(i)).map(|(_, b)| b).sum();
-        let api = librqbit::Api::new(self.session.clone(), None);
-        let piece_map = match api.api_dump_haves(torrent.handle.id().into()) {
-            Ok((haves, total)) => piece_map(total as usize, MAP_PARTS, |i| haves.get(i).is_some_and(|b| *b)),
-            Err(_) => Vec::new(),
+        let piece_map = match &haves {
+            Some((_, total)) => piece_map(*total as usize, MAP_PARTS, has),
+            None => Vec::new(),
         };
         Status {
             state,
