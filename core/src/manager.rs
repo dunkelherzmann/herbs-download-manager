@@ -414,8 +414,11 @@ struct Inner {
     torrents: torrent::Torrents,
     /// Unpacks under way and the passwords asked for (§20).
     unpacks: unpack::Unpacks,
-    /// Downloads just finished whose S31 move (§21) hasn't run yet: a split archive waits for these to come.
-    sorting: Mutex<std::collections::HashSet<u64>>,
+    /// Downloads just finished whose S31 move (§21) hasn't run yet, with the folder decided at the finish: a split
+    /// archive waits for these to come.
+    sorting: Mutex<std::collections::HashMap<u64, PathBuf>>,
+    /// Tests only: runs on a download's own thread just after it is marked Finished, before what follows it.
+    finish_hook: Mutex<Option<FinishHook>>,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -453,6 +456,9 @@ enum Files {
     Trash,
     Erase,
 }
+
+/// A test's hook run when a download is marked Finished (`Manager::on_marked_finished`).
+type FinishHook = Arc<dyn Fn(u64) + Send + Sync>;
 
 /// The download list. Cheap to clone; every clone is the same list.
 #[derive(Clone)]
@@ -585,6 +591,7 @@ impl Manager {
                 torrents: Default::default(),
                 unpacks: Default::default(),
                 sorting: Default::default(),
+                finish_hook: Mutex::new(None),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
                 ticking: Mutex::new(()),
                 saving: Mutex::new(()),
@@ -1096,6 +1103,8 @@ impl Manager {
             }
         }
         let state = ResumeState::load(&self.state_file(id)).ok();
+        // S31 as it is at the finish: whether the file moves is decided then, once (§21).
+        let settings = done.then(|| self.settings());
         {
             let mut slots = self.inner.slots.lock().unwrap();
             let mut early = self.inner.early.lock().unwrap();
@@ -1161,7 +1170,10 @@ impl Manager {
                     e.size = Some(e.downloaded);
                     e.status = Status::Finished;
                     e.finished = Some(now());
-                    self.inner.sorting.lock().unwrap().insert(id);
+                    let to = settings.as_ref().and_then(|s| sorted_folder(e, s));
+                    if let Some(folder) = to.filter(|f| !e.dest.as_ref().and_then(|d| d.parent()).is_some_and(|p| crate::names::same_place(p, f))) {
+                        self.inner.sorting.lock().unwrap().insert(id, folder);
+                    }
                 }
                 Outcome::Paused if running.to_queue.load(Ordering::SeqCst) => e.status = Status::Waiting,
                 Outcome::Paused => e.status = Status::Paused,
@@ -1170,6 +1182,9 @@ impl Manager {
                     e.status = Status::Failed(reason);
                 }
             }
+        }
+        if done && let Some(hook) = self.inner.finish_hook.lock().unwrap().clone() {
+            hook(id);
         }
         if let Some(new) = promoted {
             self.edit_state(id, |s| s.url = new);
@@ -1181,7 +1196,10 @@ impl Manager {
         self.pump();
         if done {
             // Moved first, so an archive unpacks beside where it ends up and its folder is there with it (§21).
-            self.sort_finished(id);
+            let to = self.inner.sorting.lock().unwrap().get(&id).cloned();
+            if let Some(folder) = to {
+                self.sort_into(id, folder);
+            }
             self.inner.sorting.lock().unwrap().remove(&id);
             self.unpack_finished(id);
         }
@@ -1653,11 +1671,21 @@ impl Manager {
     /// where it is.
     pub(crate) fn sort_finished(&self, id: u64) {
         let settings = self.settings();
+        let folder = {
+            let slots = self.inner.slots.lock().unwrap();
+            slots.iter().find(|s| s.entry.id == id).and_then(|s| sorted_folder(&s.entry, &settings))
+        };
+        if let Some(folder) = folder {
+            self.sort_into(id, folder);
+        }
+    }
+
+    /// Moves finished download `id`'s file into `folder`, its category's, as decided when it finished.
+    fn sort_into(&self, id: u64, folder: PathBuf) {
         let target = {
             let slots = self.inner.slots.lock().unwrap();
             let Some(e) = slots.iter().find(|s| s.entry.id == id).map(|s| &s.entry) else { return };
             let Some(dest) = e.dest.clone().filter(|_| e.status == Status::Finished) else { return };
-            let Some(folder) = sorted_folder(e, &settings) else { return };
             if dest.parent().is_some_and(|p| crate::names::same_place(p, &folder)) {
                 return;
             }
@@ -1789,6 +1817,13 @@ impl Manager {
     /// Tests and test copies of the app: "the Trash" is this folder, so they never fill the user's real Trash.
     pub fn use_trash_folder(&self, dir: &Path) {
         *self.inner.trash_dir.lock().unwrap() = Some(dir.to_path_buf());
+    }
+
+    /// Tests only: `hook` runs on a download's thread the moment it is marked Finished, so a test can change a
+    /// setting in the instant before its move and unpack (§21: the folder is decided at the finish).
+    #[doc(hidden)]
+    pub fn on_marked_finished(&self, hook: impl Fn(u64) + Send + Sync + 'static) {
+        *self.inner.finish_hook.lock().unwrap() = Some(Arc::new(hook));
     }
 
     /// Start Queue (T4): starts waiting downloads, oldest first, while fewer than "Simultaneous downloads" run.
