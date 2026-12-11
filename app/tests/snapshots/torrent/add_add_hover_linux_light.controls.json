@@ -54,8 +54,8 @@
 {"role": "TextRun", "label": "Save to:", "x": 61.0, "y": 462.8, "w": 50.9, "h": 16.5},
 {"role": "Label", "label": "A folder named after the torrent, in the folder downloads are saved to", "x": 120.0, "y": 490.0, "w": 440.8, "h": 16.5},
 {"role": "TextRun", "label": "A folder named after the torrent, in the folder downloads are saved to", "x": 120.0, "y": 490.0, "w": 440.8, "h": 16.5},
-{"role": "Label", "label": "Add: put it in the queue without starting it", "x": 217.5, "y": 506.0, "w": 263.3, "h": 16.5},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 533.2, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 533.2, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 533.2, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "Add: put it in the queue without starting it", "x": 217.5, "y": 530.0, "w": 263.3, "h": 16.5},
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 557.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 557.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 557.2, "w": 84.0, "h": 28.0}
 ]
