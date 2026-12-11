@@ -41,7 +41,14 @@ git log --oneline -1
 \$env:UPDATE_SNAPSHOTS = '1'
 cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error'
 \$files = git status --short app/tests/snapshots | ForEach-Object { \$_.Substring(3) } | Where-Object { \$_ -notmatch '\.old\.png\$|\.new\.' }
-if (\$files) { tar czf (Join-Path \$env:USERPROFILE 'pictures-$topic.tgz') \$files }
+# tar reads the names from a file: 512 changed pictures passed as arguments overran Windows' 32 KB command line, and
+# no picture came back (G1, 2026-12-11).
+if (\$files) {
+    \$list = Join-Path \$env:USERPROFILE 'pictures-$topic.txt'
+    \$files | Set-Content -Encoding ascii \$list
+    tar czf (Join-Path \$env:USERPROFILE 'pictures-$topic.tgz') -T \$list
+    if (\$LASTEXITCODE -ne 0) { "error: tar exited \$LASTEXITCODE packing \$(\$files.Count) pictures" }
+}
 Set-Location \$repo
 # A fresh worktree gets skill junctions: remove each with rmdir, never recursively through one.
 foreach (\$d in (Get-ChildItem -Directory "\$w\.agents\skills","\$w\.claude\skills" -ErrorAction SilentlyContinue)) { cmd /c rmdir "\$(\$d.FullName)" }
@@ -65,7 +72,7 @@ done
 mc-exec linux --get "/home/herbert/pictures-$topic.tgz" "$tmp/linux.tgz" >/dev/null 2>&1 && tar xzf "$tmp/linux.tgz"
 mc-exec windows --get "$home\\pictures-$topic.tgz" "$tmp/windows.tgz" >/dev/null 2>&1 && tar xzf "$tmp/windows.tgz"
 mc-exec linux "rm -f ~/pictures-$topic.sh ~/pictures-$topic.tgz ~/pictures-$topic.txt" >/dev/null
-mc-exec windows "del $home\\pictures-$topic.ps1 $home\\pictures-$topic.tgz" >/dev/null 2>&1
+mc-exec windows "del $home\\pictures-$topic.ps1 $home\\pictures-$topic.tgz $home\\pictures-$topic.txt" >/dev/null 2>&1
 echo "== changed pictures and lists:"
 git status --short app/tests/snapshots | grep -v '\.old\.png' | wc -l
 exit $status
