@@ -1,4 +1,0 @@
-- [x] 2026-12-11: **The feature tests gave up on the test server after 5 s and ran without its checksum.** *Found by the full check on main* (7daa7746). On the Mac, "A checksum set by hand" and "A name in use: keep both" failed in every run: the debug test server (hd-mock) takes about 6 s to make its test files before it prints its checksum, but `app/scripts/features.sh` waited only 5 s and went on with an empty checksum. It and `features.ps1` (Windows) now wait for the server while it runs, up to 120 s, and stop with the cause if it never answers.
-  - [x] Mac
-  - [x] Linux
-  - [x] Windows
