@@ -310,6 +310,31 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.run_steps(2);
     });
     both("categories_off", &mut results, Page::Categories, true, |h| click(h, MOVE));
+    // Each control's hover text: S31, + (where a new one's folder goes), − on one's own, and Websites.
+    both("hover_categories_move", &mut results, Page::Categories, true, |h| {
+        h.get_by_label(MOVE).hover();
+        h.run_steps(4);
+    });
+    both("hover_categories_add", &mut results, Page::Categories, true, |h| {
+        h.get_by_label(ADD_CATEGORY).hover();
+        h.run_steps(4);
+    });
+    let courses = |h: &mut Harness<'_, Alone>| {
+        let w = &mut h.state_mut().window;
+        w.s.categories.list.push(Category { sites: vec!["learn.example.edu".into()], ..Category::own("Courses") });
+        w.choose_category(&Id::Own("Courses".into()));
+        h.run_steps(2);
+    };
+    both("hover_categories_remove", &mut results, Page::Categories, true, |h| {
+        courses(h);
+        h.get_by_label(REMOVE_CATEGORY).hover();
+        h.run_steps(4);
+    });
+    both("hover_categories_sites", &mut results, Page::Categories, true, |h| {
+        courses(h);
+        h.get_by_label(SITES).hover();
+        h.run_steps(4);
+    });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD()).hover();
         h.run_steps(4);

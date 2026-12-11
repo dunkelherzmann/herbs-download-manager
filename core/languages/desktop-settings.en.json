@@ -15,6 +15,7 @@
   "desktop.settings.categories.heading": "CATEGORIES",
   "desktop.settings.categories.otherFoot": "Other: stays in {folder}",
   "desktop.settings.categories.newName": "New category's name",
+  "desktop.settings.categories.nameFirst": "Name {name} in the list first, then press Return: its file types and websites come after",
   "desktop.settings.categories.nameTaken": "There's a category named {name} already",
   "desktop.settings.categories.add": "Add a category",
   "desktop.settings.categories.add.hover": "Add a category: name it, then give it file types, websites or both. Its folder is named after it, in {folder}",

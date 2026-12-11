@@ -956,6 +956,10 @@ impl MainWindow {
                         self.layout.filter = filter;
                         self.layout.category = Some(group.clone());
                     }
+                    // The row whose menu is open, outlined in the accent.
+                    if row.context_menu_opened() {
+                        ui.painter().rect_stroke(row.rect, 6.0, Stroke::new(1.5, theme::accent(ui.visuals().dark_mode)), egui::StrokeKind::Inside);
+                    }
                     row.context_menu(|ui| {
                         menu_style(ui);
                         if let Some(chosen) = category_menu(ui, &categories, group, self.system, &save_to) {
@@ -2397,8 +2401,8 @@ enum CategoryMenu {
     New,
 }
 
-/// A category's right-click menu (P13): Show in Finder (its folder; dimmed while S31 is off), Edit Category… and New
-/// Category….
+/// A category's right-click menu (P13): Show in Finder (its folder; dimmed while S31 is off), Edit Category…, a
+/// separator and New Category….
 fn category_menu(ui: &mut Ui, categories: &Categories, id: &Category, system: System, save_to: &std::path::Path) -> Option<CategoryMenu> {
     let mut chosen = None;
     let folder = categories.get(id).map(|c| c.folder(save_to)).unwrap_or_else(|| save_to.to_path_buf());
@@ -2415,6 +2419,7 @@ fn category_menu(ui: &mut Ui, categories: &Categories, id: &Category, system: Sy
     if ui.add_enabled(editable, egui::Button::new(t::CATEGORY_EDIT())).on_hover_text(&hover).on_disabled_hover_text(&hover).clicked() {
         chosen = Some(CategoryMenu::Edit(id.clone()));
     }
+    ui.separator();
     if ui.button(t::CATEGORY_NEW()).on_hover_text(t::CATEGORY_NEW_HOVER()).clicked() {
         chosen = Some(CategoryMenu::New);
     }

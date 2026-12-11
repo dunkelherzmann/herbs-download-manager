@@ -15,6 +15,7 @@
   "desktop.settings.categories.heading": "CATEGORÍAS",
   "desktop.settings.categories.otherFoot": "Otros: se quedan en {folder}",
   "desktop.settings.categories.newName": "Nombre de la nueva categoría",
+  "desktop.settings.categories.nameFirst": "Primero pon nombre a {name} en la lista y pulsa Intro: sus tipos de archivo y sitios web vienen después",
   "desktop.settings.categories.nameTaken": "Ya hay una categoría llamada {name}",
   "desktop.settings.categories.add": "Añadir una categoría",
   "desktop.settings.categories.add.hover": "Añadir una categoría: ponle nombre y luego dale tipos de archivo, sitios web o ambos. Su carpeta lleva su nombre, en {folder}",

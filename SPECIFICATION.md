@@ -1136,7 +1136,8 @@ list: the six built in, **Music**, **Videos**, **Pictures**, **Documents**, **Pr
 own in alphabetical order with a tag for its icon, then **Other** last. A category's hover text says what it takes:
 "Courses: downloads from learn.example.edu, whatever their type, in ~/Courses". Right-clicking a category offers
 **Show in Finder** (Show in Folder: its folder, dimmed while S31 is off), **Edit Category…** (opens Settings ▸
-Categories with it chosen; dimmed on Other) and **New Category…** (opens it with a new one named in place).
+Categories with it chosen; dimmed on Other), a separator and **New Category…** (opens it with a new one named in
+place); while the menu is open, the category's row is outlined in the accent.
 
 ### 2.2 Download list
 
@@ -1386,7 +1387,8 @@ has no Site Logins window: a server's login is asked for when a download needs i
   until fixed; a name in use does the same. Under them: "Order: a category's websites first, then its file types. A
   file no category takes (Other), or one whose Save to was changed in New Download or Add Links, stays where it was
   saved." + adds a category named in place, in its alphabetical place after the built-ins, with its folder named
-  after it.
+  after it; while it is named, the pane beside shows its name and folder, its other fields dimmed until Return keeps
+  it.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).

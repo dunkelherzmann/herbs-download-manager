@@ -16,6 +16,8 @@ const LIST_WIDTH: f32 = 180.0;
 const LIST_HEIGHT: f32 = 236.0;
 const DETAIL_LABEL: f32 = 78.0;
 const FIELD_WIDTH: f32 = 300.0;
+/// The folder's path, then Choose…, as wide as a field.
+const FOLDER_WIDTH: f32 = FIELD_WIDTH - 90.0;
 
 /// What the page keeps while it shows: the category chosen, a new one being named, and the chosen one's fields as
 /// typed (kept in the settings once they're right).
@@ -65,6 +67,45 @@ fn sites_of(typed: &str) -> Option<Vec<String>> {
     words.iter().all(|w| super::is_site(w)).then(|| words.iter().map(|w| hd_core::categories::site(w)).collect())
 }
 
+/// While a new category is named in the list: what it will be (its name, its folder named after it), its fields
+/// dimmed until the name is kept.
+fn naming_details(ui: &mut Ui, typed: &str, save_to: &std::path::Path) {
+    let p = theme::of(ui);
+    let name = if typed.is_empty() { text("desktop.settings.categories.newName") } else { typed.to_string() };
+    let wait = fill(&text("desktop.settings.categories.nameFirst"), &[("name", &name)]);
+    let help = |ui: &mut Ui, words: &str| {
+        ui.horizontal(|ui| {
+            ui.add_space(DETAIL_LABEL + ui.spacing().item_spacing.x);
+            ui.add(egui::Label::new(RichText::new(words).size(11.0).color(p.secondary)).wrap());
+        });
+    };
+    let field = |ui: &mut Ui, key: &str, shown: &str, hint: Option<String>| {
+        ui.horizontal(|ui| {
+            widgets::form_label_dim(ui, &text(key), DETAIL_LABEL);
+            let mut shown = shown.to_string();
+            let mut edit = egui::TextEdit::singleline(&mut shown).desired_width(FIELD_WIDTH);
+            if let Some(hint) = hint {
+                edit = edit.hint_text(hint);
+            }
+            ui.add_enabled_ui(false, |ui| widgets::field(ui, edit, &text(key))).inner.on_disabled_hover_text(&wait);
+        });
+    };
+    field(ui, "desktop.settings.categories.name", typed, None);
+    ui.horizontal(|ui| {
+        widgets::form_label_dim(ui, &text("desktop.settings.categories.folder"), DETAIL_LABEL);
+        let folder = crate::list::tilde(&save_to.join(typed), crate::list::home().as_deref());
+        ui.allocate_ui_with_layout(vec2(FOLDER_WIDTH, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(FOLDER_WIDTH);
+            ui.add(egui::Label::new(RichText::new(folder).color(p.secondary)).truncate());
+        });
+        ui.add_enabled(false, egui::Button::new(t::CHOOSE()).min_size(widgets::BUTTON_SIZE)).on_disabled_hover_text(&wait);
+    });
+    field(ui, "desktop.settings.categories.types", "", Some(text("desktop.settings.categories.types.none")));
+    help(ui, &text("desktop.settings.categories.types.help"));
+    field(ui, "desktop.settings.categories.sites", "", None);
+    help(ui, &text("desktop.settings.categories.sites.help"));
+}
+
 impl SettingsWindow {
     /// Edit Category… in the sidebar's menu: this page with the category chosen.
     pub fn choose_category(&mut self, id: &Id) {
@@ -101,7 +142,10 @@ impl SettingsWindow {
             ui.add_space(14.0);
             // Again after the list: its + and − change the list and the choice in this frame.
             let index = self.settle_chosen().1;
-            ui.vertical(|ui| self.category_details(ui, index, &save_to));
+            match self.categories.naming.as_ref().map(|(typed, _)| typed.trim().to_string()) {
+                Some(typed) => ui.vertical(|ui| naming_details(ui, &typed, &save_to)),
+                None => ui.vertical(|ui| self.category_details(ui, index, &save_to)),
+            };
         });
         ui.add_space(6.0);
         ui.add(egui::Label::new(RichText::new(text("desktop.settings.categories.order")).size(11.0).color(p.secondary)).wrap());
@@ -182,9 +226,9 @@ impl SettingsWindow {
                 }
                 let other = fill(&text("desktop.settings.categories.otherFoot"), &[("folder", &crate::list::tilde(save_to, crate::list::home().as_deref()))]);
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(4.0);
-                    ui.add(egui::Label::new(RichText::new(other).color(p.secondary)).truncate());
+                // Wrapped, not cut: Linux's and Windows' fonts are wider than the Mac's.
+                egui::Frame::new().inner_margin(egui::Margin { left: 4, ..Default::default() }).show(ui, |ui| {
+                    ui.add(egui::Label::new(RichText::new(other).color(p.secondary)).wrap());
                 });
             });
         });
@@ -260,8 +304,11 @@ impl SettingsWindow {
                 edit = edit.text_color(p.danger);
             }
             let hover = text(if builtin { "desktop.settings.categories.name.builtIn" } else { "desktop.settings.categories.name.hover" });
-            let field = ui.add_enabled(!builtin, edit).on_hover_text(&hover).on_disabled_hover_text(&hover);
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !builtin, text("desktop.settings.categories.name").trim_end_matches(':')));
+            let field = ui
+                .add_enabled_ui(!builtin, |ui| widgets::field(ui, edit, &text("desktop.settings.categories.name")))
+                .inner
+                .on_hover_text(&hover)
+                .on_disabled_hover_text(&hover);
             if field.lost_focus() && !taken && !fields.name.trim().is_empty() && fields.name.trim() != c.name {
                 renamed = Some(fields.name.trim().to_string());
             }
@@ -277,7 +324,9 @@ impl SettingsWindow {
             let folder = c.folder(save_to);
             let shown = crate::list::tilde(&folder, crate::list::home().as_deref());
             let color = if off { p.secondary } else { ui.visuals().text_color() };
-            ui.allocate_ui_with_layout(vec2(FIELD_WIDTH - 90.0, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(vec2(FOLDER_WIDTH, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                // As wide whatever the path, so Choose… stays put.
+                ui.set_min_width(FOLDER_WIDTH);
                 ui.add(egui::Label::new(RichText::new(&shown).color(color)).truncate())
                     .on_hover_text(fill(&text("desktop.settings.categories.folder.hover"), &[("name", &name), ("folder", &shown)]));
             });
@@ -298,10 +347,10 @@ impl SettingsWindow {
             if problem.is_some() {
                 edit = edit.text_color(p.danger);
             }
-            let field = ui.add(edit).on_hover_text(fill(&text("desktop.settings.categories.types.hover"), &[("name", &name)]));
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, text("desktop.settings.categories.types").trim_end_matches(':')));
+            let field = widgets::field(ui, edit, &text("desktop.settings.categories.types"))
+                .on_hover_text(fill(&text("desktop.settings.categories.types.hover"), &[("name", &name)]));
             if problem.is_some() {
-                ui.painter().rect_stroke(field.rect, 4.0, egui::Stroke::new(1.5, p.danger), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
             }
             // Judged as typed now: the keystroke that fixes a red field is kept too.
             if field.changed() && types_problem(&categories, index, &fields.types).is_none() {
@@ -331,10 +380,9 @@ impl SettingsWindow {
             } else {
                 fill(&text("desktop.settings.categories.sites.hover"), &[("name", &name), ("sites", &c.sites.join(" "))])
             };
-            let field = ui.add(edit).on_hover_text(hover);
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, text("desktop.settings.categories.sites").trim_end_matches(':')));
+            let field = widgets::field(ui, edit, &text("desktop.settings.categories.sites")).on_hover_text(hover);
             if sites.is_none() {
-                ui.painter().rect_stroke(field.rect, 4.0, egui::Stroke::new(1.5, p.danger), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
             }
             if field.changed() {
                 kept_sites = sites_of(&fields.sites);
