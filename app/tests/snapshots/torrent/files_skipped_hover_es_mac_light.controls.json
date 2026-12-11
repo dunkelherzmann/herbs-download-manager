@@ -57,6 +57,5 @@
 {"role": "CheckBox", "label": "README.txt", "x": 58.0, "y": 422.5, "w": 15.0, "h": 22.0},
 {"role": "Label", "label": "README.txt", "x": 107.0, "y": 425.5, "w": 68.7, "h": 16.0},
 {"role": "Label", "label": "2,0 KB", "x": 372.0, "y": 425.5, "w": 37.8, "h": 16.0},
-{"role": "Label", "label": "Omitido", "x": 464.0, "y": 425.5, "w": 45.0, "h": 16.0},
-{"role": "TextRun", "label": "Omitido", "x": 464.0, "y": 425.5, "w": 45.0, "h": 16.0}
+{"role": "Label", "label": "Omitido", "x": 464.0, "y": 425.5, "w": 45.0, "h": 16.0}
 ]

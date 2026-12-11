@@ -60,6 +60,14 @@ pub fn fitted_height(ui: &Ui, nodes: &[Node], folders: &Folders, most: usize) ->
     (shown.len().clamp(1, most.max(1)) + 1) as f32 * (LINE + spacing) - spacing + 2.0
 }
 
+/// The tallest tree that fits in `room` and ends on a whole line (the Files tab's).
+pub fn whole_lines_height(ui: &Ui, room: f32) -> f32 {
+    let spacing = ui.spacing().item_spacing.y;
+    let pitch = LINE + spacing;
+    let lines = (((room - 2.0 + spacing) / pitch).floor() - 1.0).max(1.0);
+    (lines + 1.0) * pitch - spacing + 2.0
+}
+
 /// Draws the tree in `height`; returns the files chosen once a box was ticked or unticked.
 pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &mut Folders, progress: Option<&Progress>, height: f32) -> Option<Vec<usize>> {
     let p = theme::of(ui);
