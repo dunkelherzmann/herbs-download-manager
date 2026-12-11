@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListenerMode, ListenerOptions};
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListenerOptions};
 use librqbit::{Session, SessionOptions};
 use serde::{Deserialize, Serialize};
 
@@ -324,17 +324,12 @@ fn session_options(config: &Config, listen: SocketAddr) -> SessionOptions {
         }),
         // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
         ipv4_only: listen.is_ipv4(),
+        // Local peer discovery binds 0.0.0.0:6771 for multicast, so it runs only with the DHT.
         disable_local_service_discovery: !config.dht,
-        persistence: None,
-        fastresume: false,
-        listen: Some(ListenerOptions {
-            // uTP is left off at first (docs/torrents-and-archives.md).
-            mode: ListenerMode::TcpOnly,
-            listen_addr: listen,
-            enable_upnp_port_forwarding: config.upnp,
-            ..Default::default()
-        }),
-        connect: Some(ConnectionOptions { proxy_url: config.proxy.clone(), enable_tcp: true, ..Default::default() }),
+        // No session persistence or fast resume, and TCP alone: librqbit's defaults, which a test pins.
+        // uTP is left off at first (docs/torrents-and-archives.md).
+        listen: Some(ListenerOptions { listen_addr: listen, enable_upnp_port_forwarding: config.upnp, ..Default::default() }),
+        connect: Some(ConnectionOptions { proxy_url: config.proxy.clone(), ..Default::default() }),
         ratelimits: librqbit::limits::LimitsConfig {
             upload_bps: nz(config.upload_limit),
             download_bps: nz(config.download_limit),
@@ -794,6 +789,7 @@ fn ipv4_fallback(listen: SocketAddr) -> Option<SocketAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use librqbit::ListenerMode;
 
     #[test]
     fn without_ipv6_it_listens_on_ipv4_on_the_same_port() {
@@ -875,6 +871,39 @@ mod tests {
         let file = kept(Some(dir.join("dht.json"))).dht.unwrap().persistence.unwrap().config_filename;
         assert_eq!(file, Some(dir.join("dht.json")));
         assert!(kept(None).dht.unwrap().persistence.is_none(), "no file: the DHT is kept nowhere");
+    }
+
+    /// Every setting the engine gives librqbit, the defaults it leans on included: a new librqbit default fails here.
+    #[test]
+    fn the_session_gets_the_engines_settings() {
+        let v4 = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 51_000);
+        let v6 = SocketAddr::new(std::net::Ipv6Addr::UNSPECIFIED.into(), 51_000);
+        let app = Config { upload_limit: Some(1000), ..Config::new(PathBuf::from("data"), 0, Some("socks5://127.0.0.1:9050".into())) };
+        let o = session_options(&app, v6);
+        assert!(o.dht.is_some() && !o.disable_local_service_discovery, "the app finds peers through the DHT and its network");
+        assert!(!o.ipv4_only, "[::] listens on IPv6 too");
+        assert!(o.persistence.is_none() && !o.fastresume, "the app's list keeps the torrents, not librqbit");
+        let listen = o.listen.unwrap();
+        assert!(matches!(listen.mode, ListenerMode::TcpOnly), "uTP is left off");
+        assert_eq!(listen.listen_addr, v6);
+        assert!(listen.enable_upnp_port_forwarding);
+        let connect = o.connect.unwrap();
+        assert_eq!(connect.proxy_url.as_deref(), Some("socks5://127.0.0.1:9050"));
+        assert!(connect.enable_tcp);
+        assert_eq!(o.client_name_and_version, Some(format!("HerbsDownloadManager/{}", crate::version())));
+        assert_eq!(o.ratelimits.upload_bps.map(|v| v.get()), Some(1000));
+        assert_eq!(o.ratelimits.download_bps, None);
+
+        // The tests' engine: loopback alone, no DHT, so nothing listens beyond loopback.
+        let test = Config { listen: v4, upnp: false, dht: false, proxy: None, ..app };
+        let o = session_options(&test, v4);
+        assert!(o.dht.is_none());
+        assert!(o.disable_local_service_discovery, "local peer discovery would bind 0.0.0.0:6771");
+        assert!(o.ipv4_only, "an IPv4 address keeps the DHT on 0.0.0.0, not [::]");
+        let listen = o.listen.unwrap();
+        assert_eq!(listen.listen_addr, v4);
+        assert!(!listen.enable_upnp_port_forwarding);
+        assert_eq!(o.connect.unwrap().proxy_url, None);
     }
 
     /// The same, with the engine started. Not on Windows: with the DHT on, librqbit binds its DHT and local peer

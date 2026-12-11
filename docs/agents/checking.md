@@ -61,13 +61,15 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   merge-queue.py read. A new commit needs a full run. Before this, #294 and #297 each paid a full three-machine rerun.
   Never edit `scripts/check.sh` (or any shell script) while a background run of it is in flight: sh reads the file
   as it goes, and an edit made a failed Windows run report as passed.
-  On Windows, check.sh and each mutants chunk first run `scripts/test-firewall-guard.ps1 -Ensure`, and `-Stop` when
-  the run ends. While it runs, a guard gives every new test program under an `hdm-check-*` or `hdm-mutants-*` folder an
-  inbound Block rule as soon as it is linked, so Windows' firewall never asks Herbert about it. The tests use loopback
-  only, which the firewall doesn't filter. The guard also removes the rules whose program is gone. A prompt it misses
-  is pressed Permitir from the Mac (`scripts/firewall-prompt-net.sh`, Herbert's standing answer). Its log is
-  `%USERPROFILE%\.cache\hdm-firewall-guard\guard.log`. A test must listen on loopback alone; one that can't (librqbit's
-  DHT) is ignored on Windows.
+  On Windows, check.sh and each mutants chunk first run `scripts/test-firewall-guard.ps1 -Ensure -Run NAME`, and
+  `-Stop -Run NAME` when the run ends; the guard runs while any run holds it. It lists the test programs' deps folders
+  (`hdm-check-*` targets, each `hdm-mutants-*` copy) every second and at once when an .exe appears, and gives each new
+  test program an inbound Block rule about 30 ms after it is linked, so Windows' firewall never asks Herbert about it.
+  The tests use loopback only, which the firewall doesn't filter. The guard also removes the rules whose program is
+  gone. A prompt it misses is pressed Permitir from the Mac (`scripts/firewall-prompt-net.sh`, Herbert's standing
+  answer). Its log is `%USERPROFILE%\.cache\hdm-firewall-guard\guard.log`. A test must listen on loopback alone, but
+  every librqbit session also opens a UDP tracker socket on [::]:0 that no setting turns off, so the guard is needed
+  even then; a test that turns the DHT on is ignored on Windows.
   To stop a check's jobs on a machine by hand, name them: `scripts/stop-check-jobs.py MACHINE --branch BRANCH` (that
   branch's check) or `--command TEXT`. `--all` stops every check there, other sessions' too, and is only for
   `scripts/check-worker.sh --alone`, which holds the machine's slot; a bare `MACHINE` prints its usage and stops

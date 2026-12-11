@@ -312,13 +312,13 @@ in_slot windows 0 sh "$ROOT/scripts/check-worker.sh" "$WINDOWS_MACHINE" "cd /d %
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
-    && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\test-firewall-guard.ps1 -Ensure \
+    && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\test-firewall-guard.ps1 -Ensure -Run $DIR \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $WINDOWS_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \
     && (for /f \"delims=\" %j in ('dir /al /s /b %TEMP%\\$DIR\\.agents %TEMP%\\$DIR\\.claude 2^>nul') do @rmdir \"%j\") \
     & git worktree remove --force %TEMP%\\$DIR \
-    & (if exist %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 -Stop)" \
+    & (if exist %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 -Stop -Run $DIR)" \
     $ALONE --pictures "%TEMP%\\$DIR" \
     >"$LOGS/windows.log" 2>&1; echo $? >"$LOGS/windows.status") &
 fi
