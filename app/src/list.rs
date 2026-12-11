@@ -82,8 +82,7 @@ impl Column {
             Column::Name => 220.0,
             Column::Note => 92.0,
             Column::Status => 196.0,
-            // "0 bytes / Desconocido" whole.
-            Column::Size => 140.0,
+            Column::Size => 116.0,
             Column::Speed => 68.0,
             Column::TimeLeft => 64.0,
             Column::Connections => 84.0,

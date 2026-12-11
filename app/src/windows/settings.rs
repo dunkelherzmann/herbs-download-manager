@@ -1389,12 +1389,11 @@ fn imported_left_out(ui: &mut Ui, report: &hd_core::language::ImportReport) {
                         continue;
                     }
                     ui.add(egui::Label::new(text(heading)).wrap());
-                    for key in keys {
-                        ui.horizontal(|ui| {
-                            ui.add_space(8.0);
-                            ui.label(RichText::new(key).monospace().color(secondary));
-                        });
-                    }
+                    // The keys as one tight list, a line each.
+                    ui.horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(keys.join("\n")).monospace().color(secondary));
+                    });
                     ui.add_space(4.0);
                 }
             });

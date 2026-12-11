@@ -117,7 +117,8 @@ pub fn keyed(words: &str) -> String {
 pub fn keyed_on(system: crate::system::System, words: &str) -> String {
     let mac = system == crate::system::System::Mac;
     let key = if mac { text("desktop.key.return") } else { text("desktop.key.enter") };
-    let words = if mac { words.to_string() } else { words.replace("(Return)", "(Enter)") };
+    // The texts name the key "(Return)", as the Mac's English does: each system and language names it its own way.
+    let words = words.replace("(Return)", &format!("({key})"));
     fill(&words, &[("return", &key)])
 }
 

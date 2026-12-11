@@ -24,17 +24,24 @@ use hd_core::manager::Manager;
 
 /// The widest text a column usually shows, measured for its first width on each system (none: its set width). A
 /// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
-fn column_samples(c: Column) -> &'static [&'static str] {
-    match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
-        Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
-        Column::Speed => &["10.5 MB/s"],
-        Column::TimeLeft => &["1 h 05 min"],
-        Column::Connections => &["32 / 32"],
-        Column::Mirrors => &["2 / 3", "1 of 1"],
-        Column::Added | Column::Finished => &["Yesterday at 88:88"],
-        Column::Name | Column::Note | Column::Location => &[],
-    }
+fn column_samples(c: Column) -> Vec<String> {
+    use hd_core::format::{size_text, status_text, time_left_text};
+    use hd_core::manager::Status;
+    // The English samples, and the same texts in the language in use, whose words may run longer.
+    let (english, spoken): (&[&str], Vec<String>) = match c {
+        Column::Status => (
+            &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
+            vec![status_text(&Status::Failed("404 Not Found".into()), None), status_text(&Status::Downloading, Some(1.0)), status_text(&Status::Paused, Some(1.0))],
+        ),
+        Column::Size => (&["0 bytes / Unknown", "88.8 GB / 88.8 GB"], vec![size_text(0, None, false)]),
+        Column::Speed => (&["10.5 MB/s"], Vec::new()),
+        Column::TimeLeft => (&["1 h 05 min"], vec![time_left_text(Some(3_900))]),
+        Column::Connections => (&["32 / 32"], Vec::new()),
+        Column::Mirrors => (&["2 / 3", "1 of 1"], vec![hd_core::language::text_with("mirrors.usedOfKnown", &[("used", "1"), ("known", "1")])]),
+        Column::Added | Column::Finished => (&["Yesterday at 88:88"], Vec::new()),
+        Column::Name | Column::Note | Column::Location => (&[], Vec::new()),
+    };
+    english.iter().map(|s| s.to_string()).chain(spoken).collect()
 }
 /// Room in a column beside its text: the title's lead-in (4 pt) and a gap before the next column's line.
 const COLUMN_PAD: f32 = 12.0;

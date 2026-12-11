@@ -64,7 +64,7 @@ impl System {
             out + key
         } else {
             let mut parts: Vec<&str> = Vec::new();
-            for (on, name) in [(m.ctrl || m.command, "Ctrl"), (m.mac_cmd, "Super"), (m.alt, "Alt"), (m.shift, "Shift")] {
+            for (on, name) in [(m.ctrl || m.command, "Ctrl"), (m.mac_cmd, "Super"), (m.alt, "Alt"), (m.shift, crate::text::interned("desktop.key.shift"))] {
                 if on {
                     parts.push(name);
                 }
@@ -79,11 +79,11 @@ fn key_name(system: System, key: Key) -> &'static str {
     match key {
         Key::Backspace if system == System::Mac => "⌫",
         Key::Delete if system == System::Mac => "⌦",
-        Key::Backspace => "Backspace",
-        Key::Delete => "Delete",
+        Key::Backspace => crate::text::interned("desktop.key.backspace"),
+        Key::Delete => crate::text::interned("desktop.key.delete"),
         Key::Escape => "Esc",
-        Key::Enter if system == System::Mac => "Return",
-        Key::Enter => "Enter",
+        Key::Enter if system == System::Mac => crate::text::interned("desktop.key.return"),
+        Key::Enter => crate::text::interned("desktop.key.enter"),
         other => other.symbol_or_name(),
     }
 }
