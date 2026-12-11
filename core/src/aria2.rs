@@ -452,8 +452,12 @@ fn websocket(mut reader: BufReader<TcpStream>, mut out: TcpStream, key: &str, ma
         }
         let mut mask = [0u8; 4];
         reader.read_exact(&mut mask)?;
-        let mut payload = vec![0u8; length as usize];
-        reader.read_exact(&mut payload)?;
+        // Memory follows the bytes that arrive, not the length a frame claims.
+        let mut payload = Vec::new();
+        reader.by_ref().take(length).read_to_end(&mut payload)?;
+        if payload.len() as u64 != length {
+            return Ok(());
+        }
         for (i, b) in payload.iter_mut().enumerate() {
             *b ^= mask[i % 4];
         }
