@@ -43,6 +43,8 @@ pub struct MockFile {
     pub forbids: Vec<String>,
     /// More header lines to send ("Repr-Digest: sha-256=:…:").
     pub headers: Vec<String>,
+    /// Zero bytes served after `data`, made as they are sent: a big file (a Linux ISO) that costs no memory.
+    pub fill: u64,
 }
 
 impl MockFile {
@@ -61,6 +63,7 @@ impl MockFile {
             requires: Vec::new(),
             forbids: Vec::new(),
             headers: Vec::new(),
+            fill: 0,
         }
     }
 }
@@ -306,7 +309,7 @@ async fn send_file(
     state: &State,
     stop: &mut watch::Receiver<bool>,
 ) -> std::io::Result<()> {
-    let len = file.data.len() as u64;
+    let len = file.data.len() as u64 + file.fill;
     if file.forbids.iter().any(|name| req.headers.contains_key(name.as_str())) {
         let head = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         return stream.write_all(head.as_bytes()).await;
@@ -364,13 +367,22 @@ async fn send_file(
         files.get(&req.path).or_else(|| files.get(req.path.split('?').next().unwrap_or(""))).is_some_and(|f| f.etag == file.etag)
     };
     let gone = || std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "the file went away");
-    let body = &file.data[start as usize..end as usize];
     let chunk = match file.rate {
         Some(rate) => (rate / 20).max(1) as usize,
         None => 64 * 1024,
     };
+    // The body in chunks: `data`'s bytes, then the fill's zeros.
+    let zeros = vec![0u8; if file.fill > 0 { chunk } else { 0 }];
+    let held = file.data.len() as u64;
+    let mut at = start;
     let mut sent: u64 = 0;
-    for piece in body.chunks(chunk) {
+    while at < end {
+        let piece = if at < held {
+            &file.data[at as usize..end.min(held).min(at + chunk as u64) as usize]
+        } else {
+            &zeros[..(end - at).min(chunk as u64) as usize]
+        };
+        at += piece.len() as u64;
         if !same() {
             return Err(gone());
         }
@@ -510,7 +522,43 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         servers.push(server);
     }
     browse_pages(&servers[0], &servers[1]);
+    readme_files(&servers[0]);
     Ok(servers)
+}
+
+/// The README's picture of a real day's downloads (Android's ShotsTest.readmePictures), at /readme/: believable names
+/// and sizes, each file its media (tools/hd-mock/readme, drawn by make.sh) padded with zeros to its size. The ISO and
+/// the episode are slowed, so one is still downloading in the picture and the other can be paused partway.
+fn readme_files(server: &MockServer) {
+    let file = |media: &[u8], size: u64, rate: Option<u64>| {
+        assert!(size >= media.len() as u64 + 8, "a /readme/ file's size must leave room past its media");
+        let mut data = media.to_vec();
+        // An MP4's padding is a `free` box, so its readers skip it; other formats ignore what follows their end.
+        if media.get(4..8) == Some(b"ftyp") {
+            let rest = size - data.len() as u64;
+            data.extend_from_slice(&(rest as u32).to_be_bytes());
+            data.extend_from_slice(b"free");
+        }
+        let mut f = MockFile::new(data);
+        f.fill = size - f.data.len() as u64;
+        f.rate = rate;
+        f
+    };
+    const MIB: u64 = 1 << 20;
+    for (name, media, size, rate) in [
+        ("debian-13.2.0-amd64-netinst.iso", &b""[..], 754 * MIB, Some(2 * MIB)),
+        ("tech-talk-episode-142.mp3", &b""[..], 56 * MIB, Some(MIB)),
+        ("project-backup-2026-12.zip", &b""[..], 412 * MIB, None),
+        ("sunset-timelapse.mp4", &include_bytes!("../readme/video.mp4")[..], 48 * MIB, None),
+        ("IMG_20261207_181233.jpg", &include_bytes!("../readme/photo.jpg")[..], 3_565_158, None),
+        ("lofi-beats-vol-3.mp3", &include_bytes!("../readme/song.mp3")[..], 9_017_753, None),
+        ("IMG_20261206_102947.jpg", &include_bytes!("../readme/photo2.jpg")[..], 2_948_310, None),
+        ("NewPipe_v0.27.6.apk", &b""[..], 11_744_051, None),
+        ("quarterly-report-q3.pdf", &b""[..], 1_874_329, None),
+        ("meeting-notes.docx", &b""[..], 48_217, None),
+    ] {
+        server.put(&format!("/readme/{name}"), file(media, size, rate));
+    }
 }
 
 /// The in-app browser's test pages (Android's BrowseTest, `browse/`) on `first`, and the player they embed from
@@ -777,6 +825,35 @@ mod tests {
         let (status, _, _) = get(&server, "/f", &[]).await;
         assert!(status.contains("503"), "{status}");
         assert_eq!(server.stats("/f").refused, 1);
+    }
+
+    #[tokio::test]
+    async fn fill_serves_zeros_after_the_data() {
+        let server = MockServer::start().await.unwrap();
+        let mut f = MockFile::new(vec![7u8; 100]);
+        f.fill = 200_000;
+        server.put("/f.bin", f);
+        let (status, head, body) = get(&server, "/f.bin", &[]).await;
+        assert!(status.contains("200"), "{status}");
+        assert!(head.contains("Content-Length: 200100"), "{head}");
+        assert_eq!(body.len(), 200_100);
+        assert!(body[..100].iter().all(|b| *b == 7) && body[100..].iter().all(|b| *b == 0));
+        // A range across the data's end, and one inside the fill.
+        let (_, head, body) = get(&server, "/f.bin", &[("Range", "bytes=95-104")]).await;
+        assert!(head.contains("Content-Range: bytes 95-104/200100"), "{head}");
+        assert_eq!(body, [7, 7, 7, 7, 7, 0, 0, 0, 0, 0]);
+        let (_, _, body) = get(&server, "/f.bin", &[("Range", "bytes=-3")]).await;
+        assert_eq!(body, [0, 0, 0]);
+    }
+
+    #[tokio::test]
+    async fn the_readme_files_have_their_sizes() {
+        let servers = feature_servers(None).await.unwrap();
+        let (_, head, body) = get(&servers[0], "/readme/sunset-timelapse.mp4", &[("Range", "bytes=0-11")]).await;
+        assert!(head.contains(&format!("/{}", 48u64 << 20)), "{head}");
+        assert_eq!(&body[4..8], b"ftyp");
+        let (_, head, _) = get(&servers[0], "/readme/debian-13.2.0-amd64-netinst.iso", &[("Range", "bytes=0-0")]).await;
+        assert!(head.contains(&format!("/{}", 754u64 << 20)), "{head}");
     }
 
     #[test]
