@@ -245,7 +245,9 @@ class Gd3Test : Base() {
      */
     private fun rowsMatchTheLine() = waitUntil(60) {
         val line = runCatching { rule.onNodeWithTag("connections-line").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } }.getOrDefault("")
-        line.contains("made it no faster") && rule.onAllNodesWithTag("connection-row").fetchSemanticsNodes().size == line.substringBefore(" of ").trim().toIntOrNull()
+        val rows = rule.onAllNodesWithTag("connection-row").fetchSemanticsNodes()
+        line.contains("made it no faster") && rows.size == line.substringBefore(" of ").trim().toIntOrNull() &&
+            rows.all { r -> r.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.startsWith("Downloading") } }
     }
 
     /**
@@ -267,8 +269,7 @@ class Gd3Test : Base() {
         waitFor("Downloading")
         rule.onNodeWithTag("connections-line").assertExists()
         rule.onNodeWithTag("stepper-value", useUnmergedTree = true).assertTextEquals(using)
-        // The connection it closed finishes its write first, then leaves the tab.
-        try { waitUntil(20) { model.core.detail(id)!!.connections.size == using.toInt() } }
+        try { rowsMatchTheLine() }
         catch (e: Throwable) { throw AssertionError("rows on the tab: ${model.core.detail(id)!!.connections.map { it.state }}, $using in use", e) }
         picture("connections-stopped", large = true) { rowsMatchTheLine() }
     }
