@@ -46,7 +46,7 @@ class ScreensTest : Base() {
         typeLink("$L/small.bin")
         waitFor("resumable")
         rule.onNodeWithTag("name").assertTextContains("small.bin")
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
         waitUntil { model.rows.value.singleOrNull()?.status?.isFinished == true }
         assertEquals(4L shl 20, File(dl, "small.bin").length())
     }
@@ -73,7 +73,7 @@ class ScreensTest : Base() {
         openNewDownload()
         typeLink("$L/small.bin")
         waitFor("resumable")
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
         waitFor("is already there")
         rule.onNodeWithText("Keep both").performClick()
         waitUntil { model.rows.value.size == 2 && model.rows.value.all { it.status.isFinished } }
