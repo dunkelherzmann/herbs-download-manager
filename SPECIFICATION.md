@@ -1001,7 +1001,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
   listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
   enough space: free some, then unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped:
-  the archive Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app"), or 100,000 entries (the
+  the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app"), or 100,000 entries (the
   same next step). Files that may run (a Unix mode with an x bit) stay runnable.
 - **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
   "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any

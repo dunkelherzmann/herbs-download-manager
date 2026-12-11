@@ -246,7 +246,7 @@ fn a_bomb_is_stopped_and_cleaned_up() {
     let limits = Limits { floor: 1_000_000, ..Limits::default() };
     let result = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() });
     assert_stopped(&dir, "bomb.zip", result, Failure::TooBig(most));
-    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app");
+    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app");
     // Past 100 times its size but under the floor: it unpacks.
     let limits = Limits { floor: 50_000_000, ..Limits::default() };
     let u = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() }).unwrap();
@@ -280,7 +280,7 @@ fn too_many_entries_stop() {
         let limits = Limits { entries: 4, ..Limits::default() };
         run(&dir.join(name), &Options { limits, ..Options::default() }).unwrap();
     }
-    assert_eq!(Failure::TooManyEntries(100_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip holds more than 100000 files. If you trust it, unpack it with another app");
+    assert_eq!(Failure::TooManyEntries(100_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip holds more than 100000 files. If you trust it, use another app");
 }
 
 // --- Passwords ---
