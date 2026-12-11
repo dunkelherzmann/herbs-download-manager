@@ -685,8 +685,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [ ] Windows
 - [ ] **aria2 compatibility: accept downloads sent the way aria2 is sent them, so tools made for aria2 can send to Herb's DM.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). An aria2 JSON-RPC endpoint (`aria2.addUri` with its options for headers, cookies, folder and name, plus status calls) on this computer only, behind a secret token, off until turned on in Settings.
-  - [x] Mac: built 2026-12-11 in G6 (Settings ▸ Connections; `core/tests/aria2.rs`, `app/tests/settings_aria2.rs`, pictured)
-  - [x] Linux: built 2026-12-11 in G6 (the same, pictured on Linux)
+  - [ ] Mac: in G6 (PR #424), ticked when it lands
+  - [ ] Linux: in G6 (PR #424), ticked when it lands
   - [ ] Windows: built in G6; its pictures and run are owed (Windows was down)
 - [x] 2026-12-07 (Mac, *asked by the Overlord*: bring impeccable's Android checks into the agent notes): **Android proof pictures in night mode and at font scale 1.3.** `docs/agents/android.md` says to read both phone settings first, set them only while holding the emulator, restore them after, say whether the emulator or a phone made each picture, and check contrast, 48 dp touch targets, sp type, error wording and steady busy states against design.md conventions 15 to 17.
   - [x] Android
