@@ -184,8 +184,8 @@ async fn a_torrent_resumed_while_its_pieces_are_checked_still_starts() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
-    engine.resume(&torrent).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
     engine.stop().await;
     seed.stop().await;
@@ -201,14 +201,14 @@ async fn a_pause_during_the_check_after_resume_keeps_it_paused() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
-    engine.resume(&torrent).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     engine.pause(&torrent).await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
     let s = engine.status(&torrent);
     // librqbit leaves a check stopped by Pause in its checking state: held all the same, nothing fetched.
     assert!(s.state != State::Running && s.have == 0, "paused during its check, it stays held: {s:?}");
-    engine.resume(&torrent).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
     engine.stop().await;
     seed.stop().await;
@@ -471,6 +471,56 @@ fn a_magnet_link_in_the_list_finishes_pauses_and_shares() {
     assert!(m.torrent(id).unwrap().sharing);
     m.stop_sharing(id);
     assert!(!m.torrent(id).unwrap().sharing);
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
+}
+
+/// bugs.md "Torrents: a Pause as a piece is checked loses that piece": librqbit takes a piece out of its in-flight
+/// list before it checks it, and a Pause in between drops it from the queue (the download stops at 96% with no
+/// peers), or a Pause just after it counts the piece as had but not in its file (Finished with 16 KB short). Slow
+/// reads keep each piece's check long, so most Pauses here land in it; it still finishes with every byte counted.
+#[test]
+fn a_torrent_paused_as_its_pieces_are_checked_finishes_with_every_byte() {
+    struct Fast;
+    impl Drop for Fast {
+        fn drop(&mut self) {
+            hd_core::torrent::slow_reads(0);
+        }
+    }
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let _fast = Fast;
+    let (seed, _shared, at) = rt.block_on(seeder("pauses"));
+    let dir = scratch("pauses");
+    let folder = dir.join("Downloads");
+    let m = list(&dir, Some(100_000), AfterFinish::StopAtOnce);
+    let id = add(&m, &format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}"), &folder);
+    let mut pauses = 0;
+    for _ in 0..5 {
+        let before = wait_row(&m, id, "more of it", |r| r.status == Status::Finished || (r.downloaded > 0 && r.status == Status::Downloading));
+        if before.status == Status::Finished {
+            break;
+        }
+        hd_core::torrent::slow_reads(400);
+        std::thread::sleep(Duration::from_millis(700));
+        m.pause(&[id]);
+        let paused = wait_row(&m, id, "the pause", |r| matches!(r.status, Status::Paused | Status::Finished));
+        hd_core::torrent::slow_reads(0);
+        if paused.status == Status::Finished {
+            break;
+        }
+        pauses += 1;
+        m.resume(&[id]);
+    }
+    assert!(pauses >= 3, "it finished after {pauses} pauses, too soon to test them");
+    let mut s = m.settings();
+    s.speed_limit = None;
+    m.set_settings(s);
+    let done = wait_row(&m, id, "the finish", |r| r.status == Status::Finished);
+    assert_eq!(done.downloaded, 505_000);
+    for (path, len, s) in FILES {
+        assert_file(&folder.join("TEST torrent"), path, len, s);
+    }
     assert!(m.quit(Duration::from_secs(5)));
     rt.block_on(seed.stop());
 }
