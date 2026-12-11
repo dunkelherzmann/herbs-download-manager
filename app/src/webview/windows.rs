@@ -13,7 +13,11 @@ use std::time::{Duration, Instant};
 
 use hd_core::media::played;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use webview2_com::*;
+use webview2_com::{
+    CoreWebView2EnvironmentOptions, CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
+    DownloadStartingEventHandler, Error, ExecuteScriptCompletedHandler, FrameCreatedEventHandler, FrameWebMessageReceivedEventHandler,
+    NewWindowRequestedEventHandler, ProcessFailedEventHandler, WebMessageReceivedEventHandler, WebResourceResponseReceivedEventHandler,
+};
 use windows::Win32::Foundation::{COLORREF, E_POINTER, HWND, RECT};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::UI::WindowsAndMessaging::*;
