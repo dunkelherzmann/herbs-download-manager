@@ -47,16 +47,23 @@ fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone
 /// Pictures the window in light and dark, then both again in Spanish (NAME_es), where the longer words must fit and
 /// overlap nothing.
 fn both(name: &str, tab: Tab, results: &mut SnapshotResults, setup: impl Fn(&mut Harness<'_, Alone>)) {
+    both_from(name, tab, results, |_| {}, setup);
+}
+
+/// `both`, with the engine's state set first (in the language being pictured).
+fn both_from(name: &str, tab: Tab, results: &mut SnapshotResults, prepare: impl Fn(&Fake), setup: impl Fn(&mut Harness<'_, Alone>)) {
     for (language, words) in [(None, ""), (Some("es"), "_es")] {
         hd_core::language::set_for_this_thread(language);
-        both_in(&format!("{name}{words}"), tab, results, &setup);
+        both_in(&format!("{name}{words}"), tab, results, &prepare, &setup);
     }
     hd_core::language::set_for_this_thread(None);
 }
 
-fn both_in(name: &str, tab: Tab, results: &mut SnapshotResults, setup: &impl Fn(&mut Harness<'_, Alone>)) {
+fn both_in(name: &str, tab: Tab, results: &mut SnapshotResults, prepare: &impl Fn(&Fake), setup: &impl Fn(&mut Harness<'_, Alone>)) {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        let mut h = alone(&Fake::with(sample()), 1, tab, theme);
+        let fake = Fake::with(sample());
+        prepare(&fake);
+        let mut h = alone(&fake, 1, tab, theme);
         setup(&mut h);
         {
             let name = format!("download/{name}_{}_{suffix}", common::SYSTEM);
@@ -96,6 +103,43 @@ fn each_tab_is_pictured_in_light_and_dark() {
         h.run_steps(4);
     });
     both("options", Tab::Options, &mut results, |_| {});
+    both_from("options_proxy", Tab::Options, &mut results, custom_proxy, |_| {});
+    both("options_proxy_bad", Tab::Options, &mut results, |h| {
+        pick_proxy(h, "connections.proxy.custom");
+        h.get_by_label(&text("connections.proxy.address")).type_text("127.0.0.1:1080");
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+    });
+    both("options_proxy_menu_hover", Tab::Options, &mut results, |h| {
+        h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).click();
+        h.run_steps(2);
+        h.get_by_label(&text("connections.proxy.none")).hover();
+        h.run_steps(4);
+    });
+    both_from(
+        "reconnecting",
+        Tab::Info,
+        &mut results,
+        |fake| {
+            custom_proxy(fake);
+            fake.0.lock().unwrap().reconnecting.insert(1);
+        },
+        |_| {},
+    );
+    both_from(
+        "connections_auto",
+        Tab::Connections,
+        &mut results,
+        |fake| {
+            let next = hd_core::language::text_with("connections.ordinal.th", &[("n", "3")]);
+            let line = hd_core::language::text_with("connections.speedUp.stopped.other", &[("using", "2"), ("ceiling", "8"), ("next", &next)]);
+            fake.0.lock().unwrap().speed_up.insert(1, line);
+        },
+        |h| {
+            h.get_by_role_and_label(Role::Button, &text("desktop.download.addConnection")).hover();
+            h.run_steps(4);
+        },
+    );
     both("hover_bar", Tab::Info, &mut results, |h| {
         h.get_by_label(&text("desktop.download.bar")).hover();
         h.run_steps(4);
@@ -182,4 +226,53 @@ fn a_double_click_on_an_unfinished_download_opens_its_window_once() {
         h.run_steps(3);
     }
     assert_eq!(h.state().window_titles(), ["photos-2026.zip"]);
+}
+
+fn custom_proxy(fake: &Fake) {
+    fake.0.lock().unwrap().proxy.insert(1, hd_core::http::DownloadProxy::Custom("socks5://127.0.0.1:1080".into()));
+}
+
+/// Opens the Proxy popup and picks one of its choices.
+fn pick_proxy(h: &mut Harness<'_, Alone>, key: &str) {
+    h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).click();
+    h.run_steps(2);
+    h.get_by_label(&text(key)).click();
+    h.run_steps(2);
+}
+
+#[test]
+fn the_proxy_reaches_the_engine_only_as_an_address() {
+    let fake = Fake::with(sample());
+    let mut h = alone(&fake, 1, Tab::Options, Theme::Light);
+    h.get_by_label(&text("connections.proxy.note"));
+    pick_proxy(&mut h, "connections.proxy.none");
+    assert_eq!(fake.calls(), ["set_proxy 1 None"]);
+    // Custom with no address yet changes nothing; a wrong one turns red and keeps No proxy.
+    pick_proxy(&mut h, "connections.proxy.custom");
+    h.get_by_label(&text("connections.proxy.address")).type_text("proxy.example:8080");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    h.get_by_label(&text("connections.proxy.notAddress"));
+    assert_eq!(fake.calls(), ["set_proxy 1 None"]);
+    // Put right, Enter sets it and the note comes back.
+    h.get_by_label(&text("connections.proxy.address")).focus();
+    h.run_steps(1);
+    for _ in 0.."proxy.example:8080".len() {
+        h.key_press(egui::Key::Backspace);
+    }
+    h.get_by_label(&text("connections.proxy.address")).type_text("http://proxy.example:8080");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(fake.calls(), ["set_proxy 1 None", "set_proxy 1 Custom(\"http://proxy.example:8080\")"]);
+    h.get_by_label(&text("connections.proxy.note"));
+    assert!(h.query_by_label(&text("connections.proxy.notAddress")).is_none());
+}
+
+#[test]
+fn a_download_reconnecting_through_its_proxy_says_so_in_its_header() {
+    let fake = Fake::with(sample());
+    custom_proxy(&fake);
+    fake.0.lock().unwrap().reconnecting.insert(1);
+    let h = alone(&fake, 1, Tab::Info, Theme::Light);
+    h.get_by_label_contains(&hd_core::language::text_with("connections.reconnectThrough", &[("address", "127.0.0.1:1080")]));
 }

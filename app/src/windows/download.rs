@@ -9,6 +9,7 @@ use egui::{Align, Button, Layout, RichText, Sense, Ui, vec2};
 use egui_extras::{Column, TableBuilder};
 use hd_core::checksum::{Algorithm, Checksum};
 use hd_core::format;
+use hd_core::http::{DownloadProxy, proxy_address};
 use hd_core::manager::{Detail, Status};
 
 use super::Action;
@@ -90,6 +91,12 @@ pub struct DownloadWindow {
     algorithm: Option<Algorithm>,
     checksum_text: String,
     checksum_note: String,
+    /// The Proxy popup's pick, the Custom address as typed, and whether that isn't an address (§9.2).
+    proxy_pick: ProxyPick,
+    proxy_text: String,
+    proxy_bad: bool,
+    /// Picking Custom gives its field the keys on the next frame, once the click that picked it is over.
+    proxy_focus: bool,
     now: Box<dyn Fn() -> i64>,
 }
 
@@ -104,6 +111,7 @@ impl DownloadWindow {
             None => (false, "500".into(), false),
         };
         let checksum = detail.as_ref().and_then(|d| d.checksum.clone());
+        let proxy = detail.as_ref().map(|d| d.proxy.clone()).unwrap_or_default();
         let torrent = engine.torrent(id);
         // A torrent has no Connections or Mirrors tab, and other downloads no Files, Peers or Trackers.
         let tab = if Tab::of(torrent.is_some()).contains(&tab) { tab } else { Tab::Info };
@@ -123,6 +131,13 @@ impl DownloadWindow {
             algorithm: checksum.as_ref().map(|c| c.algorithm),
             checksum_text: checksum.as_ref().map(|c| c.value.clone()).unwrap_or_default(),
             checksum_note: if checksum.is_some() { text("desktop.download.checksumNote") } else { String::new() },
+            proxy_pick: ProxyPick::of(&proxy),
+            proxy_text: match proxy {
+                DownloadProxy::Custom(a) => a,
+                _ => String::new(),
+            },
+            proxy_bad: false,
+            proxy_focus: false,
             now: Box::new(|| chrono::Utc::now().timestamp()),
         }
     }
@@ -182,11 +197,16 @@ impl DownloadWindow {
                 Some(t) => t.line.clone(),
                 None => format::speed_text(r.speed),
             };
-            let numbers: Vec<String> = [
-                format::size_text(r.downloaded, r.size, finished),
-                speeds,
-                if left.is_empty() || self.torrent.is_some() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
-            ]
+            // Reconnecting through a new proxy: the size, then what it's doing, after a spinner (P20).
+            let numbers: Vec<String> = if d.reconnecting {
+                vec![format::size_text(r.downloaded, r.size, finished), r.status_text.clone()]
+            } else {
+                vec![
+                    format::size_text(r.downloaded, r.size, finished),
+                    speeds,
+                    if left.is_empty() || self.torrent.is_some() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
+                ]
+            }
             .iter()
             .flat_map(|s| s.split(SEPARATOR).map(String::from).collect::<Vec<_>>())
             .filter(|s| !s.is_empty())
@@ -218,7 +238,12 @@ impl DownloadWindow {
                 if toggle.on_hover_text(hover).on_disabled_hover_text(why).clicked() {
                     action = Some(if running { Action::Pause(self.id) } else { Action::Resume(self.id) });
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers, peers_line));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if d.reconnecting {
+                        ui.add(egui::Spinner::new().size(14.0));
+                    }
+                    numbers_label(ui, &numbers, peers_line)
+                });
             });
         });
         ui.add_space(10.0);
@@ -321,22 +346,31 @@ impl DownloadWindow {
         ui.add_space(8.0);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let n = r.allowed_connections;
+            // With auto speed-up its line says how far it got, and + or − sets the number from then on (P21).
+            let (add, remove) = if d.speed_up.is_some() {
+                (text("connections.add.hover"), text("connections.remove.hover"))
+            } else {
+                (text("desktop.download.addConnection"), text("desktop.download.removeConnection"))
+            };
             let plus = ui.add_enabled(!finished && n < 32, Button::new(RichText::new("+").size(17.0)).min_size(vec2(28.0, 24.0)));
             plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n < 32, &text("desktop.download.addConnection")));
             let plus_why = if finished { &text("desktop.download.finishedWhy") } else { &text("desktop.download.atMost") };
-            if plus.on_hover_text(&text("desktop.download.addConnection")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.addConnection")), ("why", plus_why)])).clicked() {
+            if plus.on_hover_text(&add).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &add), ("why", plus_why)])).clicked() {
                 self.engine.set_connections(self.id, (n + 1).min(32));
                 self.read_at = None;
             }
             let minus = ui.add_enabled(!finished && n > 1, Button::new(RichText::new("−").size(17.0)).min_size(vec2(28.0, 24.0)));
             minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !finished && n > 1, &text("desktop.download.removeConnection")));
             let minus_why = if finished { &text("desktop.download.finishedWhy") } else { &text("desktop.download.atLeast") };
-            if minus.on_hover_text(&text("desktop.download.removeConnection")).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &text("desktop.download.removeConnection")), ("why", minus_why)])).clicked() {
+            if minus.on_hover_text(&remove).on_disabled_hover_text(text_with("desktop.download.dimmed", &[("hover", &remove), ("why", minus_why)])).clicked() {
                 self.engine.set_connections(self.id, n.saturating_sub(1).max(1));
                 self.read_at = None;
             }
             ui.add_space(6.0);
-            widgets::dim(ui, plural("desktop.download.inUse", n as u64, &[("active", &r.active_connections.to_string())]));
+            match &d.speed_up {
+                Some(line) => widgets::dim(ui, line),
+                None => widgets::dim(ui, plural("desktop.download.inUse", n as u64, &[("active", &r.active_connections.to_string())])),
+            }
         });
     }
 
@@ -525,7 +559,89 @@ impl DownloadWindow {
             ui.label("");
             widgets::dim(ui, &self.checksum_note);
             ui.end_row();
+
+            widgets::form_label_in(ui, &text("connections.proxy"), 110.0, label_color);
+            self.proxy_row(ui, d, finished);
+            ui.end_row();
+            ui.label("");
+            if self.proxy_bad {
+                ui.label(RichText::new(text("connections.proxy.notAddress")).color(theme::of(ui).danger));
+            } else {
+                widgets::dim(ui, &text("connections.proxy.note"));
+            }
+            ui.end_row();
         });
+    }
+
+    /// Proxy: System proxy, No proxy or Custom with its address (Part II §9.2). A wrong address turns the field red
+    /// and the download keeps its proxy.
+    fn proxy_row(&mut self, ui: &mut Ui, d: &Detail, finished: bool) {
+        ui.add_enabled_ui(!finished, |ui| {
+            ui.horizontal(|ui| {
+                let before = self.proxy_pick;
+                egui::ComboBox::from_id_salt("proxy").icon(crate::widgets::chevron).selected_text(self.proxy_pick.name()).width(130.0).show_ui(ui, |ui| {
+                    for pick in [ProxyPick::System, ProxyPick::None] {
+                        ui.selectable_value(&mut self.proxy_pick, pick, pick.name()).on_hover_text(pick.hover());
+                    }
+                    ui.separator();
+                    ui.selectable_value(&mut self.proxy_pick, ProxyPick::Custom, ProxyPick::Custom.name()).on_hover_text(ProxyPick::Custom.hover());
+                })
+                .response
+                .on_hover_text(&text("connections.proxy.hover"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !finished, &text("connections.proxy")));
+                let mut commit = before != self.proxy_pick;
+                let focus_now = std::mem::take(&mut self.proxy_focus);
+                if commit && self.proxy_pick == ProxyPick::Custom {
+                    self.proxy_focus = true;
+                    ui.ctx().request_repaint();
+                }
+                if self.proxy_pick == ProxyPick::Custom {
+                    let p = theme::of(ui);
+                    let mut edit = egui::TextEdit::singleline(&mut self.proxy_text).hint_text(&text("connections.proxy.address.hint")).desired_width(f32::INFINITY);
+                    if self.proxy_bad {
+                        edit = edit.text_color(p.danger);
+                    }
+                    let field = widgets::field(ui, edit, &text("connections.proxy.address")).on_hover_text(&text("connections.proxy.address.hover"));
+                    if self.proxy_bad {
+                        ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, p.danger), egui::StrokeKind::Inside);
+                    }
+                    if focus_now {
+                        field.request_focus();
+                    }
+                    // Lost focus covers Enter too.
+                    commit |= field.lost_focus();
+                }
+                if commit {
+                    self.apply_proxy(&d.proxy);
+                }
+            });
+        });
+    }
+
+    /// The proxy as picked and typed, when it's a change: Custom only with an address.
+    fn apply_proxy(&mut self, current: &DownloadProxy) {
+        let proxy = match self.proxy_pick {
+            ProxyPick::System => DownloadProxy::System,
+            ProxyPick::None => DownloadProxy::None,
+            ProxyPick::Custom => {
+                let typed = self.proxy_text.trim();
+                match proxy_address(typed) {
+                    Some(address) => {
+                        self.proxy_text = address.clone();
+                        DownloadProxy::Custom(address)
+                    }
+                    None => {
+                        self.proxy_bad = !typed.is_empty();
+                        return;
+                    }
+                }
+            }
+        };
+        self.proxy_bad = false;
+        if &proxy != current {
+            self.engine.set_proxy(self.id, proxy);
+            self.read_at = None;
+        }
     }
 
     /// Speed limit: Limit to, the number and KB/s or MB/s.
@@ -624,6 +740,40 @@ impl DownloadWindow {
             },
         }
         self.read_at = None;
+    }
+}
+
+/// The Proxy popup's three choices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProxyPick {
+    System,
+    None,
+    Custom,
+}
+
+impl ProxyPick {
+    fn of(proxy: &DownloadProxy) -> ProxyPick {
+        match proxy {
+            DownloadProxy::System => ProxyPick::System,
+            DownloadProxy::None => ProxyPick::None,
+            DownloadProxy::Custom(_) => ProxyPick::Custom,
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            ProxyPick::System => text("connections.proxy.system"),
+            ProxyPick::None => text("connections.proxy.none"),
+            ProxyPick::Custom => text("connections.proxy.custom"),
+        }
+    }
+
+    fn hover(self) -> String {
+        match self {
+            ProxyPick::System => text("connections.proxy.system.hover"),
+            ProxyPick::None => text("connections.proxy.none.hover"),
+            ProxyPick::Custom => text("connections.proxy.custom.hover"),
+        }
     }
 }
 
