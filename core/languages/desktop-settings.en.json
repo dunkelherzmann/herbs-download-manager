@@ -42,7 +42,7 @@
   "desktop.settings.categories.sites.hoverNone": "Websites: downloads from the sites typed here go to {name}, whatever their type",
   "desktop.settings.categories.order": "Order: a category's websites first, then its file types. A file no category takes (Other), or one whose Save to was changed in New Download or Add Links, stays where it was saved.",
   "desktop.settings.pageConnections": "Connections",
-  "desktop.settings.pageConnections.hover": "Connections per download and per server, the speed limit, retries and server limits",
+  "desktop.settings.pageConnections.hover": "Connections per download and per server, the speed limit, retries, server limits, secure DNS and aria2 compatibility",
   "desktop.settings.pageQueue": "Queue",
   "desktop.settings.pageQueue.hover": "Simultaneous downloads, the scheduler and failed downloads",
   "desktop.settings.pageStreams": "Streamed Video",
