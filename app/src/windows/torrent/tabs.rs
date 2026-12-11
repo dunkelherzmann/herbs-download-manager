@@ -160,12 +160,7 @@ fn table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f3
     let left = ui.cursor().left();
     let mut band = egui::Rect::NOTHING;
     let mut drawn = Vec::new();
-    // The stripes reach the frame's line, never over it (`widgets::framed`'s margin is 4 by 1), and the table
-    // scrolls (with room for its bar) only when its rows don't all fit, so the stripes run to the frame.
-    let spacing = ui.spacing().item_spacing.y;
-    let scrolls = (rows.len() + 1) as f32 * (24.0 + spacing) - spacing > ui.available_height() + 0.5;
-    ui.set_clip_rect(ui.max_rect().expand2(egui::vec2(4.0, 1.0)).intersect(ui.clip_rect()));
-    ui.spacing_mut().scroll.fade.strength = 0.0;
+    let scrolls = widgets::list_room(ui, rows.len());
     let mut t = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false).vscroll(scrolls);
     for i in 0..N {
         t = t.column(if i + 1 == N { Column::remainder() } else { Column::exact(width * widths[i]) });

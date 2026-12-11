@@ -356,10 +356,12 @@ impl DownloadWindow {
             v.selection.stroke = egui::Stroke::new(1.0, v.text_color());
             let width = ui.available_width() - ui.spacing().item_spacing.x * 6.0;
             let left = ui.cursor().left();
+            let scrolls = widgets::list_room(ui, d.sources.len());
             TableBuilder::new(ui)
                 .id_salt("mirrors")
                 .striped(true)
                 .auto_shrink(false)
+                .vscroll(scrolls)
                 .sense(Sense::click())
                 .column(Column::exact(26.0))
                 .column(Column::exact(width * 0.35))
@@ -670,7 +672,8 @@ fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths:
     let left = ui.cursor().left();
     let mut band = egui::Rect::NOTHING;
     let mut drawn = Vec::new();
-    let mut table = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false);
+    let scrolls = widgets::list_room(ui, rows.len());
+    let mut table = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false).vscroll(scrolls);
     for (i, w) in widths.iter().enumerate() {
         table = table.column(if i + 1 == N { Column::remainder() } else { Column::exact(width * w) });
     }

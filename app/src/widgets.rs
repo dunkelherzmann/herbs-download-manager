@@ -346,6 +346,16 @@ pub fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Readies a `framed` list of `rows` rows of 24 under a title row: its stripes reach the frame's line, never over it
+/// (the frame's margin is 4 by 1), with no fade at the bottom. Returns whether it must scroll (and keep room for the
+/// bar): only when its rows don't all fit, so otherwise the stripes run to the frame.
+pub fn list_room(ui: &mut Ui, rows: usize) -> bool {
+    ui.set_clip_rect(ui.max_rect().expand2(vec2(4.0, 1.0)).intersect(ui.clip_rect()));
+    ui.spacing_mut().scroll.fade.strength = 0.0;
+    let spacing = ui.spacing().item_spacing.y;
+    (rows + 1) as f32 * (24.0 + spacing) - spacing > ui.available_height() + 0.5
+}
+
 /// A short line between titles where the columns meet, and one under the title row across the list.
 pub fn title_lines(ui: &Ui, left: f32, widths: &[f32], band: egui::Rect, from: usize) {
     let stroke = egui::Stroke::new(1.0, theme::of(ui).separator);
