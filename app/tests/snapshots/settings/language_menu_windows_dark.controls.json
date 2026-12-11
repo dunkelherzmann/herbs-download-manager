@@ -12,7 +12,7 @@
 {"role": "CheckBox", "label": "Show a notification when a download finishes", "x": 204.0, "y": 110.0, "w": 312.7, "h": 22.0},
 {"role": "Label", "label": "Notifications:", "x": 111.5, "y": 112.8, "w": 84.5, "h": 16.5},
 {"role": "TextRun", "label": "Notifications:", "x": 111.5, "y": 112.8, "w": 84.4, "h": 16.5},
-{"role": "Button", "label": "Follow the System (Español)", "x": 211.0, "y": 117.0, "w": 246.0, "h": 26.0},
+{"role": "Button", "label": "Follow the System (English)", "x": 211.0, "y": 117.0, "w": 246.0, "h": 26.0},
 {"role": "CheckBox", "label": "Monitor the clipboard for links", "x": 204.0, "y": 142.0, "w": 212.0, "h": 22.0},
 {"role": "Label", "label": "Clipboard:", "x": 130.5, "y": 144.8, "w": 65.5, "h": 16.5},
 {"role": "TextRun", "label": "Clipboard:", "x": 130.5, "y": 144.8, "w": 65.4, "h": 16.5},
@@ -26,7 +26,7 @@
 {"role": "Button", "label": "Deutsch Imported", "x": 211.0, "y": 213.0, "w": 246.0, "h": 26.0},
 {"role": "Label", "label": "Not checked yet", "x": 204.0, "y": 216.2, "w": 85.1, "h": 13.5},
 {"role": "TextRun", "label": "Not checked yet", "x": 204.0, "y": 216.2, "w": 85.1, "h": 13.5},
-{"role": "ComboBox", "label": "Language", "x": 204.0, "y": 246.0, "w": 260.0, "h": 26.0},
+{"role": "ComboBox", "label": "Language", "x": 204.0, "y": 246.0, "w": 260.0, "h": 28.0},
 {"role": "Button", "label": "Remove", "x": 472.0, "y": 246.0, "w": 84.0, "h": 28.0},
 {"role": "Label", "label": "Language:", "x": 129.0, "y": 250.8, "w": 67.0, "h": 16.5},
 {"role": "TextRun", "label": "Language:", "x": 129.0, "y": 250.8, "w": 66.9, "h": 16.5},
@@ -36,6 +36,6 @@
 {"role": "TextRun", "label": "To translate Herb's DM: export the English file, change only its texts, 1:1, keeping each ", "x": 204.0, "y": 312.0, "w": 449.1, "h": 13.5},
 {"role": "TextRun", "label": "key and every placeholder such as {name} as written, set “language.code” and ", "x": 204.0, "y": 325.5, "w": 413.1, "h": 13.5},
 {"role": "TextRun", "label": "“language.name”, then import it.", "x": 204.0, "y": 339.0, "w": 166.7, "h": 13.5},
-{"role": "Button", "label": "Export English Language File…", "x": 204.0, "y": 358.5, "w": 216.2, "h": 28.0},
-{"role": "Button", "label": "Import Language File…", "x": 428.2, "y": 358.5, "w": 166.3, "h": 28.0}
+{"role": "Button", "label": "Export English Language File…", "x": 204.0, "y": 364.5, "w": 216.2, "h": 28.0},
+{"role": "Button", "label": "Import Language File…", "x": 428.2, "y": 364.5, "w": 166.3, "h": 28.0}
 ]

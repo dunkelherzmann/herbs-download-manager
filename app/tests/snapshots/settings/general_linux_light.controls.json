@@ -21,7 +21,7 @@
 {"role": "TextRun", "label": "Updates:", "x": 138.5, "y": 180.8, "w": 57.4, "h": 16.5},
 {"role": "Label", "label": "Not checked yet", "x": 204.0, "y": 216.2, "w": 85.1, "h": 13.5},
 {"role": "TextRun", "label": "Not checked yet", "x": 204.0, "y": 216.2, "w": 85.1, "h": 13.5},
-{"role": "ComboBox", "label": "Language", "x": 204.0, "y": 246.0, "w": 260.0, "h": 26.0},
+{"role": "ComboBox", "label": "Language", "x": 204.0, "y": 246.0, "w": 260.0, "h": 28.0},
 {"role": "Button", "label": "Remove", "x": 472.0, "y": 246.0, "w": 84.0, "h": 28.0},
 {"role": "Label", "label": "Language:", "x": 129.0, "y": 250.8, "w": 67.0, "h": 16.5},
 {"role": "TextRun", "label": "Language:", "x": 129.0, "y": 250.8, "w": 66.9, "h": 16.5},
@@ -31,6 +31,6 @@
 {"role": "TextRun", "label": "To translate Herb's DM: export the English file, change only its texts, 1:1, keeping each ", "x": 204.0, "y": 312.0, "w": 449.1, "h": 13.5},
 {"role": "TextRun", "label": "key and every placeholder such as {name} as written, set “language.code” and ", "x": 204.0, "y": 325.5, "w": 413.1, "h": 13.5},
 {"role": "TextRun", "label": "“language.name”, then import it.", "x": 204.0, "y": 339.0, "w": 166.7, "h": 13.5},
-{"role": "Button", "label": "Export English Language File…", "x": 204.0, "y": 358.5, "w": 216.2, "h": 28.0},
-{"role": "Button", "label": "Import Language File…", "x": 428.2, "y": 358.5, "w": 166.3, "h": 28.0}
+{"role": "Button", "label": "Export English Language File…", "x": 204.0, "y": 364.5, "w": 216.2, "h": 28.0},
+{"role": "Button", "label": "Import Language File…", "x": 428.2, "y": 364.5, "w": 166.3, "h": 28.0}
 ]

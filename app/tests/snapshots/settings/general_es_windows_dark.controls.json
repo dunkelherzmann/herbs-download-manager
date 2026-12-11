@@ -21,7 +21,7 @@
 {"role": "TextRun", "label": "Actualizaciones:", "x": 127.5, "y": 180.8, "w": 104.4, "h": 16.5},
 {"role": "Label", "label": "Aún no se ha buscado", "x": 240.0, "y": 216.2, "w": 115.9, "h": 13.5},
 {"role": "TextRun", "label": "Aún no se ha buscado", "x": 240.0, "y": 216.2, "w": 115.9, "h": 13.5},
-{"role": "ComboBox", "label": "Idioma", "x": 240.0, "y": 246.0, "w": 260.0, "h": 26.0},
+{"role": "ComboBox", "label": "Idioma", "x": 240.0, "y": 246.0, "w": 260.0, "h": 28.0},
 {"role": "Button", "label": "Quitar", "x": 508.0, "y": 246.0, "w": 84.0, "h": 28.0},
 {"role": "Label", "label": "Idioma:", "x": 185.5, "y": 250.8, "w": 46.5, "h": 16.5},
 {"role": "TextRun", "label": "Idioma:", "x": 185.5, "y": 250.8, "w": 46.4, "h": 16.5},
@@ -31,6 +31,6 @@
 {"role": "TextRun", "label": "Para traducir Herb's DM: exporta el archivo en inglés, cambia solo sus textos, 1:1, deja ", "x": 240.0, "y": 312.0, "w": 449.1, "h": 13.5},
 {"role": "TextRun", "label": "cada clave y cada marcador como {name} tal como están, pon “language.code” y ", "x": 240.0, "y": 325.5, "w": 427.6, "h": 13.5},
 {"role": "TextRun", "label": "“language.name” y luego impórtalo.", "x": 240.0, "y": 339.0, "w": 186.2, "h": 13.5},
-{"role": "Button", "label": "Exportar archivo de idioma inglés…", "x": 240.0, "y": 358.5, "w": 244.2, "h": 28.0},
-{"role": "Button", "label": "Importar archivo de idioma…", "x": 492.2, "y": 358.5, "w": 202.6, "h": 28.0}
+{"role": "Button", "label": "Exportar archivo de idioma inglés…", "x": 240.0, "y": 364.5, "w": 244.2, "h": 28.0},
+{"role": "Button", "label": "Importar archivo de idioma…", "x": 492.2, "y": 364.5, "w": 202.6, "h": 28.0}
 ]
