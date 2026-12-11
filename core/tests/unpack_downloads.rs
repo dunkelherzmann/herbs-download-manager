@@ -252,3 +252,22 @@ fn a_wrong_password_skipped_past_isnt_tried_again_by_unpack() {
     m.unpack(&[id]);
     assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
 }
+
+#[test]
+fn restart_after_a_password_worked_asks_again_with_every_try() {
+    let (_rt, s) = server(&["locked-aes.zip"]);
+    let dir = folder("restart-password");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-aes.zip", true);
+    wait_ask(&m);
+    m.answer_password(id, Some("wrong".into()));
+    wait_ask(&m);
+    m.answer_password(id, Some("still wrong".into()));
+    wait_ask(&m);
+    m.answer_password(id, Some("secret".into()));
+    wait_text(&m, id, "Finished · unpacked into Album");
+    // The file downloaded again is asked for afresh: the old password isn't used and no wrong tries are counted.
+    m.restart(&[id]);
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+    assert!(!dir.join("files/Album 2").exists(), "not unpacked with the old password");
+}

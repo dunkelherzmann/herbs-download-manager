@@ -67,11 +67,16 @@ impl Manager {
     /// Unpack (the row's menu): unpacks these finished archives whatever S27 is, asking again for a password.
     pub fn unpack(&self, ids: &[u64]) {
         for &id in ids {
-            self.inner.unpacks.wrong.lock().unwrap().remove(&id);
-            self.inner.unpacks.passwords.lock().unwrap().remove(&id);
-            self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
+            self.forget_password(id);
             self.start_unpack(id);
         }
+    }
+
+    /// Forgets a download's password, its wrong tries and its ask: Unpack, Skip, a success and Restart start afresh.
+    pub(super) fn forget_password(&self, id: u64) {
+        self.inner.unpacks.wrong.lock().unwrap().remove(&id);
+        self.inner.unpacks.passwords.lock().unwrap().remove(&id);
+        self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
     }
 
     /// Whether the row's menu offers Unpack: a finished download whose file is an archive, not unpacking now.
@@ -113,8 +118,7 @@ impl Manager {
             }
             None => {
                 // A wrong password skipped past isn't tried again by the next Unpack.
-                self.inner.unpacks.wrong.lock().unwrap().remove(&id);
-                self.inner.unpacks.passwords.lock().unwrap().remove(&id);
+                self.forget_password(id);
                 self.set_unpacking(&[id], None);
                 self.save();
             }
@@ -302,7 +306,7 @@ impl Manager {
                     progress.insert(*m, share);
                 }
             };
-            match unpack::unpack(set, &options, &mut report) {
+            match unpack_caught(|| unpack::unpack(set, &options, &mut report)) {
                 Ok(done) => {
                     // S28 is dimmed, and holds, only while S27 is on. Entries left out live only in the archive, so
                     // it stays then.
@@ -327,7 +331,11 @@ impl Manager {
             }
         }
         let (state, ask) = match failure {
-            None => (first.map(Unpacking::Done), None),
+            None => {
+                // A file downloaded again under this id is asked for afresh.
+                self.forget_password(id);
+                (first.map(Unpacking::Done), None)
+            }
             Some((f @ (Failure::NeedsPassword | Failure::WrongPassword), name)) if job.ask => {
                 let (state, ask) = self.ask_password(id, f, &name);
                 (Some(state), ask)
@@ -363,8 +371,7 @@ impl Manager {
             *made
         };
         if made >= unpack::PASSWORD_TRIES {
-            self.inner.unpacks.passwords.lock().unwrap().remove(&id);
-            self.inner.unpacks.wrong.lock().unwrap().remove(&id);
+            self.forget_password(id);
             return (Unpacking::Failed(failure.message(name)), None);
         }
         let ask = PasswordAsk { id, name: name.to_string(), wrong, tries_left: unpack::PASSWORD_TRIES - made };
@@ -403,4 +410,21 @@ fn torrent_sets(folder: &Path) -> Vec<Set> {
         }
     }
     sets
+}
+
+/// An unpack whose decoder panics on a malformed archive fails as damaged, so its row doesn't stay "Unpacking" for good.
+/// Caught as the AAC decoder's are: the app's panic hook writes no crash report for it.
+fn unpack_caught(f: impl FnOnce() -> Result<unpack::Unpacked, Failure>) -> Result<unpack::Unpacked, Failure> {
+    crate::media::mp3::catching(f).unwrap_or(Err(Failure::Damaged))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_decoder_that_panics_fails_as_damaged() {
+        assert_eq!(unpack_caught(|| panic!("a malformed archive")).err(), Some(Failure::Damaged));
+        assert_eq!(unpack_caught(|| Err(Failure::NoSpace)).err(), Some(Failure::NoSpace));
+    }
 }

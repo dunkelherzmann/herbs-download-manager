@@ -1136,6 +1136,7 @@ impl Manager {
 
     /// Forgets a stopped download's data: its resume state, its `.hdpart` file and its finished file.
     fn discard(&self, id: u64) {
+        self.forget_password(id);
         let is_torrent = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.torrent.is_some());
         if is_torrent {
             self.discard_torrent(id);
