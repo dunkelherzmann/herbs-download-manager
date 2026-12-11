@@ -44,7 +44,7 @@ pub fn app_id() -> String {
 }
 pub const VERSION: &str = env!("HDM_VERSION");
 /// The main window's size at its first start (the approved mockup's, design/desktop/main.svg).
-pub const FIRST_SIZE: [f32; 2] = [1272.0, 700.0];
+pub const FIRST_SIZE: [f32; 2] = [1312.0, 700.0];
 /// The main window's first width on a screen `screen` points wide: FIRST_SIZE's, or 40 narrower than a screen
 /// that leaves less than a 40 margin, so it keeps its borders on a 1280-wide screen.
 pub fn first_width(screen: f32) -> f32 {

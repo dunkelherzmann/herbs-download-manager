@@ -16,5 +16,11 @@
 {"role": "Label", "label": "When a file exists:", "x": 80.0, "y": 114.8, "w": 116.0, "h": 16.5},
 {"role": "TextRun", "label": "When a file exists:", "x": 80.0, "y": 114.8, "w": 115.9, "h": 16.5},
 {"role": "CheckBox", "label": "Keep the server's date for finished files", "x": 204.0, "y": 144.0, "w": 271.4, "h": 22.0},
-{"role": "CheckBox", "label": "Look for checksum files next to the link", "x": 204.0, "y": 176.0, "w": 270.9, "h": 22.0}
+{"role": "CheckBox", "label": "Look for checksum files next to the link", "x": 204.0, "y": 176.0, "w": 270.9, "h": 22.0},
+{"role": "CheckBox", "label": "Unpack archives when they finish", "x": 204.0, "y": 208.0, "w": 236.1, "h": 22.0},
+{"role": "Label", "label": "Archives:", "x": 136.5, "y": 210.8, "w": 59.5, "h": 16.5},
+{"role": "TextRun", "label": "Archives:", "x": 136.5, "y": 210.8, "w": 59.4, "h": 16.5},
+{"role": "ComboBox", "label": "Then the archive", "x": 204.0, "y": 238.0, "w": 190.0, "h": 26.0},
+{"role": "Label", "label": "Then the archive:", "x": 85.0, "y": 242.8, "w": 111.0, "h": 16.5},
+{"role": "TextRun", "label": "Then the archive:", "x": 85.0, "y": 242.8, "w": 110.9, "h": 16.5}
 ]

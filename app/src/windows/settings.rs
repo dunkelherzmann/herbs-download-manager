@@ -10,6 +10,7 @@ use hd_core::manager::Manager;
 use hd_core::schedule::{RETRY_TIMES, RETRY_WAITS, WhenDone};
 use hd_core::settings::{Settings, TakeoverMode, WhenFileExists};
 use hd_core::torrent::AfterFinish;
+use hd_core::unpack::Then;
 
 use crate::text::{fill, settings as t};
 use crate::{theme, widgets};
@@ -482,6 +483,43 @@ impl SettingsWindow {
                 ui.add(widgets::Tick::new(on, label)).on_hover_text(hover);
             });
         }
+        self.archives(ui);
+    }
+
+    /// S27 and S28 (§20 of Part I): unpacking finished archives, and the archive once unpacked; S28 dimmed while S27
+    /// is off (settings-downloads-unpack.png).
+    fn archives(&mut self, ui: &mut Ui) {
+        row(ui, t::ARCHIVES, |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.unpack.on, t::UNPACK_ARCHIVES)).on_hover_text(t::UNPACK_ARCHIVES_HOVER);
+        });
+        let trash = crate::system::System::CURRENT.trash();
+        let off = !self.s.unpack.on;
+        let names = [t::ARCHIVE_STAYS.to_string(), fill(t::ARCHIVE_TRASH, &[("trash", trash)])];
+        let hovers = [t::ARCHIVE_STAYS_HOVER.to_string(), fill(t::ARCHIVE_TRASH_HOVER, &[("trash", trash)])];
+        let hover = fill(t::THEN_ARCHIVE_HOVER, &[("trash", trash)]);
+        let dimmed = fill(t::THEN_ARCHIVE_DIMMED, &[("trash", trash)]);
+        row_dim(ui, t::THEN_ARCHIVE, off, |ui| {
+            let mut index = usize::from(self.s.unpack.then == Then::Trash);
+            let before = index;
+            ui.add_enabled_ui(!off, |ui| {
+                egui::ComboBox::from_id_salt("then-archive")
+                    .icon(crate::widgets::chevron)
+                    .selected_text(&names[index])
+                    .width(190.0)
+                    .show_ui(ui, |ui| {
+                        for (i, name) in names.iter().enumerate() {
+                            widgets::hover_beside(ui.selectable_value(&mut index, i, name), &hovers[i]);
+                        }
+                    })
+                    .response
+                    .on_hover_text(&hover)
+                    .on_disabled_hover_text(&dimmed)
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !off, t::THEN_ARCHIVE.trim_end_matches(':')));
+            });
+            if index != before {
+                self.s.unpack.then = if index == 1 { Then::Trash } else { Then::Stays };
+            }
+        });
     }
 
     fn connections(&mut self, ui: &mut Ui) {

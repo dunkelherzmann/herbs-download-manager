@@ -1,0 +1,273 @@
+//! Unpacking finished downloads (SPECIFICATION.md Part I §20 with S27 and S28): the list unpacks a finished archive
+//! when S27 is on and by hand whatever it is, says each step on the row, asks for a password at most three times,
+//! waits for a split archive's parts, and starts again at launch an unpack the app quit in.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use hd_core::manager::{Manager, NewDownload, PasswordAsk, Row, Status};
+use hd_core::unpack::Then;
+use hd_mock::{MockFile, MockServer};
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/unpack").join(name)).unwrap()
+}
+
+/// A server with these fixtures, each at "/<name>".
+fn server(names: &[&str]) -> (tokio::runtime::Runtime, MockServer) {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    for n in names {
+        s.put(&format!("/{n}"), MockFile::new(fixture(n)));
+    }
+    (rt, s)
+}
+
+fn folder(label: &str) -> common::Scratch {
+    let dir = common::Scratch::new(&format!("unpack-downloads-{label}"));
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    dir
+}
+
+/// The list, with S27 and S28 set and "the Trash" a folder of the test's own.
+fn open(dir: &Path, on: bool, then: Then) -> Manager {
+    let m = Manager::open(dir).unwrap();
+    m.use_trash_folder(&dir.join("Trash"));
+    let mut s = m.settings();
+    s.unpack.on = on;
+    s.unpack.then = then;
+    m.set_settings(s);
+    m
+}
+
+fn add(m: &Manager, s: &MockServer, dir: &Path, name: &str, start: bool) -> u64 {
+    m.add(NewDownload { url: s.url(&format!("/{name}")), folder: dir.join("files"), connections: 2, connections_per_server: 32, retries: 2, start, ..Default::default() })
+}
+
+fn row(m: &Manager, id: u64) -> Row {
+    m.rows().into_iter().find(|r| r.id == id).unwrap()
+}
+
+/// Waits until the row's text is `text`.
+fn wait_text(m: &Manager, id: u64, text: &str) -> Row {
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        let r = row(m, id);
+        if r.status_text == text && !m.unpacking() {
+            return r;
+        }
+        assert!(Instant::now() < until, "row {id} still says {:?}, not {text:?}", r.status_text);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn wait_finished(m: &Manager, id: u64) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while row(m, id).status != Status::Finished {
+        assert!(Instant::now() < until, "still {:?}", row(m, id).status);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn wait_ask(m: &Manager) -> PasswordAsk {
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Some(a) = m.password_asks().into_iter().next()
+            && !m.unpacking()
+        {
+            return a;
+        }
+        assert!(Instant::now() < until, "no password asked for");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn read(path: PathBuf) -> String {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn s27_unpacks_a_finished_archive_and_s28_sends_it_to_the_trash() {
+    let (_rt, s) = server(&["album.zip", "loose.tar"]);
+    let dir = folder("s27-s28");
+    let m = open(&dir, true, Then::Trash);
+    let id = add(&m, &s, &dir, "album.zip", true);
+    // A single folder at the archive's top moves out as it is; the archive goes to the Trash.
+    let r = wait_text(&m, id, "Finished · unpacked into Album");
+    assert_eq!(r.unpacked.as_deref(), Some(dir.join("files/Album").as_path()));
+    assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
+    assert!(!dir.join("files/album.zip").exists() && dir.join("Trash/album.zip").exists());
+    assert!(!m.can_unpack(id), "an archive in the Trash can't be unpacked again");
+    // The row's text stays after a restart of the app.
+    drop(m);
+    let m = open(&dir, true, Then::Stays);
+    assert_eq!(row(&m, id).status_text, "Finished · unpacked into Album");
+    // With S28 at Stays the archive stays; loose files go into a folder named after it.
+    let tar = add(&m, &s, &dir, "loose.tar", true);
+    wait_text(&m, tar, "Finished · unpacked into loose");
+    assert!(dir.join("files/loose.tar").exists());
+    assert_eq!(read(dir.join("files/loose/hello.txt")), "hello from the archive\n");
+}
+
+#[test]
+fn with_s27_off_nothing_unpacks_until_unpack_is_asked_for() {
+    let (_rt, s) = server(&["album.7z", "album.tar.gz"]);
+    let dir = folder("by-hand");
+    let m = open(&dir, false, Then::Trash);
+    let id = add(&m, &s, &dir, "album.7z", true);
+    wait_finished(&m, id);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(row(&m, id).status_text, "Finished");
+    assert!(!dir.join("files/Album").exists());
+    assert!(m.can_unpack(id));
+    m.unpack(&[id]);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
+    // S28 is dimmed while S27 is off: the archive stays.
+    assert!(dir.join("files/album.7z").exists());
+    // Another one of the same name goes beside the first.
+    let other = add(&m, &s, &dir, "album.tar.gz", true);
+    wait_finished(&m, other);
+    m.unpack(&[other]);
+    wait_text(&m, other, "Finished · unpacked into Album 2");
+    // A file that isn't an archive has no Unpack.
+    s.put("/note.txt", MockFile::new(b"not an archive".to_vec()));
+    let note = add(&m, &s, &dir, "note.txt", true);
+    wait_finished(&m, note);
+    assert!(!m.can_unpack(note));
+    m.unpack(&[note]);
+    assert_eq!(row(&m, note).status_text, "Finished");
+}
+
+#[test]
+fn a_locked_archive_asks_for_its_password_at_most_three_times() {
+    let (_rt, s) = server(&["locked-aes.zip", "locked-zipcrypto.zip"]);
+    let dir = folder("password");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-aes.zip", true);
+    let ask = wait_ask(&m);
+    assert_eq!(ask, PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+    assert_eq!(row(&m, id).status_text, "locked-aes.zip needs a password");
+    // Two wrong ones say how many tries are left; the right one unpacks it.
+    m.answer_password(id, Some("wrong".into()));
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: true, tries_left: 2 });
+    m.answer_password(id, Some("still wrong".into()));
+    assert_eq!(wait_ask(&m).tries_left, 1);
+    m.answer_password(id, Some("secret".into()));
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(m.password_asks().is_empty());
+    assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
+
+    // Three wrong ones leave it packed, and Skip does too; Unpack from its menu asks again.
+    let other = add(&m, &s, &dir, "locked-zipcrypto.zip", true);
+    wait_ask(&m);
+    for _ in 0..3 {
+        m.answer_password(other, Some("nope".into()));
+        let until = Instant::now() + Duration::from_secs(30);
+        while m.unpacking() || (m.password_asks().is_empty() && row(&m, other).status_text != "Wrong password") {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert!(m.password_asks().is_empty());
+    assert_eq!(row(&m, other).status_text, "Wrong password");
+    m.unpack(&[other]);
+    assert_eq!(wait_ask(&m).tries_left, 3);
+    m.answer_password(other, None);
+    assert_eq!(row(&m, other).status_text, "Finished");
+    assert!(m.password_asks().is_empty());
+    assert!(!dir.join("files/Album 2").exists());
+}
+
+#[test]
+fn a_split_archive_waits_for_its_parts_then_unpacks_once() {
+    let (_rt, s) = server(&["big.7z.001", "big.7z.002", "big.7z.003"]);
+    let dir = folder("split");
+    let m = open(&dir, true, Then::Stays);
+    // Parts 2 and 3 are in the list, not downloaded yet: the set waits for them.
+    let three = add(&m, &s, &dir, "big.7z.003", false);
+    let two = add(&m, &s, &dir, "big.7z.002", false);
+    let one = add(&m, &s, &dir, "big.7z.001", true);
+    wait_text(&m, one, "Waiting for parts 2 and 3");
+    m.resume(&[two]);
+    wait_text(&m, two, "Waiting for part 3");
+    assert_eq!(row(&m, one).status_text, "Waiting for part 3");
+    m.resume(&[three]);
+    for id in [one, two, three] {
+        wait_text(&m, id, "Finished · unpacked into Big");
+    }
+    assert_eq!(read(dir.join("files/Big/end.txt")), "last\n");
+    assert!(!dir.join("files/Big 2").exists(), "unpacked once");
+}
+
+#[test]
+fn an_unpack_the_app_quit_in_starts_again_at_launch() {
+    let (_rt, s) = server(&["album.tar.xz"]);
+    let dir = folder("relaunch");
+    let m = open(&dir, false, Then::Stays);
+    let id = add(&m, &s, &dir, "album.tar.xz", true);
+    wait_finished(&m, id);
+    drop(m);
+    // As the app leaves it when it quits midway: the row saved as unpacking, half of it in the hidden folder.
+    let list = dir.join("downloads.json");
+    let mut entries: serde_json::Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    entries[0]["unpack"] = serde_json::json!("running");
+    std::fs::write(&list, serde_json::to_vec(&entries).unwrap()).unwrap();
+    std::fs::create_dir_all(dir.join("files/.album.unpacking/Album")).unwrap();
+    let m = open(&dir, false, Then::Stays);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!dir.join("files/.album.unpacking").exists(), "the half-done folder is gone");
+    assert!(!dir.join("files/Album 2").exists());
+}
+
+#[test]
+fn restart_forgets_what_the_unpack_said() {
+    let (_rt, s) = server(&["loose.zip"]);
+    let dir = folder("restart");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "loose.zip", true);
+    wait_text(&m, id, "Finished · unpacked into loose");
+    let mut settings = m.settings();
+    settings.unpack.on = false;
+    m.set_settings(settings);
+    m.restart(&[id]);
+    wait_finished(&m, id);
+    assert_eq!(row(&m, id).status_text, "Finished");
+    assert_eq!(row(&m, id).unpacked, None);
+}
+
+#[test]
+fn a_wrong_password_skipped_past_isnt_tried_again_by_unpack() {
+    let (_rt, s) = server(&["locked-aes.zip"]);
+    let dir = folder("skip-wrong");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-aes.zip", true);
+    wait_ask(&m);
+    m.answer_password(id, Some("wrong".into()));
+    assert!(wait_ask(&m).wrong);
+    m.answer_password(id, None);
+    // Unpack asks afresh: no wrong password said, every try left.
+    m.unpack(&[id]);
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+}
+
+#[test]
+fn restart_after_a_password_worked_asks_again_with_every_try() {
+    let (_rt, s) = server(&["locked-aes.zip"]);
+    let dir = folder("restart-password");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-aes.zip", true);
+    wait_ask(&m);
+    m.answer_password(id, Some("wrong".into()));
+    wait_ask(&m);
+    m.answer_password(id, Some("still wrong".into()));
+    wait_ask(&m);
+    m.answer_password(id, Some("secret".into()));
+    wait_text(&m, id, "Finished · unpacked into Album");
+    // The file downloaded again is asked for afresh: the old password isn't used and no wrong tries are counted.
+    m.restart(&[id]);
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+    assert!(!dir.join("files/Album 2").exists(), "not unpacked with the old password");
+}

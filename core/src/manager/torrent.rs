@@ -637,6 +637,11 @@ impl Manager {
         Ok(())
     }
 
+    /// Whether a finished torrent is sending to others now.
+    pub(super) fn is_sharing(&self, id: u64) -> bool {
+        self.inner.torrents.runs.lock().unwrap().get(&id).is_some_and(|r| r.sharing)
+    }
+
     /// Stops sharing a finished torrent.
     pub fn stop_sharing(&self, id: u64) {
         let sharing = self.inner.torrents.runs.lock().unwrap().get(&id).is_some_and(|r| r.sharing);

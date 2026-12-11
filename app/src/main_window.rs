@@ -26,7 +26,7 @@ use hd_core::manager::Manager;
 /// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
 fn column_samples(c: Column) -> &'static [&'static str] {
     match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00"],
+        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
         Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
         Column::Speed => &["10.5 MB/s"],
         Column::TimeLeft => &["1 h 05 min"],
@@ -94,6 +94,8 @@ pub enum Dialog {
     QueueDone { action: WhenDone, until: i64 },
     /// A server wants a login (§9.1); `again` when it refused the one given this session.
     SignIn { host: String, name: String, more: usize, user: String, password: String, again: bool },
+    /// An archive needs a password to unpack (§20): Skip · Unpack; `wrong` when the last one given was wrong.
+    Password { id: u64, name: String, text: String, wrong: bool, tries_left: u32 },
 }
 
 pub struct MainWindow {
@@ -471,6 +473,14 @@ impl MainWindow {
             self.asked_login.insert(row.id);
             let user = self.engine.signed_in_user(&host);
             self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host, name, more });
+            self.desktop.show(&ctx);
+        }
+
+        // An archive that needs a password to unpack (§20): asked one at a time, oldest first.
+        if self.dialog.is_none()
+            && let Some(ask) = self.engine.password_asks().into_iter().next()
+        {
+            self.dialog = Some(Dialog::Password { id: ask.id, name: ask.name, text: String::new(), wrong: ask.wrong, tries_left: ask.tries_left });
             self.desktop.show(&ctx);
         }
     }
@@ -1101,7 +1111,7 @@ impl MainWindow {
                                 }
                                 if *c == Column::Name {
                                     let many_files = torrent.as_ref().is_some_and(|t| t.files.len() > 1);
-                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
+                                    name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), self.engine.unpack_percent(r.id), palette);
                                     return;
                                 }
                                 let text = match (*c, &torrent) {
@@ -1130,6 +1140,10 @@ impl MainWindow {
                                         match (retry, line) {
                                             (Some(retry), _) => ui.label(retry),
                                             (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
+                                            // An unpacked archive: where its folder is shown (P20).
+                                            (None, None) if *c == Column::Status && r.unpacked.is_some() => {
+                                                ui.label(fill(t::UNPACKED_STATUS_HOVER, &[("status", &text), ("show", window.system.show_in_folder())]))
+                                            }
                                             (None, None) => ui.label(&text),
                                         };
                                     });
@@ -1378,6 +1392,27 @@ impl MainWindow {
                     }
                 })
             }
+            Dialog::Password { name, text, wrong, tries_left, .. } => {
+                let heading = hd_core::unpack::Failure::NeedsPassword.message(name);
+                let skip_hover = fill(t::SKIP_UNPACK_HOVER, &[("name", name)]);
+                let buttons = [(t::SKIP, skip_hover.as_str(), Style::Plain), (t::UNPACK, t::UNPACK_BUTTON_HOVER, Style::Default)];
+                let wrong = wrong.then(|| match tries_left {
+                    1 => t::PASSWORD_WRONG_ONE.to_string(),
+                    n => fill(t::PASSWORD_WRONG, &[("n", &n.to_string())]),
+                });
+                alert(&ctx, &heading, t::PASSWORD_BODY, &buttons, 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::PASSWORD_FIELD).on_hover_text(t::PASSWORD_FIELD_HOVER);
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    if let Some(wrong) = &wrong {
+                        let danger = theme::of(ui).danger;
+                        ui.painter().rect_stroke(r.rect, 6.0, Stroke::new(2.0, danger), egui::StrokeKind::Inside);
+                        ui.with_layout(EguiLayout::top_down(Align::Min), |ui| ui.label(RichText::new(wrong).color(danger)));
+                    }
+                })
+            }
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
             Dialog::QueueDone { action, until } => {
                 let left = (*until - (self.clock)()).max(0);
@@ -1431,6 +1466,8 @@ impl MainWindow {
             }
             (Dialog::Crash { path, .. }, 0) => reveal(&path),
             (Dialog::Crash { report, .. }, 1) => ui.ctx().copy_text(report),
+            (Dialog::Password { id, .. }, 0) => self.engine.answer_password(id, None),
+            (Dialog::Password { id, text, .. }, _) => self.engine.answer_password(id, Some(text)),
             (_, 0) => {}
             (Dialog::Delete { ids, .. }, i) => self.delete(&ids, match i {
                 2 => Removal::Trash,
@@ -2046,6 +2083,10 @@ impl MainWindow {
             Rename => self.open_window(Window::Rename),
             MoveTo => self.open_window(Window::MoveTo),
             Note => self.open_window(Window::Note),
+            Unpack => {
+                let can: Vec<u64> = selected.iter().map(|r| r.id).filter(|&id| self.engine.can_unpack(id)).collect();
+                self.engine.unpack(&can);
+            }
             StopSharing => {
                 if let (1, Some(r)) = (selected.len(), selected.first()) {
                     self.engine.stop_sharing(r.id);
@@ -2098,7 +2139,8 @@ impl MainWindow {
                 }
             }
             ShowInFolder => {
-                if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
+                // An unpacked archive shows its folder (§20).
+                if let Some(path) = selected.first().and_then(|r| r.unpacked.as_ref().filter(|p| p.exists()).or(r.path.as_ref())) {
                     reveal(path);
                 }
             }
@@ -2453,6 +2495,10 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
     })
     .on_hover_text(t::OPEN_WITH_HOVER);
     item(ui, Command::ShowInFolder, command);
+    // Only for finished archives (§20).
+    if rows.iter().any(|r| engine.can_unpack(r.id)) {
+        item(ui, Command::Unpack, command);
+    }
     // Dimmed, their hover text saying why, when they don't apply (§4.1).
     item(ui, Command::Rename, command);
     item(ui, Command::MoveTo, command);
@@ -2530,8 +2576,9 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
     (row, chevron)
 }
 
-/// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in.
-fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], palette: theme::Palette) {
+/// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in; while an archive
+/// unpacks, how much of it was read (P20).
+fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segments::Segment], unpack: Option<u8>, palette: theme::Palette) {
     let rect = ui.available_rect_before_wrap();
     let (icon_rect, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
     // A torrent of several files is a folder (P18).
@@ -2542,7 +2589,7 @@ fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segmen
         label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));
         label.on_hover_text(&r.url);
     };
-    if !list::shows_bar(r) {
+    if !list::shows_bar(r) && unpack.is_none() {
         // Centred in the row, as the other columns' words are.
         name(ui);
         return;
@@ -2553,8 +2600,17 @@ fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segmen
         name(ui);
         let width = (rect.right() - ui.cursor().left() - 8.0).max(20.0);
         let (track, response) = ui.allocate_exact_size(vec2(width, 4.0), Sense::hover());
-        crate::segments_bar::paint(ui.painter(), track, r, segments, crate::segments_bar::Colors::of(ui));
-        response.on_hover_text(list::bar_hover(r));
+        let colors = crate::segments_bar::Colors::of(ui);
+        if let Some(percent) = unpack {
+            let radius = (track.height() / 2.0).min(4.0);
+            ui.painter().rect_filled(track, radius, colors.track);
+            let read = egui::Rect::from_x_y_ranges(track.left()..=track.left() + track.width() * f32::from(percent.min(100)) / 100.0, track.y_range());
+            ui.painter().rect_filled(read, radius, colors.working);
+            response.on_hover_text(&r.status_text);
+        } else {
+            crate::segments_bar::paint(ui.painter(), track, r, segments, colors);
+            response.on_hover_text(list::bar_hover(r));
+        }
     });
 }
 

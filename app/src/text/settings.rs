@@ -200,3 +200,14 @@ pub const UPLOAD_LIMIT_HOVER: &str = "The most torrents send to others, all toge
 pub const UPLOAD_LIMIT_FIELD: &str = "Upload speed limit";
 pub const UPLOAD_LIMIT_UNIT: &str = "Upload speed limit unit";
 pub const UPLOAD_LIMIT_HELP: &str = "Torrents download within the Connections page's speed limit.";
+pub const ARCHIVES: &str = "Archives:";
+pub const UNPACK_ARCHIVES: &str = "Unpack archives when they finish";
+pub const UNPACK_ARCHIVES_HOVER: &str =
+    "Unpacks a finished .zip, .7z, .tar, .tar.gz, .tar.bz2, .tar.xz or .tar.zst into a folder beside it with its name. Any archive can also be unpacked from its menu";
+pub const THEN_ARCHIVE: &str = "Then the archive:";
+pub const THEN_ARCHIVE_HOVER: &str = "Then the archive: whether it stays or goes to the {trash} once unpacked";
+pub const THEN_ARCHIVE_DIMMED: &str = "Then the archive: whether it stays or goes to the {trash} once unpacked. Dimmed: turn on Unpack archives when they finish first";
+pub const ARCHIVE_STAYS: &str = "Stays";
+pub const ARCHIVE_STAYS_HOVER: &str = "Stays: once unpacked, the archive stays beside its folder";
+pub const ARCHIVE_TRASH: &str = "Goes to the {trash}";
+pub const ARCHIVE_TRASH_HOVER: &str = "Goes to the {trash}: once unpacked, the archive is moved to the {trash}, so it can be put back. A failed unpack always keeps it";

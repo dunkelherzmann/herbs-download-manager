@@ -53,7 +53,9 @@ reinstall your build (theirs may have replaced it) and run again.
   removed on a test's last line left about 5,000 in the Mac's temp folder (2026-12-06).
 - **A window picture's `*.controls.json` is compared, like the picture:** a list that differs fails with
   `NAME.controls.new.json` beside it; `UPDATE_SNAPSHOTS=1` takes the new pictures and lists. Never commit a list from
-  another machine's run.
+  another machine's run. To retake them on all three machines at once for a pushed branch, run
+  `sh scripts/retake-pictures.sh [cargo test args]` from its worktree: it holds each machine's slot, runs the tests
+  with `UPDATE_SNAPSHOTS=1` in throwaway worktrees there, and brings each machine's changed pictures back (uncommitted).
 - **A change to the app's icon (`ICON_PNG`, `app/assets/`) changes that system's About and alert pictures** (34 on
   Windows, #215): take them all in one run on its machine, `UPDATE_SNAPSHOTS=1 cargo test -p hdm-app
   --no-fail-fast`, run it again without the variable, and check each new picture differs only in the icon's box. In

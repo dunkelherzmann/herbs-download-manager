@@ -80,6 +80,7 @@ pub fn row(id: u64, name: &str, status: Status) -> Row {
         live: if running { vec!["example.org — 4 connections".into()] } else { Vec::new() },
         resumable: true,
         needs_login: None,
+        unpacked: None,
         note: String::new(),
     }
 }
@@ -152,6 +153,10 @@ pub struct State {
     pub retry_hovers: std::collections::HashMap<u64, String>,
     /// Torrents (§19), by id, as their windows show them.
     pub torrents: std::collections::HashMap<u64, hd_core::manager::TorrentView>,
+    /// Finished archives Unpack applies to, and the passwords archives wait for (§20).
+    pub unpackable: std::collections::HashSet<u64>,
+    pub asks: Vec<hd_core::manager::PasswordAsk>,
+    pub unpack_percent: std::collections::HashMap<u64, u8>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -335,6 +340,22 @@ impl Engine for Fake {
             }
         }
         Ok(())
+    }
+    fn can_unpack(&self, id: u64) -> bool {
+        self.0.lock().unwrap().unpackable.contains(&id)
+    }
+    fn unpack(&self, ids: &[u64]) {
+        self.call(format!("unpack {ids:?}"));
+    }
+    fn unpack_percent(&self, id: u64) -> Option<u8> {
+        self.0.lock().unwrap().unpack_percent.get(&id).copied()
+    }
+    fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
+        self.0.lock().unwrap().asks.clone()
+    }
+    fn answer_password(&self, id: u64, password: Option<String>) {
+        self.call(format!("answer_password {id} {password:?}"));
+        self.0.lock().unwrap().asks.retain(|a| a.id != id);
     }
     fn stop_sharing(&self, id: u64) {
         self.call(format!("stop_sharing {id}"));

@@ -29,6 +29,10 @@ impl FileKind {
     pub fn of(name: &str) -> FileKind {
         let lower = name.to_ascii_lowercase();
         let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+        // A part of a split archive ("Film.7z.001") is one too (§20).
+        if !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_digit()) && crate::unpack::is_archive(&lower) {
+            return FileKind::Compressed;
+        }
         match ext {
             "zip" | "rar" | "7z" | "gz" | "tgz" | "xz" | "bz2" | "zst" | "tar" | "lz" | "lzma" | "cab" | "z" => {
                 FileKind::Compressed
@@ -198,6 +202,9 @@ mod tests {
         assert_eq!(FileKind::of("linux.tar.gz"), FileKind::Compressed);
         assert_eq!(FileKind::of("linux.tar.xz"), FileKind::Compressed);
         assert_eq!(FileKind::of("linux.tar.bz2"), FileKind::Compressed);
+        assert_eq!(FileKind::of("Film.7z.001"), FileKind::Compressed);
+        assert_eq!(FileKind::of("Film.part02.rar"), FileKind::Compressed);
+        assert_eq!(FileKind::of("data.001"), FileKind::Other);
         assert_eq!(FileKind::of("Report.pdf"), FileKind::Documents);
         assert_eq!(FileKind::of("song.flac"), FileKind::Music);
         assert_eq!(FileKind::of("cat.heic"), FileKind::Pictures);

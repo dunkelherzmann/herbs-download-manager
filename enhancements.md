@@ -766,9 +766,9 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [x] Windows
   - [ ] Android
-- [ ] **Unpacking archives in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB10.* `core/src/unpack` unpacks ZIP, 7z (split `.7z.001` sets too) and tar with gz, bz2, xz or zst, with pure-Rust readers (SPECIFICATION.md Part I §20): into a folder beside the archive ("Photos 2" when taken, no second folder around a single top one), with progress, passwords asked for again on a wrong one, names that would leave the folder and links left out, and stops at the disk's reserve, 100 times and 10 GB, or 100,000 entries, removing what was unpacked. RAR and spanned ZIPs stay packed. Proven by `core/tests/unpack.rs` with real archives from the Mac's bsdtar and zip. Nothing shows in the apps until the settings, the row's texts and Unpack are built, so no box is ticked here.
-  - [ ] Mac
-  - [ ] Linux
+- [ ] **Unpacking archives in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB10.* `core/src/unpack` unpacks ZIP, 7z (split `.7z.001` sets too) and tar with gz, bz2, xz or zst, with pure-Rust readers (SPECIFICATION.md Part I §20): into a folder beside the archive ("Photos 2" when taken, no second folder around a single top one), with progress, passwords asked for again on a wrong one, names that would leave the folder and links left out, and stops at the disk's reserve, 100 times and 10 GB, or 100,000 entries, removing what was unpacked. RAR and spanned ZIPs stay packed. Proven by `core/tests/unpack.rs` with real archives from the Mac's bsdtar and zip. Each platform's box is ticked once its app shows it: the desktop with U1 (`enhancements.d/U1-desktop-unpack.md`), Android with U2.
+  - [x] Mac
+  - [x] Linux
   - [ ] Windows
   - [ ] Android
 - [x] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm). Board piece MB15: the start and stop times set an exact alarm (inexact without Alarms & reminders), set again after a restart, an update, a clock change and when it's allowed; Spec Part III §11.1. Settings ▸ Scheduler's "Start on time: not allowed" row is MB17's.

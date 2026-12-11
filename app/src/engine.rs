@@ -92,6 +92,20 @@ pub trait Engine {
     }
     /// Stop Sharing: a finished torrent stops sending to others.
     fn stop_sharing(&self, _id: u64) {}
+    /// Unpack (§20): whether a finished archive can be unpacked now, and unpacking it by hand.
+    fn can_unpack(&self, _id: u64) -> bool {
+        false
+    }
+    fn unpack(&self, _ids: &[u64]) {}
+    /// The share of an archive read while it unpacks, for its row's bar.
+    fn unpack_percent(&self, _id: u64) -> Option<u8> {
+        None
+    }
+    /// The archives waiting for a password, oldest first; `None` answers Skip.
+    fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
+        Vec::new()
+    }
+    fn answer_password(&self, _id: u64, _password: Option<String>) {}
 }
 
 impl Engine for Manager {
@@ -190,6 +204,21 @@ impl Engine for Manager {
     }
     fn set_source_enabled(&self, id: u64, url: &str, on: bool) {
         Manager::set_source_enabled(self, id, url, on)
+    }
+    fn can_unpack(&self, id: u64) -> bool {
+        Manager::can_unpack(self, id)
+    }
+    fn unpack(&self, ids: &[u64]) {
+        Manager::unpack(self, ids)
+    }
+    fn unpack_percent(&self, id: u64) -> Option<u8> {
+        Manager::unpack_percent(self, id)
+    }
+    fn password_asks(&self) -> Vec<hd_core::manager::PasswordAsk> {
+        Manager::password_asks(self)
+    }
+    fn answer_password(&self, id: u64, password: Option<String>) {
+        Manager::answer_password(self, id, password)
     }
     fn sign_in(&self, host: &str, user: &str, password: &str) {
         let site = hd_core::vault::site_of(host);

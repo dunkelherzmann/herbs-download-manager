@@ -966,8 +966,16 @@ desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android
 
 ## 20. Unpacking archives
 
-The core unpacks a finished archive (`core/src/unpack`); the settings that turn it on (S27, S28), the row's texts and
-the **Unpack** command come with the apps' part of this feature.
+The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack.rs`).
+
+- **When:** S27 (Unpack archives when they finish; off by default) unpacks each archive as it finishes; **Unpack** in
+  its menu does it at any time, whatever S27 is. S28 (Then the archive: Stays, the default, or Goes to the Trash, so
+  it can be put back) holds only while S27 is on, so an archive unpacked by hand stays. A failed unpack always keeps
+  the archive, and so does one that left entries out (they exist only in it). S27 and S28 are kept in `settings.json` under `unpack`.
+- **Torrents:** a torrent's archives never go to the Trash, since the torrent shares them. Archives in a torrent of
+  several files are unpacked without asking for a password; a locked one fails with "Photos.zip needs a password". A
+  torrent of one file is unpacked like any download.
+- **After a restart:** an unpack the app quit in the middle of starts again, and the hidden folder it left is removed.
 
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
@@ -984,7 +992,8 @@ the **Unpack** command come with the apps' part of this feature.
   highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
-  the caller asks again, at most three times (`PASSWORD_TRIES`). A password given for an archive that has none is
+  the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed
+  with "Photos.zip needs a password". A password is kept only while the app runs, never saved. A password given for an archive that has none is
   ignored.
 - **Safety,** the same for every format: an entry's name is split on `/` and `\`, and left out when it is absolute,
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
@@ -1100,7 +1109,8 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 
 Double-clicking a finished download opens the file; an unfinished one opens its Download window (§6).
 
-The window first opens 1272 by 700 (Status is 196 wide for the torrent texts). On a screen narrower than 1272 plus 40
+The window first opens 1312 by 700 (Status fits the torrent texts and "Finished · unpacked into Photos" in each
+system's font). On a screen narrower than 1312 plus 40
 it first opens 40 narrower than the screen, so it keeps its borders on a 1280-wide screen; after that its size is kept.
 
 ## 3. Toolbar
@@ -1173,6 +1183,13 @@ for finished downloads) or disabled. Open With ▸ stays enabled for an unfinish
 Yet", dimmed. Open With ▸ lists the apps the system suggests for the file, the default one first and marked "(default)";
 on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
 desktop's apps, it holds Choose an App…, the desktop's own app chooser.
+
+A finished archive's menu (§20 of Part I) has **Unpack** after Show in Finder (Show in Folder); other downloads' menus
+don't show it. Once unpacked, Show in Finder shows its folder, and the Status hover text says so ("Finished · unpacked
+into Photos: Show in Finder (context menu) shows the folder"). An archive that needs a password asks in an alert over
+the window: "Photos.zip needs a password", "Type it to unpack the archive. Skip leaves it packed.", a password field,
+and **Skip** · **Unpack** (the default). After a wrong one the field has a red frame and "Wrong password: 2 tries
+left" under it.
 
 A torrent's menu has no Add Mirror… or Connections ▸ (it has peers, not mirrors). A sharing torrent's has **Stop
 Sharing** in place of Resume and Pause; its hover text names the ratio the row will then read ("…it reads Finished ·
@@ -1285,7 +1302,7 @@ has no Site Logins window: a server's login is asked for when a download needs i
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
   under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
-- **Downloads**: S1, S7, S12 and S8.
+- **Downloads**: S1, S7, S12 and S8, then Archives: S27 and S28, S28 dimmed while S27 is off.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).

@@ -17,8 +17,10 @@ use crate::transfer::{self, Control, Outcome, Progress, Request, ResumeState, Tu
 mod app_trash;
 mod retry;
 mod torrent;
+mod unpack;
 pub use app_trash::TrashItem;
 pub use torrent::{NewTorrent, TorrentEntry, TorrentFile, TorrentView, is_torrent_link};
+pub use unpack::{PasswordAsk, Unpacking};
 
 /// Where a download stands. Only Waiting, Paused, Finished and Failed are saved; a download that was running when
 /// the app quit or crashed comes back Paused.
@@ -108,6 +110,9 @@ pub struct Entry {
     /// A torrent (§19): a magnet link or a `.torrent` file, run on the torrent engine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub torrent: Option<TorrentEntry>,
+    /// Where unpacking it stands, once it was asked for (§20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpack: Option<Unpacking>,
 }
 
 /// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
@@ -163,6 +168,8 @@ pub struct Row {
     pub needs_login: Option<String>,
     /// The user's note, "" for none.
     pub note: String,
+    /// The folder a finished archive was unpacked into: Show in Finder shows it (§20).
+    pub unpacked: Option<PathBuf>,
 }
 
 impl Row {
@@ -360,6 +367,8 @@ struct Inner {
     saving: Mutex<()>,
     /// The torrent engine and the torrents in it.
     torrents: torrent::Torrents,
+    /// Unpacks under way and the passwords asked for (§20).
+    unpacks: unpack::Unpacks,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -527,6 +536,7 @@ impl Manager {
                 vault: Arc::new(crate::vault::Vault::default()),
                 early: Mutex::new(Vec::new()),
                 torrents: Default::default(),
+                unpacks: Default::default(),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
                 ticking: Mutex::new(()),
                 saving: Mutex::new(()),
@@ -546,6 +556,7 @@ impl Manager {
             .collect();
         manager.resume(&again);
         manager.pump();
+        manager.resume_unpacks();
         manager.tick();
         let (weak, handle, client) = (Arc::downgrade(&manager.inner), manager.handle.clone(), manager.client.clone());
         manager.handle.spawn(async move {
@@ -821,6 +832,7 @@ impl Manager {
                     used_connections: None,
                     used_sources: None,
                     torrent: torrent.then(TorrentEntry::default),
+                    unpack: None,
                 },
                 running: None,
             });
@@ -964,6 +976,7 @@ impl Manager {
     fn finished(&self, id: u64, running: &Arc<Running>, outcome: Outcome) {
         let mut promoted: Option<String> = None;
         let paused = matches!(outcome, Outcome::Paused);
+        let done = matches!(outcome, Outcome::Finished(_));
         if running.restart.load(Ordering::SeqCst) {
             {
                 let mut slots = self.inner.slots.lock().unwrap();
@@ -1082,6 +1095,9 @@ impl Manager {
             self.resume(&[id]);
         }
         self.pump();
+        if done {
+            self.unpack_finished(id);
+        }
     }
 
     /// These downloads leave the rounds of retries (§11.2): the user resumed, restarted or deleted them.
@@ -1120,6 +1136,7 @@ impl Manager {
 
     /// Forgets a stopped download's data: its resume state, its `.hdpart` file and its finished file.
     fn discard(&self, id: u64) {
+        self.forget_password(id);
         let is_torrent = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.torrent.is_some());
         if is_torrent {
             self.discard_torrent(id);
@@ -1143,6 +1160,7 @@ impl Manager {
         e.finished = None;
         e.used_connections = None;
         e.used_sources = None;
+        e.unpack = None;
         e.status = Status::Waiting;
     }
 
@@ -1361,6 +1379,7 @@ impl Manager {
                     used_connections: None,
                     used_sources: None,
                     torrent: None,
+                    unpack: None,
                 },
                 running: None,
             });
@@ -1484,6 +1503,7 @@ impl Manager {
                     used_connections: None,
                     used_sources: None,
                     torrent: None,
+                    unpack: None,
                 },
                 running: None,
             });
@@ -2042,6 +2062,7 @@ impl Manager {
             if let Some(t) = &slot.entry.torrent {
                 self.torrent_row(r, t);
             }
+            self.unpack_row(r, &slot.entry);
         }
         // A failed download waiting for its round says so (§11.2): "Failed · retry 2 of 3 in 4:12".
         for r in rows.iter_mut().filter(|r| matches!(r.status, Status::Failed(_))) {
@@ -2160,6 +2181,7 @@ fn row(slot: &Slot) -> Row {
         resumable,
         needs_login: if slot.running.is_none() { e.needs_login.clone() } else { None },
         note: e.note.clone().unwrap_or_default(),
+        unpacked: None,
     }
 }
 

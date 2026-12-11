@@ -64,6 +64,9 @@ pub enum Command {
     CopyLink,
     /// A sharing torrent stops sending to others; its row then reads Finished · shared {ratio}×.
     StopSharing,
+    /// Unpacks the selected finished archives into folders beside them (§20 of Part I), whatever S27 is. The row's
+    /// menu shows it only for archives.
+    Unpack,
 }
 
 /// The windows of later stages. Their commands are in place and open a note saying so, so none does nothing.
@@ -151,7 +154,9 @@ impl Command {
             StopQueue => rule(f.queue_running, t::WHY_QUEUE_STOPPED),
             DeleteSelected if f.typing => Some(t::WHY_TYPING),
             DeleteSelected => rule(!sel.is_empty(), t::WHY_SELECT_FIRST),
-            Open | OpenWith | OpenWithApp(_) | ShowInFolder => rule(one_file, t::WHY_ONE_FILE),
+            Open | OpenWith | OpenWithApp(_) => rule(one_file, t::WHY_ONE_FILE),
+            // A finished archive unpacked and sent to the Trash shows its folder (§20).
+            ShowInFolder => rule(one_file || (sel.len() == 1 && sel[0].unpacked.as_ref().is_some_and(|p| p.exists())), t::WHY_ONE_FILE),
             Rename if f.typing => Some(t::WHY_TYPING),
             Rename | MoveTo => rule(one_file && sel[0].status == Status::Finished, t::WHY_ONE_FINISHED_FILE),
             Note | AddMirror | StopSharing => rule(sel.len() == 1, t::WHY_ONE),
@@ -228,6 +233,7 @@ impl Command {
             RemoveConnection => t::REMOVE_CONNECTION,
             CopyLink => t::COPY_LINK,
             StopSharing => t::STOP_SHARING,
+            Unpack => t::UNPACK,
         }
     }
 
@@ -286,6 +292,7 @@ impl Command {
             CopyLink => t::COPY_LINK_HOVER,
             // The menu fills in the torrent's ratio (`context_menu`).
             StopSharing => t::STOP_SHARING_HOVER,
+            Unpack => t::UNPACK_HOVER,
         };
         text.to_string()
     }
