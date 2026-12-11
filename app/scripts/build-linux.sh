@@ -77,8 +77,8 @@ case "${1:-}" in
     strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages"
     sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
     "$WORK/portable/$NAME/herbs-download-manager" --self-check
-    # The newest glibc either program asks for, against the floor.
-    GLIBC="$(objdump -T "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
+    # The newest glibc any of the programs asks for, against the floor.
+    GLIBC="$(objdump -T "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
     [ -n "$GLIBC" ] || { echo "build-linux.sh: objdump found no glibc version the programs need" >&2; exit 1; }
     [ "$(printf '%s\n%s\n' "$GLIBC" "$GLIBC_FLOOR" | sort -V | tail -1)" = "$GLIBC_FLOOR" ] \
         || { echo "build-linux.sh: the programs need glibc $GLIBC, newer than the $GLIBC_FLOOR the release notes promise" >&2; exit 1; }
