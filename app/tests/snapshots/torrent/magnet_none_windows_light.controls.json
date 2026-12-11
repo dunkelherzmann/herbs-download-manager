@@ -4,7 +4,7 @@
 {"role": "Label", "label": "Link:", "x": 82.0, "y": 22.8, "w": 30.0, "h": 16.5},
 {"role": "TextRun", "label": "Link:", "x": 82.0, "y": 22.8, "w": 29.9, "h": 16.5},
 {"role": "TextRun", "label": "dn=Blender+Open+Movies", "x": 126.0, "y": 37.5, "w": 171.6, "h": 16.5},
-{"role": "Label", "label": "No peer sent the torrent's details: try again later", "x": 197.5, "y": 178.0, "w": 305.1, "h": 16.5},
-{"role": "TextRun", "label": "No peer sent the torrent's details: try again later", "x": 197.5, "y": 178.0, "w": 305.1, "h": 16.5},
-{"role": "Button", "label": "Cancel", "x": 496.0, "y": 295.2, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "No peer sent the torrent's details: try again later", "x": 197.5, "y": 208.0, "w": 305.1, "h": 16.5},
+{"role": "TextRun", "label": "No peer sent the torrent's details: try again later", "x": 197.5, "y": 208.0, "w": 305.1, "h": 16.5},
+{"role": "Button", "label": "Cancel", "x": 496.0, "y": 370.5, "w": 84.0, "h": 28.0}
 ]
