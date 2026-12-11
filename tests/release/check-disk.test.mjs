@@ -216,6 +216,31 @@ test("over --hand-cap-gb the least recently used idle build folders go until the
     assert.match(r.stdout, /removed .*a-target \(0\.0 GB\), the least recently used idle build folder, while the hand-made ones passed their 0\.00292969 GB cap/);
 }));
 
+test("the cap never takes a build folder changed in the last hour, though nothing has it open", () => scratch((dir) => {
+    const cache = path.join(dir, "cache"), proc = path.join(dir, "proc");
+    fs.mkdirSync(proc);
+    const just = handTarget(cache, "just-built-target", 4 * MB, 5 / 60);
+    const r = run("--cache", cache, "--hand-cap-gb", String(1 / 1024), "--need-gb", "0", "--on", dir, "--proc", proc);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(just), r.stdout);
+}));
+
+test("a program running from a build folder keeps it; another tool's tagged cache is no build folder", () => scratch((dir) => {
+    const cache = path.join(dir, "cache"), proc = path.join(dir, "proc");
+    const running = handTarget(cache, "running-target", MB, 30);
+    fs.mkdirSync(path.join(proc, "9"), { recursive: true });
+    fs.symlinkSync(path.join(fs.realpathSync(running), "debug/deps/bin"), path.join(proc, "9/exe"));
+    const uv = path.join(cache, "uv");
+    file(path.join(uv, "CACHEDIR.TAG"), 10);
+    file(path.join(uv, "wheels/x.whl"), MB);
+    const old = Date.now() / 1000 - 30 * 3600;
+    for (const p of [path.join(uv, "wheels/x.whl"), path.join(uv, "wheels"), path.join(uv, "CACHEDIR.TAG"), uv]) fs.utimesSync(p, old, old);
+    const r = run("--cache", cache, "--need-gb", "0", "--on", dir, "--proc", proc);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(running), r.stdout);
+    assert.ok(fs.existsSync(uv), r.stdout);
+}));
+
 test("check.sh caps the shared build folder and checks the free space on both workers before building", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /^DISK_CAP_GB=25$/m);

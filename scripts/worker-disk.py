@@ -20,12 +20,13 @@ In this order:
   for the names in --dead (their run on the Mac has gone), never for those in --keep (their run is going), and
   others once nothing in them has changed for H hours (24), as check.sh does with its own folders.
 - Other build folders beside --target (the folder holding it, ~/.cache, or --cache DIR): any folder there with a
-  CACHEDIR.TAG at its top or one level down (cargo writes one into every target folder) that isn't --target, --locks
-  or a lock folder is a hand-made target, such as a worker's picture-run folder. One is removed once nothing in it
-  has changed for --stale-target-hours (12) and no process has a file or its working folder in it; then, while the
-  hand-made targets together pass --hand-cap-gb (30), the least recently used idle one goes. Three debug trees of
+  CACHEDIR.TAG beside a debug/ or release/ folder, at its top or one level down (a cargo target), that isn't
+  --target, --locks or a lock folder is a hand-made target, such as a worker's picture-run folder. One is removed once
+  nothing in it has changed for --stale-target-hours (12) and no process has a file, its working folder, its program
+  or a mapped library in it; then, while the hand-made targets together pass --hand-cap-gb (30), the least recently
+  used idle one goes, never one changed in the last hour. Three debug trees of
   the same workspace took 58 GB on the Linux disk and left it 33 GB free (2026-12-11). Whether a process uses one is
-  read from /proc; where there is none (Windows, the Mac), a folder changed in the last hour counts as in use.
+  read from /proc; a folder changed in the last hour counts as in use, with /proc or without.
 - Then, while the disk holding --on (or --target, or the current folder) has less than W GB free (--warn-gb, the
   Overlord's warn line) or N, removes the other BASE-<lock> folders, least recently used first, and fails with
   "disk low on NAME" (exit 3) unless N GB are free, so the run stops with the cause named and not with a build's
@@ -169,7 +170,8 @@ def recent(path, depth=3):
 
 
 def users(paths, proc="/proc"):
-    """{path: True when a process has a file open or its working folder under it}; None without /proc."""
+    """{path: True when a process has a file open, its working folder, its program or a mapped library under it};
+    None without /proc."""
     if not os.path.isdir(proc):
         return None
     roots = {os.path.realpath(p): p for p in paths}
@@ -177,7 +179,16 @@ def users(paths, proc="/proc"):
     for pid in os.listdir(proc):
         if not pid.isdigit():
             continue
-        links = [os.path.join(proc, pid, "cwd")]
+        links = [os.path.join(proc, pid, "cwd"), os.path.join(proc, pid, "exe")]
+        try:
+            with open(os.path.join(proc, pid, "maps")) as maps:   # a program's libraries, mapped from the folder
+                for line in maps:
+                    to = line.split(None, 5)[5].strip() if len(line.split(None, 5)) == 6 else ""
+                    for root, p in roots.items():
+                        if to.startswith(root + os.sep):
+                            found.add(p)
+        except (OSError, ValueError):
+            pass
         try:
             links += [os.path.join(proc, pid, "fd", fd) for fd in os.listdir(os.path.join(proc, pid, "fd"))]
         except OSError:
@@ -193,8 +204,15 @@ def users(paths, proc="/proc"):
     return {p: p in found for p in paths}
 
 
+def cargo_target(path):
+    """Whether path is a cargo target folder: cargo's CACHEDIR.TAG beside a debug/ or release/ folder (other tools,
+    such as uv, tag their caches too)."""
+    return os.path.isfile(os.path.join(path, "CACHEDIR.TAG")) and any(
+        os.path.isdir(os.path.join(path, n)) for n in ("debug", "release"))
+
+
 def hand_targets(cache, target, base):
-    """Folders in CACHE holding a CACHEDIR.TAG at their top or one level down, TARGET, BASE and BASE's lock folders
+    """Folders in CACHE that are a cargo target or hold one a level down, TARGET, BASE and BASE's lock folders
     left out."""
     if not cache or not os.path.isdir(cache):
         return []
@@ -209,13 +227,11 @@ def hand_targets(cache, target, base):
         if (not stat.S_ISDIR(st.st_mode) or is_link(st) or os.path.normcase(os.path.abspath(path)) in skip
                 or is_lock_folder(base, path)):
             continue
-        tagged = os.path.isfile(os.path.join(path, "CACHEDIR.TAG"))
-        if not tagged:
-            try:
-                tagged = any(os.path.isfile(os.path.join(path, n, "CACHEDIR.TAG")) for n in os.listdir(path))
-            except OSError:
-                pass
-        if tagged:
+        try:
+            roots = [path] + [os.path.join(path, n) for n in os.listdir(path)]
+        except OSError:
+            roots = [path]
+        if any(cargo_target(r) for r in roots):
             out.append(path)
     return out
 
@@ -228,7 +244,9 @@ def prune_hand_targets(machine, cache, target, base, stale_hours, cap_gb, now=No
         return
     busy = users(folders, proc)
     seen = {p: recent(p) for p in folders}
-    idle = (lambda p: not busy[p]) if busy is not None else (lambda p: now - seen[p] > 3600)
+    # Changed in the last hour counts as in use either way: between a build and the run of what it built nothing is
+    # open in the folder, and the worker's next step needs it (the Reviewer's case for the cap, HDM #386).
+    idle = lambda p: now - seen[p] > 3600 and (busy is None or not busy[p])
     for p in list(folders):
         if idle(p) and now - seen[p] > stale_hours * 3600:
             used = size(p)
