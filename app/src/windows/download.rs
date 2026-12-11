@@ -191,6 +191,8 @@ impl DownloadWindow {
             .flat_map(|s| s.split(SEPARATOR).map(String::from).collect::<Vec<_>>())
             .filter(|s| !s.is_empty())
             .collect();
+            // A torrent's peers always on a line of their own, so the tabs sit at one height on every system.
+            let peers_line = self.torrent.as_ref().is_some_and(|t| !t.line.is_empty());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::button(ui, &text("desktop.download.close")).on_hover_text(&text("desktop.download.close.hover")).clicked() {
                     action = Some(Action::Close);
@@ -202,7 +204,7 @@ impl DownloadWindow {
                         self.engine.stop_sharing(self.id);
                         self.read_at = None;
                     }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers));
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers, peers_line));
                     return;
                 }
                 let (label, hover) = if running {
@@ -216,7 +218,7 @@ impl DownloadWindow {
                 if toggle.on_hover_text(hover).on_disabled_hover_text(why).clicked() {
                     action = Some(if running { Action::Pause(self.id) } else { Action::Resume(self.id) });
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers, peers_line));
             });
         });
         ui.add_space(10.0);
@@ -697,14 +699,18 @@ fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths:
 }
 
 /// The numbers beside the percent: on one line when they fit, else broken after the last " · " that fits onto a
-/// second line, so a torrent's long line is never cut short (Linux's and Windows' fonts are wider, Spanish longer).
-fn numbers_label(ui: &mut Ui, parts: &[String]) {
+/// second line, so they're never cut short (Linux's and Windows' fonts are wider, Spanish longer). With `peers_line`
+/// (a torrent's) the last part, its peers, always goes on the second line.
+fn numbers_label(ui: &mut Ui, parts: &[String], peers_line: bool) {
     let color = theme::of(ui).secondary;
     let font = egui::TextStyle::Body.resolve(ui.style());
     let width = ui.available_width();
     let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), color).size().x <= width;
     let whole = parts.join(SEPARATOR);
-    let words = if parts.len() < 2 || fits(&whole) {
+    let words = if peers_line && parts.len() >= 2 {
+        let last = parts.len() - 1;
+        format!("{}\n{}", parts[..last].join(SEPARATOR), parts[last])
+    } else if parts.len() < 2 || fits(&whole) {
         whole
     } else {
         let mut first = 1;

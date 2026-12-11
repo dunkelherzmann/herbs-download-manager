@@ -2351,13 +2351,39 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
     if narrow {
         ctx.global_style_mut(|style| style.spacing.tooltip_width = response.rect.width().clamp(MENU_HOVER_MIN, wide));
     }
-    let clicked = response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked();
+    let clicked = hover_beside_menu(ui, response, &hover, &disabled).clicked();
     if narrow {
         ctx.global_style_mut(|style| style.spacing.tooltip_width = wide);
     }
     if clicked {
         *command = Some(c);
     }
+}
+
+/// A menu item's hover text beside its menu, level with the item: right of a context menu, left of the ☰ menu's
+/// (it's at the window's right edge), the other side where there's no room; never over the menu's own items (main-torrent.png). Read aloud as `on_hover_text`'s is.
+fn hover_beside_menu(ui: &Ui, response: egui::Response, hover: &str, disabled: &str) -> egui::Response {
+    if response.ctx.has_accesskit_node(response.id) {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            if node.description().is_none() {
+                node.set_description(hover);
+            }
+        });
+    }
+    let (tooltip, text) = if response.enabled() { (egui::Tooltip::for_enabled(&response), hover) } else { (egui::Tooltip::for_disabled(&response), disabled) };
+    // The menu's frame, at the item's height.
+    let margin = ui.style().spacing.menu_margin;
+    let across = ui.max_rect().x_range().expand(f32::from(margin.left.max(margin.right)));
+    let anchor = egui::Rect::from_x_y_ranges(across, response.rect.y_range());
+    let mut tooltip = tooltip;
+    // The ☰ menu sits at the window's right edge and opens its submenus to its left: its hovers go left first.
+    let (first, other) = if WRAP_HOVERS.get() { (egui::RectAlign::LEFT_START, &[egui::RectAlign::RIGHT_START]) } else { (egui::RectAlign::RIGHT_START, &[egui::RectAlign::LEFT_START]) };
+    tooltip.popup = tooltip.popup.anchor(anchor).align(first).align_alternatives(other);
+    tooltip.show(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.add(egui::Label::new(text));
+    });
+    response
 }
 
 thread_local! {
@@ -2432,19 +2458,25 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
     item(ui, Command::MoveTo, command);
     item(ui, Command::Note, command);
     ui.separator();
-    // Only on a sharing torrent (P19); its hover names the ratio the row will read.
-    if let [r] = rows
-        && let Some(ratio) = engine.torrent(r.id).filter(|t| t.sharing).map(|t| t.ratio)
-    {
+    // One torrent: no mirrors or connections of its own (§19 of Part I). While it shares, Stop Sharing takes the place
+    // of Resume and Pause (main-torrent.png), its hover naming the ratio the row will read (P19).
+    let torrent = match rows {
+        [r] => engine.torrent(r.id),
+        _ => None,
+    };
+    if let Some(ratio) = torrent.as_ref().filter(|t| t.sharing).map(|t| t.ratio) {
         let hover = fill(t::STOP_SHARING_HOVER, &[("ratio", &format!("{ratio:.1}"))]);
         menu_item_hover(ui, Command::StopSharing, f, s, None, Some(hover), command);
+    } else {
+        item(ui, Command::Resume, command);
+        item(ui, Command::Pause, command);
     }
-    item(ui, Command::Resume, command);
-    item(ui, Command::Pause, command);
     item(ui, Command::Restart, command);
-    ui.separator();
-    item(ui, Command::AddMirror, command);
-    if !rows.iter().any(|r| r.status == Status::Finished) {
+    if torrent.is_none() {
+        ui.separator();
+        item(ui, Command::AddMirror, command);
+    }
+    if torrent.is_none() && !rows.iter().any(|r| r.status == Status::Finished) {
         submenu(ui, t::CONNECTIONS, |ui| {
             item(ui, Command::AddConnection, command);
             item(ui, Command::RemoveConnection, command);

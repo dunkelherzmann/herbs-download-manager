@@ -1174,8 +1174,10 @@ Yet", dimmed. Open With ▸ lists the apps the system suggests for the file, the
 on Windows it ends with Choose Another App…, Windows' own "Open with" window. In the Linux Flatpak, which can't see the
 desktop's apps, it holds Choose an App…, the desktop's own app chooser.
 
-A sharing torrent's menu also has **Stop Sharing** after Description…'s separator; its hover text names the ratio the
-row will then read ("…it reads Finished · shared 0.4×").
+A torrent's menu has no Add Mirror… or Connections ▸ (it has peers, not mirrors). A sharing torrent's has **Stop
+Sharing** in place of Resume and Pause; its hover text names the ratio the row will then read ("…it reads Finished ·
+shared 0.4×"). A menu item's hover text shows beside the menu, level with the item (left of it where the screen ends),
+never over the menu's items.
 
 **Rename…** (F2 on Linux and Windows), **Move To…** and **Description…** are also in the Main Menu's Tasks; what they do is
 §4.1 of Part I. The description shows in the Description column (L11) and is found by the search (T10).
@@ -1247,8 +1249,8 @@ Opens for a download from the list (double-click or ⌘O). Its title is the file
 - **Buttons**: Resume / Pause (one toggling button), Close. Closing the window never stops the download.
 - **A torrent** (`design/desktop/mdm-features/torrent-details.svg`) has the tabs Info · Files · Peers · Trackers ·
   Options (no Connections or Mirrors; asked for one of those, it opens on Info). Its bar shows the pieces it has
-  (green, one mark per piece or run of pieces), and its header the core's transfer line (§19 of Part I), broken at a
-  " · " onto a second line when it doesn't fit beside the buttons, never cut short. **Info** adds Hash: with **Copy**, Pieces: "1,204 of 3,120" and Shared: "Shared 1.2 GB
+  (green, one mark per piece or run of pieces), and its header the core's transfer line (§19 of Part I) in two lines on every
+  system, the peers on the second ("1.4 GB / 3.8 GB · ↓ 2.1 MB/s · ↑ 180 KB/s", then "14 peers (3 sending)"). **Info** adds Hash: with **Copy**, Pieces: "1,204 of 3,120" and Shared: "Shared 1.2 GB
   · ratio 0.31". **Files** is New Download's tree with a Progress column ("47%", its bar green once the file is all there, "Skipped"
   for a file not chosen); its
   boxes choose files while it runs, and unticking the last one is refused ("Tick at least one file"). **Peers** lists

@@ -86,9 +86,7 @@ pub fn files(ui: &mut Ui, view: &TorrentView, state: &mut State) -> Option<Vec<u
     let nodes = tree(&files);
     let chosen = chosen_of(view);
     let have: Progress = view.files.iter().map(|f| (f.index, f.have)).collect();
-    let room = ui.available_height() - if state.choose_error.is_some() { 30.0 } else { 0.0 };
-    // Ends on a whole line, not one cut in half.
-    let height = files_tree::whole_lines_height(ui, room);
+    let height = ui.available_height() - if state.choose_error.is_some() { 30.0 } else { 0.0 };
     let changed = files_tree::show(ui, "torrent files", &nodes, &chosen, &mut state.folders, Some(&have), height);
     if let Some(e) = &state.choose_error {
         ui.add_space(8.0);

@@ -60,14 +60,6 @@ pub fn fitted_height(ui: &Ui, nodes: &[Node], folders: &Folders, most: usize) ->
     (shown.len().clamp(1, most.max(1)) + 1) as f32 * (LINE + spacing) - spacing + 2.0
 }
 
-/// The tallest tree that fits in `room` and ends on a whole line (the Files tab's).
-pub fn whole_lines_height(ui: &Ui, room: f32) -> f32 {
-    let spacing = ui.spacing().item_spacing.y;
-    let pitch = LINE + spacing;
-    let lines = (((room - 2.0 + spacing) / pitch).floor() - 1.0).max(1.0);
-    (lines + 1.0) * pitch - spacing + 2.0
-}
-
 /// Draws the tree in `height`; returns the files chosen once a box was ticked or unticked.
 pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &mut Folders, progress: Option<&Progress>, height: f32) -> Option<Vec<usize>> {
     let p = theme::of(ui);
@@ -82,11 +74,23 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
         let left = ui.cursor().left();
         let mut band = egui::Rect::NOTHING;
         let mut drawn = Vec::new();
-        let mut table = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false).cell_layout(Layout::left_to_right(Align::Center));
+        // The table only as tall as its whole lines: the frame goes on to the bottom, no line is cut in half.
+        let spacing = ui.spacing().item_spacing.y;
+        let pitch = LINE + spacing;
+        let whole = ((((ui.available_height() + spacing) / pitch + 0.01).floor() - 1.0).max(1.0) + 1.0) * pitch - spacing;
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), whole))));
+        // The stripes reach the frame's line, never over it (`widgets::framed`'s margin is 4 by 1).
+        child.set_clip_rect(ui.max_rect().expand2(vec2(4.0, 1.0)).intersect(ui.clip_rect()));
+        // Scrolling (and room for its bar) only when the lines don't all fit, so the stripes run to the frame.
+        let scrolls = shown.len() as f32 * pitch - spacing > whole - pitch + 0.5;
+        let mut table = TableBuilder::new(&mut child).id_salt(id).striped(true).auto_shrink(false).vscroll(scrolls).cell_layout(Layout::left_to_right(Align::Center));
         let size_width = 84.0;
         let bar_width = if progress.is_some() { 170.0 } else { 0.0 };
-        table = table.column(Column::exact((width - size_width - bar_width).max(120.0))).column(Column::exact(size_width));
+        table = table.column(Column::exact((width - size_width - bar_width).max(120.0)));
+        // The last column takes what's left, so the stripes run to the frame.
         if progress.is_some() {
+            table = table.column(Column::exact(size_width)).column(Column::remainder());
+        } else {
             table = table.column(Column::remainder());
         }
         let mut titles = vec![crate::text::text("torrentWindow.name"), crate::text::text("torrentWindow.size")];
