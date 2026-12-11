@@ -1106,12 +1106,14 @@ mod tests {
         assert_eq!(requests, 1, "the directory isn't fetched");
     }
 
-    /// Three files of 1,000 bytes, the first and last stored, and the pick of those two.
+    /// Five files of 1,000 bytes, every other one stored, and the pick of the third and fifth: two stored records,
+    /// neither at the zip's start.
     async fn picked() -> (Vec<u8>, Pick) {
-        let zip = zip_of(&["a.txt", "b.txt", "c.txt"], 1000, false);
+        let zip = zip_of(&["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"], 1000, false);
         let listing = list_served(&zip, |_| Answer::Part).await.0.unwrap();
-        let pick = listing.pick(&[0, 2]);
+        let pick = listing.pick(&[2, 4]);
         assert_eq!(pick.ranges.len(), 2);
+        assert!(pick.ranges[0].0 > 0);
         (zip, pick)
     }
 
