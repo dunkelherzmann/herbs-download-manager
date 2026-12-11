@@ -24,8 +24,8 @@ hdm_on_phone || sh ../scripts/emulator.sh >/dev/null
 hdm_device
 # The older lock stays while copies of this script from before slot.py may still run in other worktrees.
 # A phone run has a lock of its own, so the phone and the emulator can each run one at once.
-lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-emulator.lock"
-if hdm_on_phone; then lock="${HDM_CACHE:-$HOME/Library/Caches}/hdm-test-phone.lock"; fi
+lock="${HDM_CACHE:?env.sh sets it}/hdm-test-emulator.lock"
+if hdm_on_phone; then lock="$HDM_CACHE/hdm-test-phone.lock"; fi
 until mkdir "$lock" 2>/dev/null; do
     # A lock whose run has gone (killed) is taken over.
     if [ -f "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -rf "$lock"; continue; fi

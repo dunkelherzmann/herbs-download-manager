@@ -291,7 +291,7 @@
   `relaunch()`.
 - **Debug pictures go stale**: the app's external files folder is wiped with the app, and a reinstalled app can't
   overwrite pictures an earlier install left in shared Download, so stale pictures read as new. Delete the folder over adb before each run, and check the clock in the picture.
-- **Driving the emulator by hand**: hold `~/Library/Caches/hdm-test-emulator.lock` the way `test-app.sh` does (mkdir,
+- **Driving the emulator by hand**: hold `~/Library/Application Support/hdm-android/hdm-test-emulator.lock` (env.sh's `HDM_CACHE`; not `~/Library/Caches`, which a cleaner app empties) the way `test-app.sh` does (mkdir,
   and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
   fixed coordinates.
 - **The published APK and its key** (2026-12-09): `scripts/release.sh` builds `assembleRelease` on the Mac and

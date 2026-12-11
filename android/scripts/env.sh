@@ -45,9 +45,12 @@ MINGW*|MSYS*)
 *)
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
     export ANDROID_HOME="$HOME/Library/Android/sdk"
-    export HDM_ABI="${HDM_ABI:-arm64-v8a}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="$HOME/Library/Caches"
+    # Locks and the emulator's arguments are state, not cache: a cleaner app emptied ~/Library/Caches three times
+    # (2026-12-07, 12-08, 12-11), and a lock that vanishes mid-run lets a second run onto the emulator.
+    export HDM_ABI="${HDM_ABI:-arm64-v8a}" HDM_AVD="${HDM_AVD:-hdm-test}" HDM_CACHE="$HOME/Library/Application Support/hdm-android"
     ;;
 esac
+mkdir -p "$HDM_CACHE"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 # The device adb and Gradle use (ANDROID_SERIAL): the test emulator $HDM_AVD when it runs (hdm-play may run beside it

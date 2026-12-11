@@ -199,7 +199,7 @@ function mutants(count, { withSlot = true, branch = false, pushed = false, worke
             name: path.basename(repo), head: git("rev-parse", "HEAD").stdout.toString().trim(), status: run.status, out: run.stdout + run.stderr, log: read(log), left,
             windowsLeft: (() => { try { return fs.readFileSync(path.join(repo, ".build/mutants/windows-left.log"), "utf8"); } catch { return ""; } })(),
             kept: (() => {
-                const k = path.join(home, "Library/Logs/hdm-mutants");
+                const k = path.join(home, "Library/Application Support/hdm-mutants");
                 if (!fs.existsSync(k)) return [];
                 return fs.readdirSync(k).map((name) => ({ name, files: fs.readdirSync(path.join(k, name)).sort(), windowsLeft: fs.existsSync(path.join(k, name, "windows-left.log")) ? fs.readFileSync(path.join(k, name, "windows-left.log"), "utf8") : "" }));
             })(),
@@ -586,11 +586,11 @@ test("a worker whose checkout is gone leaves at once, naming it, and logs what i
     assert.match(r.out, /mutants: windows left the run: its checkout C:\\Users.*\\Temp\\hdm-mutants-[\w-]+ is gone \(chunk \d+\/12 goes back; what was there and git worktree list: .*windows-left\.log\)/);
     assert.match(r.windowsLeft, /mutants: checkout gone: C:\\Users.*\\Temp\\hdm-mutants-[\w-]+/);
     assert.match(r.windowsLeft, /worktree list: main only/);
-    // The left log outlives the worktree: a copy goes under ~/Library/Logs/hdm-mutants/<branch>-<time>/.
+    // The left log outlives the worktree: a copy goes under ~/Library/Application Support/hdm-mutants/<branch>-<time>/ (a cleaner app empties ~/Library/Logs).
     assert.equal(r.kept.length, 1, JSON.stringify(r.kept));
     assert.deepEqual(r.kept[0].files, ["run.log", "windows-left.log"]);
     assert.match(r.kept[0].windowsLeft, /mutants: checkout gone: /);
-    assert.match(r.out, /mutants: the workers' left logs are kept in .*Library\/Logs\/hdm-mutants\//);
+    assert.match(r.out, /mutants: the workers' left logs are kept in .*Library\/Application Support\/hdm-mutants\//);
 });
 
 test("each worker's chunk first checks its checkout is there, and lists the folders and worktrees when not", () => {

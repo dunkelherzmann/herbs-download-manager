@@ -588,7 +588,7 @@ if [ -n "$lanes" ]; then
     echo "mutants: chunks:${tally#,}"
     # A worker's left log says why it left; the worktree holding it goes once its PR merges, so a copy is kept.
     if ls "$OUT"/*-left.log >/dev/null 2>&1; then
-        keep="${MUTANTS_KEEP:-$HOME/Library/Logs/hdm-mutants}/$(printf '%s' "${branch:-run}" | tr / -)-$(date +%Y%m%d-%H%M%S)"
+        keep="${MUTANTS_KEEP:-$HOME/Library/Application Support/hdm-mutants}/$(printf '%s' "${branch:-run}" | tr / -)-$(date +%Y%m%d-%H%M%S)"
         mkdir -p "$keep" && cp "$OUT"/*-left.log "$OUT/run.log" "$keep/" && echo "mutants: the workers' left logs are kept in $keep"
     fi
 fi
