@@ -523,6 +523,7 @@ mod tests {
         assert!(said("{language: 1}").ends_with("a key isn't in quotes)."));
         assert!(said("{\"language.code\": \"de\"").ends_with("the file ends too soon)."));
         assert!(!said("{\"a\": \"b\" \"c\"}").contains('`'));
+        assert!(said("{\"a\": [\"b\" \"c\"]}").ends_with("a comma or a closing } is missing)."), "a list missing its comma");
         assert!(import(&dir, "[1, 2]").is_err());
         assert_eq!(import(&dir, r#"{"status.waiting": "x"}"#).unwrap_err(), text("language.error.code"));
         assert_eq!(import(&dir, r#"{"language.code": "en", "status.waiting": "x"}"#).unwrap_err(), text("language.error.english"));
