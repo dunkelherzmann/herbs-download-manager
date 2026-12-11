@@ -4,6 +4,7 @@
     worker-disk.py --machine NAME --need-gb N [--on PATH]
                    [--target DIR --cap-gb C [--locks BASE [--keep-locks A,B] [--max-locks M] [--warn-gb W]]]
                    [--sweep DIR --prefix P [--keep A,B] [--dead C,D] [--stale-hours H]]
+                   [--cache DIR] [--stale-target-hours H] [--hand-cap-gb G]
 
 In this order:
 - --target: a build folder over C GB is removed whole, so the next build starts cold. check.sh's shared
@@ -18,6 +19,15 @@ In this order:
 - --sweep: removes DIR's entries named P<name>, P<name>.out, .diff or .tmp that a mutants run left behind: at once
   for the names in --dead (their run on the Mac has gone), never for those in --keep (their run is going), and
   others once nothing in them has changed for H hours (24), as check.sh does with its own folders.
+- Other build folders beside --target (the folder holding it, ~/.cache, or --cache DIR): a cargo target there
+  (CACHEDIR.TAG beside a debug/ or release/ folder) at a folder's top or one level down, other than --target,
+  --locks or a lock folder, is a hand-made target, such as a worker's picture-run folder; a nested one goes alone,
+  never the folder around it. One is removed once nothing in it has changed for --stale-target-hours (12) and no
+  process has a file, its working folder, its program or a mapped library in it; then, while the hand-made targets
+  together pass --hand-cap-gb (30), the least recently used idle one goes, never one changed in the last hour.
+  Three debug trees of the same workspace took 58 GB on the Linux disk and left it 33 GB free (2026-12-11). Whether
+  a process uses one is read from /proc (a process the worker's user can't inspect is not seen, so the hour and
+  12 h floors are the guard against it); a folder changed in the last hour counts as in use, with /proc or without.
 - Then, while the disk holding --on (or --target, or the current folder) has less than W GB free (--warn-gb, the
   Overlord's warn line) or N, removes the other BASE-<lock> folders, least recently used first, and fails with
   "disk low on NAME" (exit 3) unless N GB are free, so the run stops with the cause named and not with a build's
@@ -138,6 +148,139 @@ def last_used(path):
         return 0
 
 
+def recent(path, depth=3):
+    """The newest time of path and the folders and files up to DEPTH levels under it: cargo adds files to
+    debug/deps and debug/.fingerprint at every build, so their folders' times move, without a walk of 20 GB."""
+    best = 0
+    level = [path]
+    for _ in range(depth + 1):
+        nxt = []
+        for p in level:
+            try:
+                st = os.lstat(p)
+            except OSError:
+                continue
+            best = max(best, st.st_mtime)
+            if stat.S_ISDIR(st.st_mode) and not is_link(st):
+                try:
+                    nxt += [os.path.join(p, n) for n in os.listdir(p)]
+                except OSError:
+                    pass
+        level = nxt
+    return best
+
+
+def users(paths, proc="/proc"):
+    """{path: True when a process has a file open, its working folder, its program or a mapped library under it};
+    None without /proc."""
+    if not os.path.isdir(proc):
+        return None
+    roots = {os.path.realpath(p): p for p in paths}
+    found = set()
+    for pid in os.listdir(proc):
+        if not pid.isdigit():
+            continue
+        links = [os.path.join(proc, pid, "cwd"), os.path.join(proc, pid, "exe")]
+        try:
+            with open(os.path.join(proc, pid, "maps")) as maps:   # a program's libraries, mapped from the folder
+                for line in maps:
+                    to = line.split(None, 5)[5].strip() if len(line.split(None, 5)) == 6 else ""
+                    for root, p in roots.items():
+                        if to.startswith(root + os.sep):
+                            found.add(p)
+        except (OSError, ValueError):
+            pass
+        try:
+            links += [os.path.join(proc, pid, "fd", fd) for fd in os.listdir(os.path.join(proc, pid, "fd"))]
+        except OSError:
+            pass
+        for link in links:
+            try:
+                to = os.readlink(link)
+            except OSError:
+                continue
+            for root, p in roots.items():
+                if to == root or to.startswith(root + os.sep):
+                    found.add(p)
+    return {p: p in found for p in paths}
+
+
+def is_link_path(path):
+    try:
+        return is_link(os.lstat(path))
+    except OSError:
+        return True
+
+
+def cargo_target(path):
+    """Whether path is a cargo target folder: cargo's CACHEDIR.TAG beside a debug/ or release/ folder (other tools,
+    such as uv, tag their caches too)."""
+    return os.path.isfile(os.path.join(path, "CACHEDIR.TAG")) and any(
+        os.path.isdir(os.path.join(path, n)) for n in ("debug", "release"))
+
+
+def hand_targets(cache, target, base):
+    """The cargo targets in CACHE: its folders that are one, or the ones a level down inside them (that inner folder
+    alone), TARGET, BASE and BASE's lock folders
+    left out."""
+    if not cache or not os.path.isdir(cache):
+        return []
+    skip = {os.path.normcase(os.path.abspath(p.rstrip("/\\"))) for p in (target, base) if p}
+    out = []
+    for entry in sorted(os.listdir(cache)):
+        path = os.path.join(cache, entry)
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue
+        if (not stat.S_ISDIR(st.st_mode) or is_link(st) or os.path.normcase(os.path.abspath(path)) in skip
+                or is_lock_folder(base, path)):
+            continue
+        if cargo_target(path):
+            out.append(path)
+            continue
+        try:
+            inner = sorted(os.listdir(path))
+        except OSError:
+            continue
+        # Only the target goes, never the folder around it: a checkout, sources or results may sit beside it.
+        out += [os.path.join(path, n) for n in inner if not is_link_path(os.path.join(path, n))
+                and cargo_target(os.path.join(path, n))]
+    return out
+
+
+def prune_hand_targets(machine, cache, target, base, stale_hours, cap_gb, now=None, proc="/proc"):
+    """Removes idle hand-made targets that are stale, then the least recently used idle ones over CAP_GB in all."""
+    now = now or time.time()
+    folders = hand_targets(cache, target, base)
+    if not folders:
+        return
+    busy = users(folders, proc)
+    seen = {p: recent(p) for p in folders}
+    # Changed in the last hour counts as in use either way: between a build and the run of what it built nothing is
+    # open in the folder, and the worker's next step needs it (the Reviewer's case for the cap, HDM #386).
+    idle = lambda p: now - seen[p] > 3600 and (busy is None or not busy[p])
+    for p in list(folders):
+        if idle(p) and now - seen[p] > stale_hours * 3600:
+            used = size(p)
+            left = remove(p)
+            folders.remove(p)
+            print("worker-disk: %s removed %s (%s), a build folder unchanged for %d h and in no process's use%s" % (
+                machine, p, gb(used), (now - seen[p]) // 3600, "; %d entries couldn't be removed" % left if left else ""))
+    sizes = {p: size(p) for p in folders}
+    total = sum(sizes.values())
+    for p in sorted(folders, key=lambda p: seen[p]):
+        if total <= cap_gb * GB:
+            break
+        if not idle(p):
+            continue
+        left = remove(p)
+        total -= sizes[p]
+        print("worker-disk: %s removed %s (%s), the least recently used idle build folder, while the hand-made ones "
+              "passed their %g GB cap%s" % (machine, p, gb(sizes[p]), cap_gb,
+                                            "; %d entries couldn't be removed" % left if left else ""))
+
+
 def names(text):
     return {n for n in (text or "").split(",") if n}
 
@@ -162,6 +305,10 @@ def main():
     p.add_argument("--keep")
     p.add_argument("--dead")
     p.add_argument("--stale-hours", type=float, default=24)
+    p.add_argument("--cache")
+    p.add_argument("--stale-target-hours", type=float, default=12)
+    p.add_argument("--hand-cap-gb", type=float, default=30)
+    p.add_argument("--proc", default="/proc", help=argparse.SUPPRESS)  # tests stand in a fake /proc
     a = p.parse_args()
     if (a.target is None) != (a.cap_gb is None):
         p.error("--target and --cap-gb go together")
@@ -196,6 +343,9 @@ def main():
             print("worker-disk: %s removed %s, over the %d lock folders kept (least recently used first)%s" % (
                 a.machine, path, a.max_locks, "; %d entries couldn't be removed" % left if left else ""))
         del locks[room:]
+
+    cache = a.cache or (os.path.dirname(os.path.abspath(a.target.rstrip("/\\"))) if a.target else None)
+    prune_hand_targets(a.machine, cache, a.target, a.locks, a.stale_target_hours, a.hand_cap_gb, proc=a.proc)
 
     if a.sweep and os.path.isdir(a.sweep):
         keep, dead = names(a.keep), names(a.dead)

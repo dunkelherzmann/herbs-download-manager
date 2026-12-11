@@ -12,6 +12,7 @@ use hd_core::addflow::PendingLink;
 use hd_core::format;
 use hd_core::links::{LinkColumn, LinkRow};
 use hd_core::manager::{Manager, Probe};
+use hd_core::media::played;
 use hd_core::media::scan::{Kind as Found, Scan};
 
 use super::Action;
@@ -49,6 +50,8 @@ pub struct Item {
 enum Answer {
     Probe(Result<Probe, String>),
     Scan(Result<Scan, String>),
+    /// What a YouTube link's page said about its video (the bridge's line), if it played it.
+    Video(Option<String>),
 }
 
 pub struct AddLinks {
@@ -63,6 +66,8 @@ pub struct AddLinks {
     /// Links still to ask about, and the questions out.
     queue: Vec<String>,
     asking: Vec<(String, Job<Answer>)>,
+    /// The pages whose player was run out of sight already: their second scan's answer is final.
+    played: HashSet<String>,
     /// A beep is due (nothing new was added, or nothing is ticked): the main window plays it.
     pub beep: bool,
     /// The height of everything below the list's top but the list itself (its frame, the ticks, Save to and the
@@ -82,6 +87,7 @@ impl AddLinks {
             sort: None,
             queue: Vec::new(),
             asking: Vec::new(),
+            played: HashSet::new(),
             beep: false,
             around_list: None,
         };
@@ -127,6 +133,13 @@ impl AddLinks {
             let url = self.queue.remove(0);
             let manager = self.manager.clone();
             let u = url.clone();
+            // A YouTube link isn't read as a page: its video's page is opened out of sight (§15).
+            if hd_core::media::youtube::video_id(&url).is_some() {
+                self.set_size_text(&url, &text("desktop.add.lookingVideo"), Known::Scanning);
+                let answer = crate::webview::describe(&u);
+                self.asking.push((url, Job::spawn(ctx, move || Answer::Video(answer.recv().ok().flatten()))));
+                continue;
+            }
             self.asking.push((url, Job::spawn(ctx, move || Answer::Probe(manager.probe(&u)))));
         }
         for (url, answer) in crate::work::answers(&mut self.asking) {
@@ -156,7 +169,31 @@ impl AddLinks {
                     }
                     self.resort();
                 }
-                Answer::Scan(scanned) => self.replace_page(&url, scanned),
+                // No video, audio or stream in its text (its pictures don't count): its player may build the address
+                // only while it runs, so the page is run out of sight and what it played is checked.
+                Answer::Scan(Ok(scan)) if needs_player(&scan) && !self.played.contains(&url) => {
+                    self.played.insert(url.clone());
+                    self.set_size_text(&url, &text("desktop.add.lookingPlayer"), Known::Scanning);
+                    let manager = self.manager.clone();
+                    let (u, seen) = (url.clone(), crate::webview::played(&url));
+                    self.asking.push((
+                        url,
+                        Job::spawn(ctx, move || {
+                            let seen: Vec<_> = seen.recv().unwrap_or_default().iter().filter_map(|j| played::parse(j)).collect();
+                            if seen.is_empty() {
+                                return Answer::Scan(Ok(scan));
+                            }
+                            Answer::Scan(manager.scan_page_given(&u, hd_core::media::scan::Given { played: played::picked(&seen), ..Default::default() }))
+                        }),
+                    ));
+                }
+                Answer::Scan(scanned) => self.replace_page(&url, scanned, text("desktop.add.nothingOnPage")),
+                Answer::Video(line) => {
+                    let quality = self.manager.settings().stream_choice().quality;
+                    let found = line.as_deref().and_then(|l| hd_core::media::youtube::found(l, quality));
+                    let scan = Scan { title: String::new(), found: found.into_iter().collect() };
+                    self.replace_page(&url, Ok(scan), hd_core::media::youtube::why_not(line.as_deref()));
+                }
             }
         }
         if !self.asking.is_empty() {
@@ -173,7 +210,7 @@ impl AddLinks {
 
     /// A page's row gives way to what was found on it, each ticked; with nothing found, or unread, it stays unticked
     /// and says so.
-    fn replace_page(&mut self, url: &str, scanned: Result<Scan, String>) {
+    fn replace_page(&mut self, url: &str, scanned: Result<Scan, String>, nothing: String) {
         match scanned {
             Ok(scan) if !scan.found.is_empty() => {
                 let Some(at) = self.items.iter().position(|i| i.url == url) else { return };
@@ -205,7 +242,7 @@ impl AddLinks {
             }
             result => {
                 let text = match result {
-                    Ok(_) => text("desktop.add.nothingOnPage"),
+                    Ok(_) => nothing,
                     Err(e) => text_with("desktop.add.pageError", &[("error", &e)]),
                 };
                 for item in self.items.iter_mut().filter(|i| i.url == url) {
@@ -483,6 +520,11 @@ impl AddLinks {
 }
 
 /// The last part of a link's path, until its server says the real name.
+/// Whether a page's scan found no video, audio or stream (its pictures and documents don't count).
+fn needs_player(scan: &Scan) -> bool {
+    !scan.found.iter().any(|f| matches!(f.kind, Found::Stream | Found::Video | Found::Audio))
+}
+
 fn name_of(url: &str) -> String {
     url.trim_end_matches('/').rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(url).to_string()
 }

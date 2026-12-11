@@ -12,5 +12,12 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "mcp__visualize",
+      "Workflow",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c"
+    ]
   }
 }

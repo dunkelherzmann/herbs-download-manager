@@ -163,7 +163,7 @@ claude mcp add herbs-download-manager -- \
 
 ## On Android
 
-<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/list-thumbnails-dark.png"><img src="design/android/list-thumbnails.png" alt="Herb's Download Manager on an Android phone: the Downloads list with Search at the top, All, Downloading, Paused and Finished chips, thumbnails of a song, a video and a picture, and a bottom row with New download, Start queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
+<table align="right"><tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="design/android/readme-downloads-dark.png"><img src="design/android/readme-downloads.png" alt="Herb's Download Manager on an Android phone: the Downloads list with a Linux ISO downloading at 8 MB/s, a podcast episode paused partway, a backup archive waiting in the queue, and two photos, a video, a song, an app and two documents finished, with thumbnails for the photos, video and song, above a bottom row with New download, Stop queue, Browser, Tabs and the main menu" width="220"></picture></td></tr></table>
 
 The Android app shares the desktop app's Rust core: the same engine, mirrors, queue, streams and browser extension.
 Its screens follow the best phone download managers and browsers, not the desktop window.
@@ -213,7 +213,8 @@ This installs the GNOME runtime from Flathub if you don't already have it.
 
 To use it without installing, take `Herbs-Download-Manager-<version>-Linux-x86_64.tar.gz` instead (glibc 2.39 or
 later, such as Ubuntu 24.04, Fedora 40 or Debian 13), extract it and run `herbs-download-manager` from its folder. Keep
-`hdm` beside it: it's what the browser extension talks to.
+`hdm` and `hdm-pages` beside it: `hdm` is what the browser extension talks to, and `hdm-pages` opens YouTube links and
+pages' players out of sight (it needs WebKitGTK 6.0).
 
 ### Windows
 

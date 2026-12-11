@@ -9,9 +9,14 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
 cargo build --release --locked -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm 2>/dev/null \
     || cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
+# hdm-pages, a project of its own (it links WebKitGTK), into the same target folder.
+cargo build --release --locked --manifest-path app/pages/Cargo.toml --target-dir "${CARGO_TARGET_DIR:-target}" 2>/dev/null \
+    || cargo build --release --manifest-path app/pages/Cargo.toml --target-dir "${CARGO_TARGET_DIR:-target}"
 T="${CARGO_TARGET_DIR:-target}/release"
 install -Dm755 "$T/herbs-download-manager" "$PREFIX/bin/herbs-download-manager"
 install -Dm755 "$T/hdm" "$PREFIX/bin/hdm"
+# Pages out of sight (Part II §15): WebKitGTK, in a program of its own beside the app.
+install -Dm755 "$T/hdm-pages" "$PREFIX/bin/hdm-pages"
 mkdir -p "$PREFIX/share/applications"
 sed -e "s/^Icon=.*/Icon=$ID/" -e 's/^Categories=.*/Categories=Network;FileTransfer;/' \
     -e 's/^Exec=.*/Exec=herbs-download-manager/' -e '/^MimeType=/d' -e '/^#/d' \

@@ -33,7 +33,7 @@ tar -xzf Herbs-Download-Manager-VERSION-Linux-x86_64.tar.gz
 herbs-download-manager-VERSION/herbs-download-manager
 ```
 
-Keep `herbs-download-manager` and `hdm` in the same folder, because `hdm` is what the browser extension talks to.
+Keep `herbs-download-manager`, `hdm` and `hdm-pages` in the same folder: `hdm` is what the browser extension talks to, and `hdm-pages` opens YouTube links and pages' players out of sight (it needs WebKitGTK 6.0).
 
 **Windows** (10 or 11, 64-bit): the files aren't code-signed, so the simplest way is the install script. Open PowerShell as administrator (right-click Start ▸ **Terminal (Admin)**) and paste:
 

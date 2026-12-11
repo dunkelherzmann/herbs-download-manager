@@ -19,6 +19,20 @@ pub const OS: egui::os::OperatingSystem = if cfg!(target_os = "macos") {
     egui::os::OperatingSystem::Nix
 };
 
+/// The pictures' wgpu setup: egui_kittest's own, without wgpu's DEBUG flag (on by default in a debug build), which turns
+/// on Vulkan's debug_utils and names every buffer and layout through the loader. With tests drawing on many threads at
+/// once, the GNOME 49 SDK's Vulkan loader (1.4.321) crashed in vkSetDebugUtilsObjectNameEXT (SIGSEGV in settings,
+/// add and window, 7 cores, 2026-12-10). The names only help a graphics debugger. Linux only: on DX12 the flag also
+/// changes how shaders are compiled, and without it GitHub's Windows runner drew the Add window's batch pictures one
+/// pixel off (#389), so the Mac and Windows keep egui_kittest's setup as it is.
+pub fn wgpu_setup() -> eframe::egui_wgpu::WgpuSetup {
+    let mut setup = egui_kittest::wgpu::default_wgpu_setup();
+    if let (true, eframe::egui_wgpu::WgpuSetup::CreateNew(new)) = (cfg!(target_os = "linux"), &mut setup) {
+        new.instance_descriptor.flags.remove(eframe::wgpu::InstanceFlags::DEBUG);
+    }
+    setup
+}
+
 pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
 
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.

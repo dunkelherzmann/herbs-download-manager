@@ -14,11 +14,13 @@ android/*/build/
 android/*/.gradle/
 android/*/.kotlin/
 android/*/local.properties
-# The Android mockups are in design/android/phone (its own .gitignore keeps only the SVGs). list-thumbnails.png and
-# list-thumbnails-dark.png are ShotsTest's pictures of the Downloads list, kept for the README.
+# The Android mockups are in design/android/phone (its own .gitignore keeps only the SVGs). list-thumbnails(-dark).png
+# and readme-downloads(-dark).png are ShotsTest's pictures of the Downloads list; the README shows readme-downloads.
 design/android/*.png
 !design/android/list-thumbnails.png
 !design/android/list-thumbnails-dark.png
+!design/android/readme-downloads.png
+!design/android/readme-downloads-dark.png
 # Pictures Herbert sends as inspiration hold other people's pages: never in git.
 design/android/inspiration/
 # The desktop mockups' PNGs are rendered from their SVGs (sh design/desktop/render.sh).

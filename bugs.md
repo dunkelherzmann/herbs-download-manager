@@ -1037,3 +1037,55 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] **Torrents: a download's own speed limit never reached a torrent** (*found in testing* 2026-12-10, #369's pictures). A Debian netinst ran at 66 MB/s under a 2 MB/s limit: librqbit takes a torrent's limit only when it is added, so a running torrent is now added again with the new limit (its pieces on disk are checked again).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **Torrents: a paused torrent whose limit changed never started again on Resume** (*found in testing* 2026-12-10, #369's pictures). Changing the limit adds it anew, paused, and its pieces are checked; a Resume during that check did nothing in librqbit, so it stayed at "Connecting" with no peers. Resume now waits for the check to end.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Android torrents: zero and small figures read "0 bytes/s" where torrent apps write "0 B/s"** (*found in review* 2026-12-10, #369's Designer round 3; low). The Peers tab repeats "↑ 0 bytes/s" on every row and Files shows "0 bytes / 500 KB"; the core's size wording spells out bytes everywhere, so a change there touches every platform.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android torrents: the screen's bar is plain progress, not the mockup's piece map** (*found in review* 2026-12-10, #369's Designer round 3; low). design/android/mdm-features torrent-files and torrent-options draw the pieces that are in, like the list's parts bar; the core would have to give the torrent's piece map.
+  - [ ] Android
+- [x] **Torrents: a Pause in the instant a re-added torrent's check ends can be undone** (*found in review* 2026-12-10, #369's Reviewer; GitHub's macOS runner hit it, Pause failing with "already paused"). Resume during the check leaves a task that starts the torrent once the check ends; librqbit's pause on a torrent already Paused sets no flag, so a Pause landing between the check's end and that task's start (microseconds) is lost and it runs while its row says Paused (`Engine::resume`, `core/src/torrent/mod.rs`). Now a hold flag of our own on `Torrent`, set by Pause and read by that task, keeps it paused.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] **Torrents: a torrent paused during its check keeps a task polling every 100 ms until it is resumed or removed** (*found in review* 2026-12-10, #369's Reviewer; low). Harmless (it ends on Remove, and a second one's unpause fails quietly), but it should end on Pause.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] **Android torrents: the Info tab's rows with a copy button stand further apart** (*found in review* 2026-12-10, #369's Designer round 5; low). The 40 dp Copy info hash button makes an 18 dp gap where the other rows have 12 dp, and Stop sharing has the same wider gap above it.
+  - [ ] Android
+- [ ] **Android torrents: pictures of the error and edge states** (*found in review* 2026-12-10, #369's Designer round 5; low). ShotsTest has none of Files after unticking the last file ("use Remove instead"), the sheet with Save to in red for a torrent already there, the sheet with no file ticked, or a long-press tooltip (Copy info hash), light and dark, at 1.3 too.
+  - [ ] Android
+- [ ] **A sidebar row's grey count is faint when the row is selected** (*found in review* 2026-12-10, #372's Reviewer; low). The count (and an empty row's title) is drawn in the secondary grey on the selection's tint: about 3.3–3.4:1 in light and 3.3–4.4:1 in dark on every system, and 4.2–4.4:1 on a hovered row in light on the Mac and Windows, under the 4.5:1 small text needs (`sidebar_row`, `app/src/main_window.rs`). Drawing them in the label colour on a selected or hovered row would reach 8:1 or more.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #372; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
+  - [ ] Mac
+- [ ] **Settings ▸ Browser: the empty File types line wraps on Linux and Windows** (*found by the Designer* 2026-12-10, #372; low). "No file types yet: no download is taken over" leaves "over" alone on a second line there; the Mac keeps it on one. Main had it before #372.
+  - [ ] Linux
+  - [ ] Windows
+- [ ] 2026-12-10: **Android: every settings change puts the torrent settings back to their defaults.** *Found in review* (N1, reading `ffi/src/lib.rs`). `From<Settings> for core Settings` fills the fields the phone's Settings doesn't carry with `..Default()`, and `set_settings` keeps `takeover`, `open_at_login`, `updates` and the retry schedule from the kept settings but not `torrents`, so S25, S26 and the listening port go back to their defaults whenever any Android setting changes. Nothing shows it yet, as Android has no torrent settings. Fix: keep `torrents` there too, with a test that a change of another setting leaves it alone.
+  - [ ] Android
+- [x] 2026-12-10: **Mac light: small red error text is too faint to read easily.** (#372) *Found in review* (the Designer, checking #375). The Mac's light palette uses macOS's red #FF383C for error text, and on white a 13 px line measures 3.57:1, under the 4.5:1 text needs; Mac dark (4.86:1), Windows (5.66:1) and Linux (6.11:1) pass. Every error line under a field on the Mac shares it (Secure DNS's "Couldn't reach …", the extension folder's, Open at login's). Fix: a darker red for text in the Mac light palette (about #D70015, macOS's high-contrast red), keeping #FF383C for frames and fills, then the Mac light pictures taken again.
+  - [x] Mac (#372: the light red is now #D70015, 5.6:1 on white)
+- [ ] 2026-12-10: **Android: `BrowseTest.aRealVideoOverHttpsIsListedAndDownloads` failed once in a full run on Linux's emulator and passed alone.** *Found in testing* (AF1's full run on Linux at 78531d5e: 235 tests, this one failed). MDN's flower clip was not finished 120 s after Download (`BrowseTest.kt:605`); the test didn't say what its row showed. Run again alone with `aRealStreamsPreviewOverHttpsAnswersAndTheAppStays` it passed (2 tests, 0 failed). The test now prints each row's status and bytes when it times out. Not fixed: a flake on a live site, logged so the next failure has a count and a cause.
+  - [ ] Android
+- [x] **Linux mutants chunks all fail in their build with "Disk quota exceeded"** (*found in testing* 2026-12-10, every Linux chunk since 12-08). The worker's `/tmp` became a 12 GB tmpfs with per-user quotas at its 12-07 reboot, and `scripts/mutants.sh`'s Linux lane put its checkout, build and TMPDIR there. Fixed: the lane works in the worker's `~/.cache` on disk, builds with line-tables-only debug info, clears cargo-mutants' copies after each chunk, and a worker's left log is kept under `~/Library/Logs/hdm-mutants/`.
+  - [x] Linux
+- [x] **Links handed over by a second launch open Add Links behind the main window** (*found in testing* 2026-12-10, W1-windows, a test copy of main at c6322f71; this entry takes over the open one W1 wrote in `bugs.md`). Started from File Explorer with a file of links (`herbs-download-manager.exe links.txt`, as Open With or a double-click does), the running copy opens "Add 1 Link", but the main window it shows for the handover takes the focus and stays in front, so Add Links sits hidden behind it until clicked in the taskbar. Pasting (Ctrl+V) opens Add Links in front. Cause: the main window's focus was asked for in the same frame Add Links was made, and reached the system last. Fix: the main window is brought back first, and the window that took the links asks for the focus in the next frame (`show_behind_links`, `app/src/main_window.rs`); Monitor the clipboard's copies go the same way. Tests: `app/tests/handover.rs`. Fixed in #379. Live on 2026-12-10 in test copies of the branch at 9dd48f7e, a second launch given `TEST links.txt`: on Windows the foreground window was "Add 1 Link", above the main window (the same build with main's `main_window.rs` left the main window in front of it); on the Mac and on Linux (GNOME, Wayland, started from a terminal) "Add 1 Link" was in front of the main window too.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows

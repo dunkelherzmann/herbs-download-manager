@@ -166,6 +166,8 @@ fn main() -> eframe::Result {
     if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {
         eprintln!("hdm can't reach the app: {e}");
     }
+    // Feeds the YouTube downloads Add Links made, each from its page out of sight, once it starts (§15).
+    hdm_app::webview::start();
     // Test hook, as the Mac and Linux apps have: `--add URL` (repeatable) adds and starts a download.
     for pair in args.windows(2).filter(|p| p[0] == "--add") {
         let s = manager.settings();
@@ -199,12 +201,14 @@ fn main() -> eframe::Result {
     let mut options = eframe::NativeOptions { viewport, persistence_path: Some(data_dir.join("window.ron")), ..Default::default() };
     hdm_app::graphics(&mut options.wgpu_options.wgpu_setup);
     hdm_app::drop_target::before_launch();
+    // Test hook: `--add-links URL` (repeatable) opens Add Links with those links, as pasting them would.
+    let add_links: Vec<String> = args.windows(2).filter(|p| p[0] == "--add-links").map(|p| p[1].clone()).collect();
     let shared = Shared::default();
     loop {
         let app = shared.clone();
         // A first start (no window size kept yet) fits its width to a narrow screen once the screen is known.
         let fit_first = if data_dir.join("window.ron").exists() { 0 } else { 30 };
-        let (manager, data_dir) = (manager.clone(), data_dir.clone());
+        let (manager, data_dir, add_links) = (manager.clone(), data_dir.clone(), add_links.clone());
         let shown = eframe::run_native(
             APP_NAME,
             options.clone(),
@@ -242,6 +246,9 @@ fn main() -> eframe::Result {
                     let (host, bridge) = hdm_app::features::pair(cc.egui_ctx.clone());
                     window = window.with_features(bridge);
                     hdm_app::features::start(manager.clone(), host, script, out, vars);
+                }
+                if !add_links.is_empty() {
+                    window.add_links(add_links);
                 }
                 // A list or settings set aside is said once (§10); a crash report then waits for the next start.
                 if let Some((heading, body)) = damaged_text(&manager.damaged()) {

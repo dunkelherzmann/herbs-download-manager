@@ -80,7 +80,8 @@ class ShotsTest : Base() {
     @org.junit.Before fun quiet() {
         if (mode == null) return
         zen = read("settings get global zen_mode").trim()
-        dnd(test.methodName != "shade")
+        // Off for the README's picture too: its moon would show, and the test fails on any other app's notification.
+        dnd(test.methodName !in setOf("shade", "readmePictures"))
     }
 
     /** Do Not Disturb on (nothing may interrupt) or off; read to the end, or the command may not run. */
@@ -982,6 +983,74 @@ class ShotsTest : Base() {
         shot("list-thumbnails")
         rule.onNodeWithText("picture.png").performTouchInput { longClick() }
         shot("row-menu", wait = 400)
+    }
+
+    /**
+     * The README's picture (AS1): a real day's list from hd-mock's /readme/ files, believable names and sizes in every
+     * state: a Linux ISO downloading with its bar moving, a podcast episode paused partway, a backup archive waiting
+     * in the queue, and photos, a video, a song and documents finished. Taken on the emulator
+     * (`HDM_DEVICE=emulator SHOTS_TEST=readmePictures sh android/scripts/shots.sh`) with Android's demo-mode status bar
+     * (a fixed clock, full Wi-Fi and battery, no notification icons, HDM's own too): a Pixel's showed other apps'
+     * notifications, mute and Do Not Disturb.
+     */
+    @Test fun readmePictures() {
+        assumeTrue(mode != null)
+        uiMode(mode == "dark")
+        val allowed = read("settings get global sysui_demo_allowed").trim()
+        fun demo(vararg extras: String) = read("am broadcast -a com.android.systemui.demo ${extras.joinToString(" ")}")
+        val MiB = 1uL shl 20
+        val before = model.settings.value
+        fun rows() = model.rows.value.map { "${it.name} ${it.status} ${it.downloaded} of ${it.size}" }
+        fun row(id: ULong) = model.rows.value.first { it.id == id }
+        try {
+            read("settings put global sysui_demo_allowed 1")
+            demo("-e command enter")
+            demo("-e command clock -e hhmm 1015")
+            demo("-e command battery -e level 100 -e plugged false")
+            demo("-e command network -e wifi show -e level 4 -e fully true")
+            // No mobile network: demo mode draws its icon white on light mode's light bar.
+            demo("-e command network -e mobile hide")
+            demo("-e command notifications -e visible false")
+            demo("-e command status -e volume hide -e bluetooth hide -e location hide -e alarm hide -e mute hide -e zen hide")
+            model.setSettings(before.copy(speedLimit = null))
+            // Oldest first: the list shows the newest at the top.
+            val finished = listOf("meeting-notes.docx", "quarterly-report-q3.pdf", "NewPipe_v0.27.6.apk", "IMG_20261206_102947.jpg",
+                "lofi-beats-vol-3.mp3", "sunset-timelapse.mp4", "IMG_20261207_181233.jpg")
+            for (n in finished) {
+                val id = addDirect("$L/readme/$n")
+                runCatching { waitUntil(60) { row(id).status.isFinished } }.onFailure { throw AssertionError("$n: ${rows()}", it) }
+            }
+            rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size == 4 }
+            // The episode (1 MiB/s a connection) paused about a third of the way in.
+            val episode = addDirect("$L/readme/tech-talk-episode-142.mp3")
+            runCatching { waitUntil(60) { row(episode).downloaded >= 19uL * MiB } }.onFailure { throw AssertionError("episode: ${rows()}", it) }
+            model.pause(listOf(episode))
+            // The archive queued, then the ISO downloading (so it leads the list, newest first); with one download at
+            // a time the archive waits behind it once the queue runs.
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = 1u))
+            val archive = addDirect("$L/readme/project-backup-2026-12.zip", start = false)
+            val iso = addDirect("$L/readme/debian-13.2.0-amd64-netinst.iso")
+            runCatching { waitUntil(30) { row(iso).downloaded > 0uL } }.onFailure { throw AssertionError("iso: ${rows()}", it) }
+            model.startQueue()
+            runCatching {
+                waitUntil(90) {
+                    row(episode).status.isPaused && row(archive).status.isWaiting &&
+                        row(iso).status is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Downloading && row(iso).downloaded >= 90uL * MiB
+                }
+            }.onFailure { throw AssertionError("states: ${rows()}", it) }
+            // The README is public: no other app's notification may be up. Demo mode hides their icons on the emulator
+            // (its own two, "android": Serial console enabled, Set a screen lock) but hid none of them on a Pixel.
+            val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+            val others = read("cmd notification list").lines().mapNotNull { it.split("|").getOrNull(1) }
+                .filter { it.isNotBlank() && it != app && it != "android" }
+            if (others.isNotEmpty()) throw AssertionError("other apps' notifications would show in the status bar: $others")
+            shot("readme-downloads", wait = 1500)
+        } finally {
+            model.pause(model.rows.value.filter { it.status.isRunning }.map { it.id })
+            model.setSettings(model.settings.value.copy(downloadsAtOnce = before.downloadsAtOnce, speedLimit = before.speedLimit))
+            demo("-e command exit")
+            read(if (allowed == "null") "settings delete global sysui_demo_allowed" else "settings put global sysui_demo_allowed $allowed")
+        }
     }
 
     /** Found on this page's files with their thumbnail and type (enhancements.md 2026-12-03), on Wikimedia Commons. */

@@ -100,7 +100,7 @@ fn harness(window: MainWindow) -> Harness<'static, App> {
 fn harness_with(window: MainWindow, builder: egui_kittest::HarnessBuilder<App>) -> Harness<'static, App> {
     let builder = builder
         .with_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1]));
-    let builder = builder.wgpu();
+    let builder = builder.wgpu_setup(common::wgpu_setup());
     let mut h = builder
         .with_os(common::OS)
         .with_step_dt(0.1)
@@ -168,7 +168,7 @@ fn pictures_in(name: &str, size: egui::Vec2, make: &impl Fn() -> Open, settle: &
             .with_step_dt(0.1)
             .with_render_cursor(false)
             .with_context_setup(hdm_app::theme::install);
-        h = h.wgpu();
+        h = h.wgpu_setup(common::wgpu_setup());
         let mut h = h.build_eframe(|_| Alone(make()));
         let start = Instant::now();
         while !settle(&h.state().0) && start.elapsed() < Duration::from_secs(20) {
