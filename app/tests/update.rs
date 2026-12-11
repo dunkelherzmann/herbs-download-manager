@@ -450,6 +450,24 @@ fn picture(results: &mut SnapshotResults, h: &mut Harness<'static, Alone>, name:
     results.extend(h.take_snapshot_results());
 }
 
+/// Software Update in Spanish (NAME_es): a newer version, the question while downloads run, and the progress.
+#[test]
+fn software_update_is_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let store = Arc::new(FakeStore { running: 2, ..FakeStore::default() });
+        let mut h = harness(theme, updater(own_kind(), State::Available(sample_release())), store.clone());
+        picture(&mut results, &mut h, "available_es", suffix);
+        h.get_by_role_and_label(Role::Button, t::UPDATE());
+        let mut h = harness(theme, updater(own_kind(), State::AskPause(sample_release())), store.clone());
+        picture(&mut results, &mut h, "pause_es", suffix);
+        let mut h = harness(theme, updater(own_kind(), State::Updating { release: sample_release(), progress: at(12_400_000, 0) }), store.clone());
+        picture(&mut results, &mut h, "progress_es", suffix);
+    }
+    hd_core::language::set_for_this_thread(None);
+}
+
 #[test]
 fn software_update_is_pictured_in_each_state_in_light_and_dark() {
     let mut results = SnapshotResults::new();

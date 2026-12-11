@@ -244,6 +244,27 @@ fn done_closes_the_find_bar_and_esc_in_an_open_menu_closes_only_the_menu() {
     assert_eq!(h.state().search_text(), None);
 }
 
+/// The list, the ☰ menu and a row's menu in Spanish (NAME_es), where the longer words must fit and overlap nothing.
+#[test]
+fn the_list_and_its_menus_are_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    let mut pictures = both("list_es", |h| {
+        row_named!(h, "Big Buck Bunny.mp4").click();
+        h.run_steps(3);
+    });
+    pictures.extend(both("main_menu_es", |h| {
+        h.get_by_role_and_label(Role::Button, t::MAIN_MENU()).click();
+        h.run_steps(3);
+        h.get_by_label(t::TASKS()).hover();
+        h.run_steps(4);
+    }));
+    pictures.extend(both("context_menu_es", |h| {
+        row_named!(h, "photos-2026.zip").click_secondary();
+        h.run_steps(3);
+    }));
+    hd_core::language::set_for_this_thread(None);
+}
+
 #[test]
 fn the_main_menu_opens_with_its_submenus() {
     let _pictures = both("main_menu", |h| {

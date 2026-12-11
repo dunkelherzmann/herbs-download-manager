@@ -83,6 +83,24 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
     }
 }
 
+/// About in Spanish (about_es), where the longer words must fit and overlap nothing.
+#[test]
+fn about_is_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    hdm_app::windows::about::set_versions_for_this_thread("0.1.42", "0.1.42");
+    let mut results = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut h = alone(theme);
+        let name = format!("about/about_es_{}_{suffix}", common::SYSTEM);
+        h.snapshot(&name);
+        common::check_controls(&h, &name);
+        common::assert_no_overlaps(&h, &name);
+        results.extend(h.take_snapshot_results());
+        h.get_by_label(t::ABOUT_NAME());
+    }
+    hd_core::language::set_for_this_thread(None);
+}
+
 #[test]
 fn the_licence_is_license_word_for_word_with_its_paragraphs_rejoined() {
     let paragraphs = hdm_app::windows::about::licence_paragraphs();

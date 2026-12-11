@@ -273,6 +273,25 @@ fn every_page_is_pictured_in_light_and_dark() {
 }
 
 /// The browsers whose extension answered (S23), as the app keeps them, each ticked or not.
+/// Every page in Spanish (NAME_es), where the longer words must fit and overlap nothing.
+#[test]
+fn every_page_is_pictured_in_spanish() {
+    hd_core::language::set_for_this_thread(Some("es"));
+    let mut results = SnapshotResults::new();
+    for (name, p) in [
+        ("general", Page::General),
+        ("downloads", Page::Downloads),
+        ("connections", Page::Connections),
+        ("queue", Page::Queue),
+        ("streams", Page::Streams),
+        ("browser_empty", Page::Browser),
+        ("torrents", Page::Torrents),
+    ] {
+        both(&format!("{name}_es"), &mut results, p, true, |_| {});
+    }
+    hd_core::language::set_for_this_thread(None);
+}
+
 fn seen(h: &mut Harness<'_, Alone>, browsers: &[(&str, bool)]) {
     let w = &h.state().window;
     let mut s = w.manager().settings();
