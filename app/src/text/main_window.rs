@@ -217,14 +217,21 @@ crate::texts! {
     FILTER_PAUSED_HOVER = "desktop.main.filterPaused.hover";
     FILTER_FINISHED_HOVER = "desktop.main.filterFinished.hover";
     FILTER_UNFINISHED_HOVER = "desktop.main.filterUnfinished.hover";
-    KIND_HOVER = "desktop.main.kind.hover";
-    KIND_COMPRESSED = "desktop.main.kindCompressed";
-    KIND_DOCUMENTS = "desktop.main.kindDocuments";
-    KIND_MUSIC = "desktop.main.kindMusic";
-    KIND_PICTURES = "desktop.main.kindPictures";
-    KIND_VIDEO = "desktop.main.kindVideo";
-    KIND_PROGRAMS = "desktop.main.kindPrograms";
-    KIND_OTHER = "desktop.main.kindOther";
+    // The sidebar's categories (§2.1, Part I §21; gd3-features P12, P13): what each takes, and its menu.
+    CATEGORY_SITES_AND_TYPES = "desktop.main.category.sitesAndTypes";
+    CATEGORY_SITES = "desktop.main.category.sites";
+    CATEGORY_TYPES = "desktop.main.category.types";
+    CATEGORY_EMPTY = "desktop.main.category.empty";
+    CATEGORY_OTHER = "desktop.main.category.otherFiles";
+    CATEGORY_IN = "desktop.main.category.in";
+    CATEGORY_AND = "desktop.main.category.and";
+    CATEGORY_SHOW_HOVER = "desktop.main.category.show.hover";
+    CATEGORY_SHOW_OFF = "desktop.main.category.show.off";
+    CATEGORY_EDIT = "desktop.main.category.edit";
+    CATEGORY_EDIT_HOVER = "desktop.main.category.edit.hover";
+    CATEGORY_EDIT_OTHER = "desktop.main.category.edit.dimmed";
+    CATEGORY_NEW = "desktop.main.category.new";
+    CATEGORY_NEW_HOVER = "desktop.main.category.new.hover";
     GROUPS_HOVER = "desktop.main.groups.hover";
     COUNT_LABEL = "desktop.main.countLabel";
 

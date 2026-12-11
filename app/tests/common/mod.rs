@@ -57,6 +57,7 @@ pub fn row(id: u64, name: &str, status: Status) -> Row {
         id,
         name: name.into(),
         kind: FileKind::of(name),
+        category: hd_core::categories::Categories::default().of_type(name),
         status_text: hd_core::format::status_text(&status, (!finished).then_some(0.47)),
         status,
         downloaded: if finished { 2_400_000 } else { 2_800_000_000 },

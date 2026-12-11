@@ -135,6 +135,7 @@ mod tests {
             id: 1,
             name: "a.bin".into(),
             kind: hd_core::format::FileKind::of("a.bin"),
+            category: hd_core::categories::Id::Other,
             status: Status::Downloading,
             status_text: String::new(),
             downloaded: 0,

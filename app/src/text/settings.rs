@@ -10,6 +10,8 @@ crate::texts! {
     PAGE_GENERAL_HOVER = "desktop.settings.pageGeneral.hover";
     PAGE_DOWNLOADS = "desktop.settings.pageDownloads";
     PAGE_DOWNLOADS_HOVER = "desktop.settings.pageDownloads.hover";
+    PAGE_CATEGORIES = "desktop.settings.pageCategories";
+    PAGE_CATEGORIES_HOVER = "desktop.settings.pageCategories.hover";
     PAGE_CONNECTIONS = "desktop.settings.pageConnections";
     PAGE_CONNECTIONS_HOVER = "desktop.settings.pageConnections.hover";
     PAGE_QUEUE = "desktop.settings.pageQueue";
@@ -20,6 +22,9 @@ crate::texts! {
     PAGE_BROWSER_HOVER = "desktop.settings.pageBrowser.hover";
     PAGE_TORRENTS = "desktop.settings.pageTorrents";
     PAGE_TORRENTS_HOVER = "desktop.settings.pageTorrents.hover";
+
+    // Categories (gd3-features P8 to P11): the rest of its words are read by key in `windows/settings/categories.rs`.
+    CATEGORIES_FOLDERS = "desktop.settings.categories.folders";
 
     // General (P2, P3).
     START = "desktop.settings.start";

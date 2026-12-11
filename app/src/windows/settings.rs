@@ -1,5 +1,7 @@
-//! Settings (design/desktop/pelican-features, settings-*.png; layout.md "Settings"): one window of six pages chosen
+//! Settings (design/desktop/pelican-features, settings-*.png; layout.md "Settings"): one window of eight pages chosen
 //! in a segmented row, each change applied at once, no OK. The window is as tall as the page shown.
+
+mod categories;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -35,6 +37,7 @@ fn labels() -> Vec<&'static str> {
         t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS(), t::AT_ONCE(), t::ON(), t::WHEN_DONE(), t::RETRY_UP_TO(), t::RETRY_WAIT(),
         t::QUALITY(), t::SOUND(), t::SUBTITLES(), t::TAKE_OVER(), t::FILE_TYPES(), t::FROM_BROWSERS(), t::EXTENSION(), t::AFTER_FINISH(), t::UPLOAD_LIMIT(),
         interned("desktop.language.label"),
+        t::CATEGORIES_FOLDERS(),
     ]
 }
 
@@ -190,6 +193,7 @@ pub enum Page {
     #[default]
     General,
     Downloads,
+    Categories,
     Connections,
     Queue,
     Streams,
@@ -198,12 +202,14 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 7] = [Page::General, Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents];
+    pub const ALL: [Page; 8] =
+        [Page::General, Page::Downloads, Page::Categories, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents];
 
     pub fn title(self) -> &'static str {
         match self {
             Page::General => t::PAGE_GENERAL(),
             Page::Downloads => t::PAGE_DOWNLOADS(),
+            Page::Categories => t::PAGE_CATEGORIES(),
             Page::Connections => t::PAGE_CONNECTIONS(),
             Page::Queue => t::PAGE_QUEUE(),
             Page::Streams => t::PAGE_STREAMS(),
@@ -216,6 +222,7 @@ impl Page {
         match self {
             Page::General => t::PAGE_GENERAL_HOVER(),
             Page::Downloads => t::PAGE_DOWNLOADS_HOVER(),
+            Page::Categories => t::PAGE_CATEGORIES_HOVER(),
             Page::Connections => t::PAGE_CONNECTIONS_HOVER(),
             Page::Queue => t::PAGE_QUEUE_HOVER(),
             Page::Streams => t::PAGE_STREAMS_HOVER(),
@@ -285,6 +292,8 @@ pub struct SettingsWindow {
     dns_error: Option<String>,
     /// The Language group's alert: Remove's question, or what an import or export did.
     pub language_alert: Option<LanguageAlert>,
+    /// Settings ▸ Categories: the category chosen, and its fields as typed.
+    categories: categories::CategoriesPage,
 }
 
 /// What the Language group asks or tells, in an alert near the top of Settings.
@@ -343,6 +352,7 @@ impl SettingsWindow {
             dns_busy: false,
             dns_error: None,
             language_alert: None,
+            categories: categories::CategoriesPage::default(),
         }
     }
 
@@ -398,6 +408,7 @@ impl SettingsWindow {
             match self.page {
                 Page::General => self.general(ui),
                 Page::Downloads => self.downloads(ui),
+                Page::Categories => self.categories_page(ui),
                 Page::Connections => self.connections(ui),
                 Page::Queue => self.queue(ui),
                 Page::Streams => self.streams(ui),

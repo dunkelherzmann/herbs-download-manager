@@ -660,10 +660,10 @@ A box is ticked once the change has shipped. A request that covers several platf
     > Provided as is, without warranty. You're responsible for what you download and for using it lawfully; the author isn't responsible for misuse.
 
     Once posted, `docs/edge-add-ons.md`'s Description takes the same two lines.
-- [ ] **Categories: finished files sort themselves into folders by type, and optionally by website, with those groups in the sidebar.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Found in Ghost-Downloader-3 (GD3) when comparing it with Herb's DM. His words: "All six", approving six of GD3's features (this one, auto speed-up, files from inside a zip, proxy per download, speed on the Dock or menu bar, aria2 compatibility). Each category (Music, Videos, Pictures, Documents, Programs, Archives, plus his own) has its own folder; a rule by website comes before the type. The rules live in the shared core, and each platform's list shows the groups its own way. GD3 is GPL-3.0: ideas only, none of its code.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [ ] **Categories: finished files sort themselves into folders by type, and optionally by website, with those groups in the sidebar.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Found in Ghost-Downloader-3 (GD3) when comparing it with Herb's DM. His words: "All six", approving six of GD3's features (this one, auto speed-up, files from inside a zip, proxy per download, speed on the Dock or menu bar, aria2 compatibility). Each category (Music, Videos, Pictures, Documents, Programs, Archives, plus his own) has its own folder; a rule by website comes before the type. The rules live in the shared core, and each platform's list shows the groups its own way. GD3 is GPL-3.0: ideas only, none of its code. Desktop: the sidebar's groups are the categories, with Show in Finder, Edit Category… and New Category… on a right-click; Settings ▸ Categories has S31 (Move finished files into their category's folder, on) and the list (S32). Proven by `core/tests/categories.rs`, the feature scenario's Categories feature, `app/tests/settings.rs` and `window.rs`, with pictures on the Mac, Linux and Windows. Android keeps the move off until its own screen (A3).
+  - [x] Mac (#414)
+  - [x] Linux (#414)
+  - [x] Windows (#414)
   - [ ] Android
 - [ ] **Auto speed-up: a download adds connections while each new one makes it faster, and stops once it doesn't.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today a download uses a fixed number of connections. The core measures the speed after each added connection and stops adding (or drops back) when the gain stops, within the connection cap already in Settings and each server's own limit.
   - [ ] Mac

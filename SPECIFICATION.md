@@ -1030,6 +1030,31 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - The picked files are unpacked together once all their parts are in, not each as it arrives: one unpack keeps §20's
   password question, safety rules, resume at launch and the folder settled at the end.
 
+## 21. Categories
+
+- A **category** has a name, a folder, file types (extensions without the dot) and websites (a site covers its
+  subdomains, and `www.` is ignored, as §13.1's rule does). The six built in, **Music**, **Videos**, **Pictures**,
+  **Documents**, **Programs** and **Archives**, start with the usual extensions and folders named after them in the
+  folder a download is saved to (`~/Downloads/Music`); `.iso` is in Programs, since unpacking doesn't read it (§20).
+  They can be changed but not removed, and their names follow the app's language. One of one's own can be removed
+  without a question: its files stay where they are.
+- **Other** holds what fits no category. Its files stay in the folder they were saved to.
+- **Which category:** the first category whose websites include the download's site (the page it came from when the
+  extension sent it, else the link's), then the category whose types include the name's extension (the longest that
+  fits: `tar.gz` before `gz`; a split archive's part by its archive's type, `big.7z.001` in Archives), else Other. A
+  file type belongs to one category only.
+- **S31 Move finished files into their category's folder** (on): a file downloads where Save to says and moves into
+  its category's folder once it finishes and its checksum is checked. It moves before §20 unpacks it, so the unpacked
+  folder is made beside it there; a split archive's parts each move as they finish and the set waits there for the
+  parts still in the list. A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
+  follows it. A move never replaces a file, even one put there by another move a moment before. A file stays where it
+  was saved when its folder was changed from Save to's in New Download or Add Links, when it was
+  moved by hand (Move To…), when it is a torrent (it shares from where it is), when it fits no category, or when it
+  can't be moved (a message in the log; it stays there from then on). Off, categories only group the sidebar's list,
+  and files stay where they were saved. Turning it on or off moves no file already finished.
+- **S32 Categories:** the list itself, kept in `settings.json` (name, folder, types, sites; the built-ins by their
+  key, so their names translate): the six built in first, in that order, then one's own in alphabetical order.
+
 # Part II: Desktop only (Mac, Linux, Windows)
 
 The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),
@@ -1111,8 +1136,13 @@ mirror ("Added as a mirror of “file.zip”").
 The sidebar lists §2's filters (F1–F5, Part I), each with its icon: All a folder, Downloading an arrow down, Paused a
 pause sign, Finished a checkmark in a circle, Unfinished a clock.
 
-Each filter shows its count. Under each filter, file-type groups (Compressed, Documents, Music, Pictures, Video,
-Programs, Other) narrow the list by file extension. The groups are fixed; there are no tags and no user labels.
+Each filter shows its count. Under each filter, the groups are the **categories** (§21 of Part I), which narrow the
+list: the six built in, **Music**, **Videos**, **Pictures**, **Documents**, **Programs** and **Archives**, then one's
+own in alphabetical order with a tag for its icon, then **Other** last. A category's hover text says what it takes:
+"Courses: downloads from learn.example.edu and courses.example.org, whatever their type, in ~/Courses". Right-clicking a category offers
+**Show in Finder** (Show in Folder: its folder, dimmed while S31 is off), **Edit Category…** (opens Settings ▸
+Categories with it chosen; dimmed on Other), a separator and **New Category…** (opens it with a new one named in
+place); while the menu is open, the category's row is outlined in the accent.
 
 ### 2.2 Download list
 
@@ -1335,7 +1365,7 @@ is kept".
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
 of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them. It
-has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has seven pages, chosen in a centred row at its top, and is as tall as the page shown, and wider than usual only when a language's words need it
+has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has eight pages, chosen in a centred row at its top, and is as tall as the page shown, and wider than usual only when a language's words need it
 (`design/desktop/pelican-features/settings-*.png`):
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
@@ -1353,6 +1383,18 @@ has no Site Logins window: a server's login is asked for when a download needs i
   language and says in an alert what it did: refused, with the reason, or imported, with the count and, in a box
   that scrolls, the texts left out since their placeholders differ from English's and the keys the app doesn't have.
 - **Downloads**: S1, S7, S12 and S8, then Archives: S27 and S28, S28 dimmed while S27 is off.
+- **Categories** (§21 of Part I): S31's checkbox, with "Off, categories only group the sidebar's list, and files stay
+  in ~/Downloads." under it. Then the list of categories at the left in the sidebar's order (each one's icon and
+  name; "Other: stays in ~/Downloads" at its foot), with + and − under it; − is dimmed on a built-in one. At its
+  right are the chosen category's **Name** (a built-in one's follows the app's language), **Folder** (Choose…, dimmed
+  while S31 is off), **File types** and **Websites** (boxes to the page's right edge that wrap their words onto more
+  lines), each with its help line. A file type another category has turns
+  the field red, with "mp3 and m4a are in Music too: a file type belongs to one category" under it, and isn't kept
+  until fixed; a name in use does the same. Under them: "Order: a category's websites first, then its file types. A
+  file no category takes (Other), or one whose Save to was changed in New Download or Add Links, stays where it was
+  saved." + adds a category named in place, in its alphabetical place after the built-ins, with its folder named
+  after it (made safe as a file's name is, so it stays inside Save to's folder); while it is named, the pane beside shows its name and folder, its other fields dimmed until Return keeps
+  it.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
@@ -1869,6 +1911,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
   Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show thumbnails, and the Browser group (§16).
+- **Categories** (§21 of Part I): Android keeps S31 off, so its files stay where they were saved, until its own
+  Categories screen is built.
 - **Settings ▸ Language** (first, above the groups): Follow the phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
   and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own

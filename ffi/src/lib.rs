@@ -146,6 +146,8 @@ impl From<Settings> for settings::Settings {
                 on: s.unpack_on,
                 then: if s.unpack_trash { hd_core::unpack::Then::Trash } else { hd_core::unpack::Then::Stays },
             },
+            // Android's files stay where they're saved until its own Categories screen is built (A3).
+            categories: hd_core::categories::Categories { move_finished: false, ..Default::default() },
             ..settings::Settings::default()
         }
     }
@@ -496,7 +498,15 @@ impl DownloadManager {
     #[uniffi::constructor]
     pub fn open(data_dir: String) -> Result<std::sync::Arc<Self>, CoreError> {
         Manager::open(std::path::Path::new(&data_dir))
-            .map(|inner| std::sync::Arc::new(DownloadManager { inner }))
+            .map(|inner| {
+                // Android's files stay where they're saved until its own Categories screen is built (A3).
+                let mut s = inner.settings();
+                if s.categories.move_finished {
+                    s.categories.move_finished = false;
+                    inner.set_settings(s);
+                }
+                std::sync::Arc::new(DownloadManager { inner })
+            })
             .map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
@@ -613,6 +623,7 @@ impl DownloadManager {
             choice,
             dress,
             zip: None,
+            stays: false,
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }
