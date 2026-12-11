@@ -391,7 +391,7 @@ fn subfolder_parts(text: &str) -> Vec<String> {
     text.split(['/', '\\']).map(safe_name).filter(|p| !p.is_empty() && p != "." && p != "..").collect()
 }
 
-fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     let clean: String = name.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
     let words: Vec<&str> = clean.split_whitespace().collect();
     let mut out = words.join(" ");
