@@ -68,7 +68,7 @@
 {"role": "Label", "label": "1 of 1", "x": 1105.0, "y": 203.8, "w": 31.7, "h": 16.5},
 {"role": "Label", "label": "Today at 08:00", "x": 1171.0, "y": 203.8, "w": 96.4, "h": 16.5},
 {"role": "Button", "label": "Edit Category…", "x": 106.5, "y": 209.0, "w": 106.2, "h": 22.0},
-{"role": "Label", "label": "Show in Folder: dimmed; files stay where they were saved while Move finished files into their category's folder is off (Settings' Categories page)", "x": 113.5, "y": 218.0, "w": 298.3, "h": 66.0},
+{"role": "Label", "label": "Show in Folder: dimmed; files stay where they were saved while Move finished files into their category's folder is off (the Categories page in Settings)", "x": 113.5, "y": 218.0, "w": 298.3, "h": 66.0},
 {"role": "Button", "label": "All Archives, 2", "x": 8.0, "y": 221.0, "w": 183.0, "h": 26.0},
 {"role": "Label", "label": "podcast-ep12.mp3, Failed (404 Not Found)", "x": 228.0, "y": 239.0, "w": 119.2, "h": 16.5},
 {"role": "Button", "label": "New Category…", "x": 106.5, "y": 241.0, "w": 106.2, "h": 22.0},

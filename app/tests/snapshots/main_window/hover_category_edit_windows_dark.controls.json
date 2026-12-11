@@ -93,7 +93,7 @@
 {"role": "Label", "label": "1 of 1", "x": 1105.0, "y": 323.8, "w": 31.7, "h": 16.5},
 {"role": "Label", "label": "Today at 05:00", "x": 1171.0, "y": 323.8, "w": 96.0, "h": 16.5},
 {"role": "Button", "label": "New Category…", "x": 106.5, "y": 325.0, "w": 106.2, "h": 22.0},
-{"role": "Label", "label": "Edit Category: open Settings' Categories page with Courses chosen", "x": 113.5, "y": 326.0, "w": 299.3, "h": 33.0},
+{"role": "Label", "label": "Edit Category: open the Categories page in Settings with Courses chosen", "x": 113.5, "y": 326.0, "w": 278.3, "h": 33.0},
 {"role": "Button", "label": "Paused, 2", "x": 8.0, "y": 333.0, "w": 183.0, "h": 26.0},
 {"role": "Button", "label": "Show or hide the file types under Paused", "x": 11.0, "y": 335.0, "w": 18.0, "h": 22.0},
 {"role": "Button", "label": "Finished, 3", "x": 8.0, "y": 361.0, "w": 183.0, "h": 26.0},
