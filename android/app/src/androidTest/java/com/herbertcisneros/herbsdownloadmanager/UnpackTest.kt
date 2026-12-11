@@ -187,12 +187,16 @@ class UnpackTest : Base() {
         waitUntil(120) { (model.rows.value.single { it.id == id }.unpackPercent ?: 0u).toInt() > 0 }
         waitFor("Unpacking")
         picture("row-unpacking", large = true)
+        waitUntil(600) { model.rows.value.single { it.id == id }.unpacked != null }
+        assertEquals(60_000, File(dl, "Many").list()!!.size)
+        // Its folder gone, Info offers Unpack again, and shows the percent while it runs (one unpack is too quick to
+        // picture both the row and Info at two font sizes).
+        assertTrue(File(dl, "Many").deleteRecursively())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
-        rule.onNodeWithTag("archive-field").inSight()
+        rule.onNodeWithTag("unpack-button").inSight().performClick()
         waitFor("Unpacking")
         picture("info-unpacking", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         waitFor("Unpacked into Many", 600)
-        assertEquals(60_000, File(dl, "Many").list()!!.size)
     }
 
     @Test fun anArchiveWithAPartMissingWaitsForIt() {
