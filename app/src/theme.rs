@@ -162,6 +162,14 @@ fn visuals(dark: bool) -> egui::Visuals {
     v
 }
 
+/// The window's fonts: `primary` (SF on the Mac, Inter elsewhere) first, then egui's own for what it lacks.
+pub fn fonts(primary: Vec<u8>) -> egui::FontDefinitions {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert("system".into(), egui::FontData::from_owned(primary).into());
+    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "system".into());
+    fonts
+}
+
 /// Gives the window its fonts, sizes, spacing and both sets of colours.
 pub fn install(ctx: &egui::Context) {
     // The Mac's own font on the Mac; elsewhere Inter, which is close to it and travels inside the app,
@@ -171,10 +179,7 @@ pub fn install(ctx: &egui::Context) {
     #[cfg(not(target_os = "macos"))]
     let font = Some(include_bytes!("../assets/Inter-Variable.ttf").to_vec());
     if let Some(bytes) = font {
-        let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("system".into(), egui::FontData::from_owned(bytes).into());
-        fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "system".into());
-        ctx.set_fonts(fonts);
+        ctx.set_fonts(fonts(bytes));
     }
     ctx.set_visuals_of(egui::Theme::Dark, visuals(true));
     ctx.set_visuals_of(egui::Theme::Light, visuals(false));
