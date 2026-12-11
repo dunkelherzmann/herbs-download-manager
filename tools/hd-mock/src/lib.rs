@@ -69,6 +69,57 @@ impl MockFile {
 }
 
 /// Bytes that differ at every offset, so a misplaced range shows up in a comparison.
+/// A zip whose `count` entries are small stored files under `Many/` (no compression, so it's made here, not kept).
+pub fn many_files_zip(count: u32) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in data {
+            crc ^= b as u32;
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+    let (mut out, mut central) = (Vec::new(), Vec::new());
+    for i in 0..count {
+        let name = format!("Many/f{i:05}.txt");
+        let data = format!("file {i}\n").repeat(10).into_bytes();
+        let (crc, len, offset) = (crc32(&data), data.len() as u32, out.len() as u32);
+        let common = |v: &mut Vec<u8>| {
+            v.extend_from_slice(&20u16.to_le_bytes()); // version needed
+            v.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0x21, 0]); // flags, stored, time, date (1980-01-01)
+            v.extend_from_slice(&crc.to_le_bytes());
+            v.extend_from_slice(&len.to_le_bytes());
+            v.extend_from_slice(&len.to_le_bytes());
+            v.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            v.extend_from_slice(&0u16.to_le_bytes()); // extra
+        };
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        common(&mut out);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(&data);
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes()); // made by
+        common(&mut central);
+        central.extend_from_slice(&[0; 6]); // comment, disk, internal attributes
+        central.extend_from_slice(&0u32.to_le_bytes()); // external attributes
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let start = out.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    let n = (count as u16).to_le_bytes();
+    out.extend_from_slice(&n);
+    out.extend_from_slice(&n);
+    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    out.extend_from_slice(&start.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
+}
+
 pub fn pattern(len: usize, seed: u8) -> Vec<u8> {
     (0..len)
         .map(|i| ((i as u64).wrapping_mul(2_654_435_761) >> 13) as u8 ^ seed)
@@ -460,6 +511,11 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         server.put("/locked-aes.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/locked-aes.zip").to_vec()));
         // A zip cut short after its first bytes: its unpack fails (the row's red line).
         server.put("/broken.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip")[..60].to_vec()));
+        // Two of a 7z's three parts: the set waits for part 3.
+        server.put("/big.7z.001", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/big.7z.001").to_vec()));
+        server.put("/big.7z.002", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/big.7z.002").to_vec()));
+        // 30,000 small files: an unpack slow enough to be seen partway ("Unpacking 45%").
+        server.put("/many.zip", MockFile::new(many_files_zip(30_000)));
         // A streamed video (SPECIFICATION.md §15): core/tests/media/h264-ts, at /clip/.
         for (name, bytes) in [
             ("index.m3u8", &include_bytes!("../../../core/tests/media/h264-ts/index.m3u8")[..]),

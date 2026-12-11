@@ -47,8 +47,14 @@ fun ArchivePassword(ui: Ui) {
         ui.unpackedByHand.removeAll { id -> rows.none { it.id == id && it.status.isFinished } }
     }
     // What was typed stays through a wrong try (the box comes back with it, to correct), kept here since the ask
-    // goes while the password is tried; another archive's ask starts empty.
-    var typed by remember { mutableStateOf(0uL to "") }
+    // goes while the password is tried, and through a change of font size or turning the phone; another archive's
+    // ask starts empty.
+    var typed by androidx.compose.runtime.saveable.rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { listOf(it.value.first.toLong(), it.value.second) },
+            restore = { mutableStateOf((it[0] as Long).toULong() to it[1] as String) },
+        ),
+    ) { mutableStateOf(0uL to "") }
     // Once the archive is unpacked, its password is forgotten (a wrong try never gets this far: no folder yet).
     LaunchedEffect(rows, asks) {
         val id = typed.first

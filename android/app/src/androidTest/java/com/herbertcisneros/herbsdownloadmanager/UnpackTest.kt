@@ -138,9 +138,9 @@ class UnpackTest : Base() {
         rule.onNodeWithTag("archive-password-field").performTextInput("wrong")
         button("Unpack").performClick()
         waitFor("Wrong password: 2 tries left", 60)
-        // What was typed stays, to correct: Unpack stays on.
+        // What was typed stays, to correct: Unpack stays on, at a larger font size too (which rebuilds the screen).
         button("Unpack").assertIsEnabled()
-        picture("password-wrong", large = true)
+        picture("password-wrong", large = true) { button("Unpack").assertIsEnabled() }
         // Skip leaves it packed, its row no longer red.
         button("Skip").performClick()
         waitUntil { model.passwordAsks.value.isEmpty() && model.rows.value.single { it.id == id }.let { it.statusText == "Finished" && !it.unpackFailed } }
@@ -170,5 +170,36 @@ class UnpackTest : Base() {
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor(why)
         picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
+        // Its finished notification says why (§20), in the phone's shade.
+        if (shotsMode != null) {
+            val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+            device.openNotification()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("damaged")), 10_000)
+                ?: throw AssertionError("no notification saying the archive is damaged")
+            save("notification-failed")
+            device.pressBack()
+        }
+    }
+
+    @Test fun anUnpackShowsItsPercentInItsRowAndOnInfo() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/many.zip")
+        waitUntil(120) { (model.rows.value.single { it.id == id }.unpackPercent ?: 0u).toInt() > 0 }
+        waitFor("Unpacking")
+        picture("row-unpacking", large = true)
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        rule.onNodeWithTag("archive-field").inSight()
+        waitFor("Unpacking")
+        picture("info-unpacking", large = true) { rule.onNodeWithTag("archive-field").inSight() }
+        waitFor("Unpacked into Many", 300)
+        assertEquals(30_000, File(dl, "Many").list()!!.size)
+    }
+
+    @Test fun anArchiveWithAPartMissingWaitsForIt() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        addDirect("$L/big.7z.001")
+        addDirect("$L/big.7z.002")
+        waitFor("Waiting for part 3", 60)
+        picture("row-waiting", large = true)
     }
 }
