@@ -311,14 +311,17 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
     val chosenSize = zipFiles.filter { it.index in zipChosen }.sumOf { it.size }
     BackHandler(enabled = choosing) { choosing = false }
     ModalBottomSheet(onDismissRequest = { if (choosing) choosing = false else close() }, sheetState = sheet) {
-        if (choosing && listed != null) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            // Choose… (P15): the zip's tree, what the picks come to, and where they go.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("gd3Ui.zipBack"), t("gd3Ui.zipBackTip"), modifier = Modifier.testTag("zip-back")) { choosing = false }
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(name.trim().ifEmpty { link.trim().substringAfterLast('/') }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Secondary(t("torrentUi.sizeFiles", "size" to bytesText(listed.size), "files" to tn("gd3Ui.fileCount", listed.files.size, "count" to countText(listed.files.size))))
-                }
+        // A scrolling body over a fixed foot, the foot above the navigation bar: at large text the body scrolls and
+        // the buttons stay in reach (Designer, A3 round 2: Download sat under the navigation bar at 1.3).
+        if (choosing && listed != null) Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                // Choose… (P15): the zip's tree, what the picks come to, and where they go.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("gd3Ui.zipBack"), t("gd3Ui.zipBackTip"), modifier = Modifier.testTag("zip-back")) { choosing = false }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(name.trim().ifEmpty { link.trim().substringAfterLast('/') }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Secondary(t("torrentUi.sizeFiles", "size" to bytesText(listed.size), "files" to tn("gd3Ui.fileCount", listed.files.size, "count" to countText(listed.files.size))))
+                    }
             }
             HorizontalDivider(Modifier.padding(top = 8.dp))
             FileTree(treeOf(zipFiles), zipChosen, { zipChosen = it }, open = zipOpen, line = { node, _ -> bytesText(node.size) })
@@ -330,38 +333,40 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 trailingIcon = { TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) } },
             )
-            HorizontalDivider(Modifier.padding(top = 8.dp))
-            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            }
+            HorizontalDivider(Modifier.padding(top = 8.dp, start = 20.dp, end = 20.dp))
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }, enabled = zipChosen.isNotEmpty()) { Text(t("sheets.addToQueue")) }
                 Button(onClick = { add(true) }, enabled = zipChosen.isNotEmpty(), modifier = Modifier.testTag("zip-download")) { Text(t("sheets.download")) }
             }
-        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {
-            Text(t("sheets.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
-            Spacer(Modifier.padding(4.dp))
-            OutlinedTextField(
-                // The whole link, wrapping a line at a time: never cut with "…" (design/android/mdm-features).
-            link, { link = it.replace("\n", "") }, label = { Text(t("sheets.link")) }, modifier = Modifier.fillMaxWidth().testTag("link"),
-                trailingIcon = {
-                    TipButton(Icons.Outlined.ContentPaste, t("sheets.pasteLink"), t("sheets.pasteTip")) {
-                        findLinks(clipboardText(ctx)).firstOrNull()?.let { link = it }
+        } else Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Text(t("sheets.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
+                Spacer(Modifier.padding(4.dp))
+                OutlinedTextField(
+                    // The whole link, wrapping a line at a time: never cut with "…" (design/android/mdm-features).
+                link, { link = it.replace("\n", "") }, label = { Text(t("sheets.link")) }, modifier = Modifier.fillMaxWidth().testTag("link"),
+                    trailingIcon = {
+                        TipButton(Icons.Outlined.ContentPaste, t("sheets.pasteLink"), t("sheets.pasteTip")) {
+                            findLinks(clipboardText(ctx)).firstOrNull()?.let { link = it }
+                        }
+                    },
+                )
+                // Mirrors: its word over what it is (or how many), and a framed + Add.
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("sheets.mirrors"), style = MaterialTheme.typography.bodyLarge)
+                        Secondary(
+                            when (mirrors.size) {
+                                0 -> t("sheets.mirrorsNone")
+                                else -> tn("sheets.mirrorsCount", mirrors.size)
+                            },
+                            lines = 3,
+                        )
                     }
-                },
-            )
-            // Mirrors: its word over what it is (or how many), and a framed + Add.
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(t("sheets.mirrors"), style = MaterialTheme.typography.bodyLarge)
-                    Secondary(
-                        when (mirrors.size) {
-                            0 -> t("sheets.mirrorsNone")
-                            else -> tn("sheets.mirrorsCount", mirrors.size)
-                        },
-                        lines = 3,
-                    )
-                }
-                OutlinedButton(onClick = { mirrors.add("") }) { Text(t("sheets.addMirror")) }
+                    OutlinedButton(onClick = { mirrors.add("") }) { Text(t("sheets.addMirror")) }
             }
             mirrors.forEachIndexed { i, m ->
                 OutlinedTextField(
@@ -411,8 +416,9 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     Switch(soundOnly, { soundOnly = it }, Modifier.semanticsLabel(t("sheets.soundOnly")))
                 }
             }
-            HorizontalDivider(Modifier.padding(top = 8.dp))
-            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            }
+            HorizontalDivider(Modifier.padding(top = 8.dp, start = 20.dp, end = 20.dp))
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
                 OutlinedButton(onClick = { add(false) }) { Text(t("sheets.addToQueue")) }
                 Button(onClick = { add(true) }) { Text(t("sheets.download")) }
@@ -502,7 +508,7 @@ fun Stepper(value: UInt, enabled: Boolean = true, onChange: (UInt) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TipButton(Icons.Outlined.Remove, t("sheets.fewerConnections"), t("sheets.fewerConnectionsTip"), enabled = enabled && value > 1u) { onChange(value - 1u) }
-        Text("$value", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+        Text("$value", Modifier.width(32.dp).testTag("stepper-value"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
              color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
         TipButton(Icons.Outlined.Add, t("sheets.moreConnections"), t("sheets.moreConnectionsTip"), enabled = enabled && value < 32u) { onChange(value + 1u) }
     }

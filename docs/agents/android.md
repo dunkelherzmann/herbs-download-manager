@@ -284,7 +284,7 @@
   `TopAlertDialog`, find its scroller with `useUnmergedTree = true` (the card is clickable, so its texts merge into
   it) and use the `ScrollBy` semantics action: a swipe on the list behind or on a text taller than the screen does
   nothing or fails with "Failed to inject touch input".
-  On a real phone the soft keyboard can push a sheet's buttons out of sight, and `performClick` on an off-screen node silently does nothing, so a test green on the emulator fails there: call `performScrollTo()` before tapping a sheet button (PR 322).
+  On a real phone the soft keyboard can push a sheet's buttons out of sight, and `performClick` on an off-screen node silently does nothing, so a test green on the emulator fails there: call `inSight()` (Base.kt: `performScrollTo()` where the node scrolls) before tapping a sheet button (PR 322). New download's buttons are a fixed foot under its scrolling body, above the navigation bar (A3), so `performScrollTo()` on them fails with "no parent layout with a Scroll SemanticsAction".
 - **Text cut off at large font sizes** (2026-12-05): a screenshot shows it; in a test set `Base.fontScale(2f)` and check
   each `TextLayoutResult` with `MainScreenTest.assertWhole`. Its `didOverflowWidth` says yes of whole words, so the
   lines' own widths are compared. Words picked with `Words.pick` mid-screen leave rows in the old language until

@@ -1,6 +1,7 @@
 package com.herbertcisneros.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -135,12 +136,22 @@ class Gd3Test : Base() {
         Thread.sleep(700)
     }
 
+    /** The node shows whole, ending above the navigation bar, without scrolling to it. */
+    private fun aboveTheNavigationBar(node: androidx.compose.ui.test.SemanticsNodeInteraction, what: String) {
+        val n = node.fetchSemanticsNode()
+        val m = ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics
+        val limit = m.bounds.bottom - m.windowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+        val bottom = n.positionOnScreen.y + n.size.height
+        assertTrue("“$what” ends at $bottom px, the navigation bar starts at $limit px", bottom <= limit + 1)
+        assertTrue("“$what” is whole: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1)
+    }
+
     @Test fun aZipWithPartsGivesTheFilesPickedUnpacked() {
         newDownload("$L/album.zip")
         waitFor("files, as one zip")
         if (shotsMode != null) hideKeyboard()
         picture("zip-row") { rule.onNodeWithTag("zip-row").inSight() }
-        rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
+        rule.onNodeWithTag("zip-choose").inSight().assertIsEnabled().performClick()
         waitFor("hello.txt")
         // Every file starts ticked; untick run.sh and download only hello.txt.
         rule.onNodeWithContentDescription("Download run.sh").performClick()
@@ -172,6 +183,8 @@ class Gd3Test : Base() {
             rule.onNodeWithTag("zip-row").inSight()
             rule.onNodeWithTag("zip-line", useUnmergedTree = true).assertExists()
             picture("zip-whole-only-large")
+            // The sheet's foot stays in reach over the navigation bar (Designer, A3 round 2: Download sat under it).
+            listOf("Cancel", "Add to queue", "Download").forEach { aboveTheNavigationBar(button(it), it) }
             button("Cancel").performClick()
             rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
             rule.onNodeWithText("Options").performClick()
@@ -223,5 +236,30 @@ class Gd3Test : Base() {
         picture("proxy-reconnecting")
         assertTrue(model.core.detail(id)?.proxy.orEmpty().contains("proxy.example.net:3128"))
         rule.onNode(hasText("Manual proxy") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+    }
+
+    /**
+     * Auto speed-up stops once a connection makes it no faster: under a 256 KB/s limit (16 MiB: about a minute) for the download a 5th
+     * connection gains nothing, so the line says so, the stepper shows the 4 in use (+ and − start from it, Part I §8)
+     * and the 4 rows are downloading.
+     */
+    @Test fun autoSpeedUpsStoppedLineMatchesTheStepperAndTheRowsRun() {
+        val id = model.core.add("$L/slow.bin", emptyList(), dl.path, null, null, 32u, false, null, false, false).id
+        model.core.setSpeedLimit(id, 256uL * 1024uL)
+        model.core.resume(listOf(id))
+        model.refresh()
+        waitUntil(60) { model.core.detail(id)?.speedUp?.contains("made it no faster") == true }
+        val line = model.core.detail(id)!!.speedUp!!
+        val using = line.substringBefore(" of ").trim()
+        rule.onNodeWithText("slow.bin").performClick()
+        rule.onNodeWithText("Connections").performClick()
+        waitFor("made it no faster")
+        waitFor("Downloading")
+        rule.onNodeWithTag("connections-line").assertExists()
+        rule.onNodeWithTag("stepper-value", useUnmergedTree = true).assertTextEquals(using)
+        // The connection it closed finishes its write first, then leaves the tab.
+        try { waitUntil(20) { model.core.detail(id)!!.connections.size == using.toInt() } }
+        catch (e: Throwable) { throw AssertionError("rows on the tab: ${model.core.detail(id)!!.connections.map { it.state }}, $using in use", e) }
+        picture("connections-stopped", large = true) { waitFor("Downloading") }
     }
 }
