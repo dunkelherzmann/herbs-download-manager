@@ -460,6 +460,8 @@ object Background {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(t("notification.finished", "name" to r.name))
             .setContentText(text)
+            // Expanded, the whole line: a failed unpack's next step comes last (§20).
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setGroup(DONE_GROUP)
             .setContentIntent(tap(ctx, r.id))

@@ -1,14 +1,14 @@
 {
-  "unpack.damaged": "{name} está dañado. Reiniciar lo descarga de nuevo",
+  "unpack.damaged": "El archivo {name} está dañado. Reiniciar lo descarga de nuevo",
   "unpack.done": "Terminado · descomprimido en {folder}",
   "unpack.failed": "No se pudo descomprimir {name}: {error}. Descomprimir lo intenta de nuevo",
   "unpack.list": "{items} y {last}",
   "unpack.needsPassword": "{name} necesita una contraseña",
   "unpack.noSpace": "No hay espacio: libera algo y descomprime {name}",
   "unpack.progress": "Descomprimiendo {percent} %",
-  "unpack.tooBig": "Se detuvo: {name} ocuparía más de {size} descomprimido. Si confías en él, descomprímelo con otra app",
-  "unpack.tooMany": "Se detuvo: {name} tiene más de {n} archivos. Si confías en él, descomprímelo con otra app",
-  "unpack.unsupported": "{name} usa una compresión que Herb's DM no puede leer: ábrelo con otra app",
+  "unpack.tooBig": "Se detuvo: el archivo {name} ocuparía más de {size} descomprimido. Si confías en él, descomprímelo con otra app",
+  "unpack.tooMany": "Se detuvo: el archivo {name} tiene más de {n} archivos. Si confías en él, descomprímelo con otra app",
+  "unpack.unsupported": "El archivo {name} usa una compresión que Herb's DM no puede leer: ábrelo con otra app",
   "unpack.waiting.one": "Esperando la parte {parts}",
   "unpack.waiting.other": "Esperando las partes {parts}",
   "unpack.wrongPassword": "Contraseña incorrecta"

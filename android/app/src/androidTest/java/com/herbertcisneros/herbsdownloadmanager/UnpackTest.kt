@@ -173,13 +173,19 @@ class UnpackTest : Base() {
         assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor(full)
-        picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
+        picture("info-failed", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         // Its finished notification says why (§20), in the phone's shade.
         if (shotsMode != null) {
             val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
             device.openNotification()
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Restart downloads it again")), 10_000)
+            val line = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Restart downloads it again")), 10_000)
                 ?: throw AssertionError("no notification saying the archive is damaged and what to do")
+            // Expanded (its own expand button, found from its line up), so the picture shows the whole line.
+            var card: androidx.test.uiautomator.UiObject2? = line
+            while (card != null && card.findObject(androidx.test.uiautomator.By.res("android", "expand_button")) == null) card = card.parent
+            card?.findObject(androidx.test.uiautomator.By.res("android", "expand_button"))?.click()
+            device.waitForIdle()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("The archive broken.zip is damaged. Restart downloads it again")), 5_000)
             save("notification-failed")
             device.pressBack()
         }
