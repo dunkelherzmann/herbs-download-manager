@@ -3,7 +3,8 @@
 //! page fetched or played (`played`), a YouTube link's page says what video it plays (`describe`), and a fed
 //! download's page streams its pieces (`feed::wanted`). Each system's backend only opens pages with scripts in them,
 //! runs a line of script in one, closes one, and passes on what the scripts say: WKWebView on the Mac (`mac.rs`), and
-//! WebKitGTK in a helper program on Linux (`linux.rs`), so the app itself starts where WebKitGTK isn't installed.
+//! WebKitGTK in a helper program on Linux (`linux.rs`), so the app itself starts where WebKitGTK isn't installed, and
+//! WebView2 on a thread of its own on Windows (`windows.rs`).
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -16,6 +17,8 @@ use hd_core::media::{feed, played, youtube};
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(windows)]
+mod windows;
 
 /// What the driver asks a backend to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -99,7 +102,9 @@ fn system_backend(events: Sender<Input>, start: u64) -> Result<Box<dyn Backend>,
     return Ok(Box::new(mac::Pages::new(events)));
     #[cfg(target_os = "linux")]
     return linux::Helper::start(events, start).map(|h| Box::new(h) as Box<dyn Backend>);
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    return self::windows::Pages::start(events, start).map(|p| Box::new(p) as Box<dyn Backend>);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     return Err(hd_core::language::text("desktop.add.noEngine"));
 }
 

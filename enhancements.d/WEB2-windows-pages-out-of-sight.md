@@ -1,0 +1,4 @@
+- [ ] **Add Links says a page has nothing on it when its player's stream is protected (DRM)** (*found building WEB2* 2026-12-11 · Mac, Linux, Windows). On Windows, Vimeo hands WebView2 a DASH manifest protected with Widevine and PlayReady (`…/playlist/drm/cenc…/playlist.mpd`); the player run catches it and its pieces, the scan rightly leaves it out (`scan.rs` `read_stream`), and the row then reads "Web page: no files found". The core already has the right words, `media.drm` ("This stream is protected (DRM): it can't be saved"): a page whose only streams were left out as protected could say that instead.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
