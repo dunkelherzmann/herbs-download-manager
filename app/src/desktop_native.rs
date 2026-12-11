@@ -600,12 +600,12 @@ mod linux {
 
     /// "Download finished" with Open and Show in Folder; a click on it shows the file too.
     pub fn notify(row: &Row) {
-        send(row.id, false, t::FINISHED_TITLE(), row.name.clone(), &["default", "", "open", t::OPEN(), "show", t::SHOW_IN_FOLDER()]);
+        send(row.id, false, t::FINISHED_TITLE(), row.name.clone(), vec!["default", "", "open", t::OPEN(), "show", t::SHOW_IN_FOLDER()]);
     }
 
     /// "Download failed", the name and why; a click on it brings the window back.
     pub fn notify_failed(row: &Row, reason: &str) {
-        send(row.id, true, t::FAILED_TITLE(), format!("{}\n{reason}", row.name), &["default", ""]);
+        send(row.id, true, t::FAILED_TITLE(), format!("{}\n{reason}", row.name), vec!["default", ""]);
     }
 
     /// One notice for downloads started together; a click on it brings the window back.
@@ -614,7 +614,7 @@ mod linux {
     }
 
     /// `to_window`: a click brings the window back rather than showing the file.
-    fn send(id: u64, to_window: bool, title: impl Into<String>, body: String, actions: &'static [&'static str]) {
+    fn send(id: u64, to_window: bool, title: impl Into<String>, body: String, actions: Vec<&'static str>) {
         let (failed, title) = (to_window, title.into());
         std::thread::spawn(move || {
             let send = || -> zbus::Result<()> {

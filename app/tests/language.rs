@@ -119,12 +119,21 @@ fn both(name: &str, results: &mut SnapshotResults, setup: impl Fn(&Data, &mut Ha
         let name = format!("settings/language_{name}_{}_{suffix}", common::SYSTEM);
         h.snapshot(&name);
         common::check_controls(&h, &name);
-        if !name.contains("hover") && !name.contains("menu") {
+        // Menus, hover texts and alerts lie over the page on purpose.
+        let over = name.contains("hover") || name.contains("menu") || ["imported", "remove_question", "refused"].iter().any(|a| name.contains(a));
+        if !over {
             common::assert_no_overlaps(&h, &name);
         }
         results.extend(h.take_snapshot_results());
         drop(h);
     }
+}
+
+/// Follow the System's line in the pop-up: it names the system's language, which differs between the test machines.
+fn follow_the_system(d: &Data) -> String {
+    let code = text::system_language(&d.dir);
+    let name = hd_core::language::list(&d.dir).into_iter().find(|l| l.code == code).map(|l| l.name).unwrap_or(code);
+    text::text("desktop.language.follow").replace("{language}", &name)
 }
 
 fn import_german(d: &Data, h: &mut Harness<'_, Alone>) {
@@ -142,7 +151,7 @@ fn the_language_group_is_pictured_with_its_menu_alerts_and_hover_texts() {
         h.run_steps(2);
         h.get_by_role_and_label(Role::ComboBox, "Language").click();
         h.run_steps(2);
-        h.get_by_label("Follow the System (English)").hover();
+        h.get_by_label(&follow_the_system(d)).hover();
         h.run_steps(4);
     });
     both("hover_export", &mut results, |_, h| {
@@ -248,8 +257,8 @@ fn remove_asks_first_then_goes_back_to_follow_the_system() {
     h.run_steps(3);
     assert_eq!(text::picked(&d.dir), None, "back to Follow the System");
     assert!(!d.dir.join("languages/de.json").exists());
-    assert_eq!(mw::PAUSE(), "Pause");
-    h.get_by_label("Follow the System (English)");
+    assert_eq!(hd_core::language::current_code(), text::system_language(&d.dir), "the system's language, as Follow the System gives it");
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Language").accesskit_node().value().as_deref(), Some(follow_the_system(&d).as_str()));
 }
 
 #[test]
