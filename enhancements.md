@@ -664,7 +664,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac (#414)
   - [x] Linux (#414)
   - [x] Windows (#414)
-  - [x] Android (#PR)
+  - [x] Android (#430)
 - [ ] **Auto speed-up: a download adds connections while each new one makes it faster, and stops once it doesn't.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today a download uses a fixed number of connections. The core measures the speed after each added connection and stops adding (or drops back) when the gain stops, within the connection cap already in Settings and each server's own limit.
   - [ ] Mac
   - [ ] Linux
@@ -674,12 +674,12 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - [x] Android (#PR)
+  - [x] Android (#430)
 - [x] **Proxy per download: a different proxy, or none, for one download, changeable while it runs.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today every download uses the system's proxy. A download's own setting (system, none, or a proxy address) wins over the default; changing it mid-download reconnects and resumes, as swapping a link does. Desktop: the Download window's Options tab has Proxy (System proxy, No proxy, Custom with its address, checked for its form, red when wrong); a change while it runs reconnects and goes on from where it was, its header saying "Reconnecting through …" meanwhile; the Connections tab shows auto speed-up's line. Proven by `core/tests/download_proxy.rs` (through a real forwarding proxy, a switch to No proxy mid-run resuming with a Range, kept after reopening, Pause during the reconnect), `app/tests/download.rs` and pictures on the Mac, Linux and Windows. Android in A3.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - [x] Android (#PR)
+  - [x] Android (#430)
   - [ ] A live run through a real outside proxy (a SOCKS server from `ssh -D`, a free real file, a switch to No proxy mid-run, the bytes compared); #421 proved it through a local forwarding proxy only.
 - [ ] **Download speed on the Dock or menu bar, and in the tray or taskbar on Linux and Windows.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). While anything downloads, the total speed shows without the window open: on the Mac's Dock icon or menu bar, and the nearest match on Linux and Windows, keeping the three 1:1. It can be turned off in Settings.
   - [x] Mac
