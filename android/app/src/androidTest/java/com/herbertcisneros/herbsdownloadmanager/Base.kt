@@ -176,10 +176,13 @@ open class Base {
             // An unset one reads "null"; no answer at all is a failed read: then nothing is changed or put back, where
             // a "delete" would lose Herbert's own value (Reviewer, #432).
             val was = deviceShell("$tool get $namespace $key").trim()
-            if (was.isEmpty()) return
             // executeShellCommand runs no shell (it splits at spaces, and quotes would be kept as part of the value), so a
-            // value with a space can't be put back here: such a setting is left alone too.
-            if (was.any { it.isWhitespace() }) return
+            // value with a space can't be put back here: such a setting is left alone too. Said in the log, as the test
+            // then runs without it.
+            if (was.isEmpty() || was.any { it.isWhitespace() }) {
+                android.util.Log.w("HdmTest", "setForTest: $id left alone (read as \"$was\"): it couldn't be put back")
+                return
+            }
             putBack[id] = if (was == "null") "$tool delete $namespace $key" else "$tool put $namespace $key $was"
         }
         deviceShell("$tool put $namespace $key $value")
