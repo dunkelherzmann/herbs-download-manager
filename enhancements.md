@@ -675,10 +675,10 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [x] Windows
   - [ ] Android
-- [ ] **Proxy per download: a different proxy, or none, for one download, changeable while it runs.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today every download uses the system's proxy. A download's own setting (system, none, or a proxy address) wins over the default; changing it mid-download reconnects and resumes, as swapping a link does.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [ ] **Proxy per download: a different proxy, or none, for one download, changeable while it runs.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today every download uses the system's proxy. A download's own setting (system, none, or a proxy address) wins over the default; changing it mid-download reconnects and resumes, as swapping a link does. Desktop: the Download window's Options tab has Proxy (System proxy, No proxy, Custom with its address, checked for its form, red when wrong); a change while it runs reconnects and goes on from where it was, its header saying "Reconnecting through …" meanwhile; the Connections tab shows auto speed-up's line. Proven by `core/tests/download_proxy.rs` (through a real forwarding proxy, a switch to No proxy mid-run resuming with a Range, kept after reopening, Pause during the reconnect), `app/tests/download.rs` and pictures on the Mac, Linux and Windows. Android in A3.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
   - [ ] Android
 - [ ] **Download speed on the Dock or menu bar, and in the tray or taskbar on Linux and Windows.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). While anything downloads, the total speed shows without the window open: on the Mac's Dock icon or menu bar, and the nearest match on Linux and Windows, keeping the three 1:1. It can be turned off in Settings.
   - [x] Mac

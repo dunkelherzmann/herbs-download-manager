@@ -51,6 +51,8 @@ pub struct Request {
     pub vault: Arc<crate::vault::Vault>,
     /// How the browser asked for it, when the browser extension handed it over: sent with every request.
     pub dress: Option<Dress>,
+    /// Its own proxy (Part II §9.2); the client given goes through it, and so does every other one it picks.
+    pub proxy: http::DownloadProxy,
 }
 
 /// A download handed over by the browser extension is asked for as the browser asked for it (§13): its User-Agent,
@@ -301,6 +303,11 @@ impl Control {
     /// began is still there.
     pub(crate) fn begin(&self) -> watch::Receiver<u8> {
         self.stop.subscribe()
+    }
+
+    /// Whether this run was already told to stop (a pause, or a cancel).
+    pub fn is_stopping(&self) -> bool {
+        *self.stop.borrow() != RUN
     }
 
     pub fn pause(&self) {
@@ -635,6 +642,7 @@ struct Job {
     learned: Arc<crate::hosts::Learned>,
     vault: Arc<crate::vault::Vault>,
     dress: Option<Dress>,
+    proxy: http::DownloadProxy,
     sequential: bool,
     /// What gets saved; `segments` and `sources` are filled in at each save.
     state: ResumeState,
@@ -742,12 +750,12 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
             }
             let Ok(url) = reqwest::Url::parse(&s.url) else { continue };
             let host = url.host_str().unwrap_or("").to_string();
-            let (client, vault, dress) = (client.clone(), req.vault.clone(), req.dress.clone());
+            let (client, vault, dress, proxy) = (client.clone(), req.vault.clone(), req.dress.clone(), req.proxy.clone());
             let sent = async move {
                 let ask = |ranged: bool| {
-                    let (client, url, vault, dress) = (&client, &url, &vault, &dress);
+                    let (client, url, vault, dress, proxy) = (&client, &url, &vault, &dress, &proxy);
                     async move {
-                        http::send_matching(client, url, |c| {
+                        http::send_via(client, proxy, url, |c| {
                             let rb = signed_as(c.get(url.clone()), url, vault, dress.as_ref()).header(ACCEPT_ENCODING, "identity");
                             if ranged { rb.header(RANGE, "bytes=0-") } else { rb }
                         })
@@ -1254,6 +1262,7 @@ impl Job {
             learned: req.learned.clone(),
             vault: req.vault.clone(),
             dress: req.dress.clone(),
+            proxy: req.proxy.clone(),
             sequential,
             state,
             state_file: req.state_file.clone(),
@@ -1668,7 +1677,7 @@ impl Job {
         };
         let mut stop = self.stop.clone();
         let response = tokio::select! {
-            r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_matching(&self.client, &source.url, build)) => match r {
+            r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_via(&self.client, &self.proxy, &source.url, build)) => match r {
                 Ok(r) => r.map_err(|e| Problem::Transient(error_text(&e)))?,
                 Err(_) => return Err(Problem::Transient(text("error.noAnswer"))),
             },
@@ -1868,7 +1877,7 @@ impl Job {
             };
             let mut stop = self.stop.clone();
             let result = tokio::select! {
-                r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_matching(&self.client, &source.url, build)) => {
+                r = tokio::time::timeout(self.tuning.first_answer_timeout, http::send_via(&self.client, &self.proxy, &source.url, build)) => {
                     r.map_err(|_| text("error.noAnswer")).and_then(|r| r.map_err(|e| error_text(&e)))
                 }
                 _ = stopped_ref(&mut stop) => return,

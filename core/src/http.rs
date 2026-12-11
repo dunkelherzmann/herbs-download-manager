@@ -10,7 +10,125 @@ pub fn client() -> reqwest::Client {
     builder().build().expect("the HTTP client's settings are fixed and valid")
 }
 
+/// A download's own proxy (Part II §9.2, the Options tab): the system's (the default), none, or an address of its own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadProxy {
+    #[default]
+    System,
+    None,
+    /// "socks5://127.0.0.1:1080", "http://user:password@proxy.example:8080": checked by `proxy_address`.
+    /// Written without its sign-in: a password is kept only until the app quits, as a site's is (§9.1).
+    Custom(#[serde(serialize_with = "without_sign_in")] String),
+}
+
+impl DownloadProxy {
+    pub fn is_system(&self) -> bool {
+        *self == DownloadProxy::System
+    }
+
+    /// The status while a download reconnects through it: "Reconnecting through 127.0.0.1:1080…".
+    pub fn reconnecting_text(&self) -> String {
+        match self {
+            DownloadProxy::System => crate::language::text("connections.reconnectSystem"),
+            DownloadProxy::None => crate::language::text("connections.reconnectDirect"),
+            DownloadProxy::Custom(address) => crate::language::text_with("connections.reconnectThrough", &[("address", &proxy_host_port(address))]),
+        }
+    }
+}
+
+/// A typed proxy address, tidied, when it is one: `socks5://`, `socks5h://` or `http://`, then host:port, optionally
+/// with `user:password@` before the host. Only its form is checked; nothing is tried.
+pub fn proxy_address(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (scheme, rest) = text.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if !["socks5", "socks5h", "http"].contains(&scheme.as_str()) {
+        return None;
+    }
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    if authority.contains(['/', '?', '#', ' ']) {
+        return None;
+    }
+    // The port must be written: a proxy has no usual one.
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let (host, port) = host_port.rsplit_once(':')?;
+    if host.is_empty() || port.parse::<u16>().ok().filter(|&p| p > 0).is_none() {
+        return None;
+    }
+    let url = reqwest::Url::parse(&format!("{scheme}://{authority}")).ok()?;
+    url.host_str().filter(|h| !h.is_empty())?;
+    Some(format!("{scheme}://{authority}"))
+}
+
+/// "socks5://127.0.0.1:1080" from "socks5://user:pw@127.0.0.1:1080", for the download list on disk.
+fn without_sign_in<S: serde::Serializer>(address: &str, s: S) -> Result<S::Ok, S::Error> {
+    let scheme = address.split_once("://").map_or("", |(k, _)| k);
+    s.serialize_str(&format!("{scheme}://{}", proxy_host_port(address)))
+}
+
+/// "127.0.0.1:1080" from "socks5://user:pw@127.0.0.1:1080": the address without its kind or sign-in.
+fn proxy_host_port(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, r)| r);
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    rest.rsplit_once('@').map_or(rest, |(_, h)| h).to_string()
+}
+
+/// The client for a download's own proxy: one per choice, so changing it drops the connections the old one made.
+pub fn client_for(proxy: &DownloadProxy) -> reqwest::Client {
+    static CLIENTS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<DownloadProxy, reqwest::Client>>> = std::sync::OnceLock::new();
+    if proxy.is_system() {
+        return client();
+    }
+    let mut clients = CLIENTS.get_or_init(Default::default).lock().unwrap();
+    clients.entry(proxy.clone()).or_insert_with(|| routed(base(), proxy).build().expect("the HTTP client's settings are fixed and valid")).clone()
+}
+
+/// `b` sending through `proxy`.
+fn routed(b: reqwest::ClientBuilder, proxy: &DownloadProxy) -> reqwest::ClientBuilder {
+    match proxy {
+        DownloadProxy::System => with_system_proxy(b),
+        DownloadProxy::None => b.no_proxy(),
+        DownloadProxy::Custom(address) => {
+            // Its own name is the system's to look up, as the system's proxy's is.
+            if let Some(host) = reqwest::Url::parse(address).ok().as_ref().and_then(|u| u.host_str()) {
+                crate::dns::proxy_host(host);
+            }
+            match reqwest::Proxy::all(address) {
+                Ok(p) => b.no_proxy().proxy(p),
+                // `proxy_address` let only good ones in; a bad one kept from elsewhere connects through nothing.
+                Err(_) => b.no_proxy().proxy(reqwest::Proxy::all("http://0.0.0.0:9").expect("a fixed address")),
+            }
+        }
+    }
+}
+
+/// A client and the proxy it sends through, for code that picks other clients for the same download (an address
+/// family's, `send_via`).
+#[derive(Clone)]
+pub struct Route {
+    pub client: reqwest::Client,
+    pub proxy: DownloadProxy,
+}
+
+impl Route {
+    pub fn new(client: &reqwest::Client, proxy: &DownloadProxy) -> Route {
+        Route { client: client.clone(), proxy: proxy.clone() }
+    }
+}
+
+impl std::ops::Deref for Route {
+    type Target = reqwest::Client;
+    fn deref(&self) -> &reqwest::Client {
+        &self.client
+    }
+}
+
 fn builder() -> reqwest::ClientBuilder {
+    with_system_proxy(base())
+}
+
+fn base() -> reqwest::ClientBuilder {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let b = reqwest::Client::builder()
         .http1_only()
@@ -23,6 +141,10 @@ fn builder() -> reqwest::ClientBuilder {
     // rustls-platform-verifier to be initialized", bugs.md 2026-12-02).
     #[cfg(target_os = "android")]
     let b = b.tls_certs_only(android_roots());
+    b
+}
+
+fn with_system_proxy(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     // The app's own way to find the system's proxy for each address, when it set one (the Linux app asks the
     // desktop, which knows GNOME's settings and automatic setup scripts); otherwise the client reads the system's
     // fixed proxy settings itself (macOS, Windows) and the usual environment variables.
@@ -90,7 +212,7 @@ pub fn set_proxy_resolver(resolve: ProxyResolver) {
 }
 
 /// An internet address family: IPv4 or IPv6.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Family {
     V4,
     V6,
@@ -137,12 +259,13 @@ impl reqwest::dns::Resolve for OneFamily {
     }
 }
 
-/// The client that connects over `family` only.
-fn family_client(family: Family) -> reqwest::Client {
-    static V4: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    static V6: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    let cell = if family == Family::V4 { &V4 } else { &V6 };
-    cell.get_or_init(|| builder().dns_resolver(std::sync::Arc::new(OneFamily(family))).build().expect("the HTTP client's settings are fixed and valid"))
+/// The client that connects over `family` only, through the system's proxy or none.
+fn family_client(family: Family, proxy: &DownloadProxy) -> reqwest::Client {
+    static CLIENTS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<(Family, DownloadProxy), reqwest::Client>>> = std::sync::OnceLock::new();
+    let mut clients = CLIENTS.get_or_init(Default::default).lock().unwrap();
+    clients
+        .entry((family, proxy.clone()))
+        .or_insert_with(|| routed(base(), proxy).dns_resolver(std::sync::Arc::new(OneFamily(family))).build().expect("the HTTP client's settings are fixed and valid"))
         .clone()
 }
 
@@ -208,9 +331,15 @@ async fn has_family(host: &str, family: Family) -> bool {
 /// once more over the other, and the family that works is remembered for the host: a site that ties its links to
 /// the browser's IPv6 network refuses the same computer over IPv4, and the other way round.
 pub async fn send_matching(client: &reqwest::Client, url: &reqwest::Url, build: impl Fn(&reqwest::Client) -> reqwest::RequestBuilder) -> reqwest::Result<reqwest::Response> {
+    send_via(client, &DownloadProxy::System, url, build).await
+}
+
+/// `send_matching` for a download with its own proxy, `client` being `client_for(proxy)`. Through a proxy of its
+/// own every request goes that way, never around it: the server sees the proxy's address, not this computer's.
+pub async fn send_via(client: &reqwest::Client, proxy: &DownloadProxy, url: &reqwest::Url, build: impl Fn(&reqwest::Client) -> reqwest::RequestBuilder) -> reqwest::Result<reqwest::Response> {
     let host = url.host_str().unwrap_or("").trim_matches(['[', ']']).to_string();
     // A link to an address (not a name) connects there whatever is chosen.
-    if host.parse::<std::net::IpAddr>().is_ok() || host.is_empty() {
+    if host.parse::<std::net::IpAddr>().is_ok() || host.is_empty() || matches!(proxy, DownloadProxy::Custom(_)) {
         return build(client).send().await;
     }
     // What the link itself says wins over what its host taught before.
@@ -219,7 +348,7 @@ pub async fn send_matching(client: &reqwest::Client, url: &reqwest::Url, build: 
         Some(f) if has_family(&host, f).await => Some(f),
         _ => None,
     };
-    let response = build(&chosen.map(family_client).unwrap_or_else(|| client.clone())).send().await?;
+    let response = build(&chosen.map(|f| family_client(f, proxy)).unwrap_or_else(|| client.clone())).send().await?;
     if response.status() != reqwest::StatusCode::FORBIDDEN {
         return Ok(response);
     }
@@ -228,7 +357,7 @@ pub async fn send_matching(client: &reqwest::Client, url: &reqwest::Url, build: 
     if !has_family(&host, other).await {
         return Ok(response);
     }
-    match build(&family_client(other)).send().await {
+    match build(&family_client(other, proxy)).send().await {
         Ok(again) if again.status().is_success() => {
             learned().lock().unwrap().insert(host, other);
             Ok(again)
@@ -520,6 +649,35 @@ mod tests {
             h.insert(k.clone(), HeaderValue::from_str(v).unwrap());
         }
         h
+    }
+
+    #[test]
+    fn a_proxy_address_needs_its_kind_host_and_port() {
+        for (typed, kept) in [
+            ("socks5://127.0.0.1:1080", "socks5://127.0.0.1:1080"),
+            (" SOCKS5H://proxy.example:1080/ ", "socks5h://proxy.example:1080"),
+            ("http://user:p%40ss@proxy.example:8080", "http://user:p%40ss@proxy.example:8080"),
+            ("http://[::1]:3128", "http://[::1]:3128"),
+        ] {
+            assert_eq!(proxy_address(typed).as_deref(), Some(kept), "{typed}");
+        }
+        for bad in ["", "127.0.0.1:1080", "socks5://127.0.0.1", "https://proxy.example:443", "ftp://proxy:21", "http://:8080", "http://proxy:0", "http://proxy:99999", "http://proxy:8080/path", "http://pro xy:8080"] {
+            assert_eq!(proxy_address(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reconnecting_names_the_proxy_without_its_sign_in() {
+        assert_eq!(DownloadProxy::Custom("socks5://me:secret@127.0.0.1:1080".into()).reconnecting_text(), "Reconnecting through 127.0.0.1:1080…");
+        assert_eq!(DownloadProxy::None.reconnecting_text(), "Reconnecting without a proxy…");
+        assert_eq!(DownloadProxy::System.reconnecting_text(), "Reconnecting through the system's proxy…");
+    }
+
+    #[test]
+    fn a_download_keeps_only_a_proxy_of_its_own() {
+        assert_eq!(serde_json::to_string(&DownloadProxy::Custom("http://p:1".into())).unwrap(), r#"{"custom":"http://p:1"}"#);
+        assert_eq!(serde_json::to_string(&DownloadProxy::None).unwrap(), r#""none""#);
+        assert_eq!(serde_json::from_str::<DownloadProxy>(r#""system""#).unwrap(), DownloadProxy::System);
     }
 
     #[test]
