@@ -787,6 +787,8 @@ impl Manager {
         };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
         let name = name.or_else(|| torrent::magnet_part(&new.url, "dn"));
+        // A zip's picks need a name to fetch into: the link's, when none came.
+        let name = name.or_else(|| new.zip.is_some().then(|| name_from_url(&new.url)));
         let choice = choice.map(saved_as);
         let name = match &choice {
             Some(c) if stream => name.map(|n| stream_saved_name(&n, c, &new.folder)),

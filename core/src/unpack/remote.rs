@@ -72,7 +72,8 @@ pub struct Listing {
 impl Listing {
     /// Every file's size unpacked.
     pub fn unpacked(&self) -> u64 {
-        self.files.iter().map(|f| f.size).sum()
+        // Sizes a hostile directory makes up can't add past what a number holds.
+        self.files.iter().fold(0u64, |sum, f| sum.saturating_add(f.size))
     }
 
     /// The files as the torrent's tree takes them, to tick.
@@ -277,7 +278,7 @@ fn files(cd: &[u8], start: u64) -> Option<Vec<ZipFile>> {
     for r in records {
         let end = *starts.iter().find(|&&s| s > r.offset)?;
         // A local header is 30 bytes and the name at least one; packed data that doesn't fit isn't this zip's.
-        if end - r.offset < 31 + r.packed {
+        if end - r.offset < r.packed.saturating_add(31) {
             return None;
         }
         if r.name.ends_with('/') || r.name.ends_with('\\') {
@@ -365,8 +366,9 @@ enum Got {
 }
 
 impl Source {
-    /// Asks for `start..end` (the rest of the file when `end` is `None`).
-    async fn range(&self, start: u64, end: Option<u64>, validator: Option<&str>) -> Got {
+    /// Asks for `start..end` (the rest of the file when `end` is `None`). With `total`, a part of a file of
+    /// another size is taken as the whole: the zip changed, which a server with no validator can't say otherwise.
+    async fn range(&self, start: u64, end: Option<u64>, validator: Option<&str>, total: Option<u64>) -> Got {
         let range = match end {
             Some(e) => format!("bytes={start}-{}", e - 1),
             None => format!("bytes={start}-"),
@@ -381,6 +383,7 @@ impl Source {
             Ok(Ok(r)) => r,
         };
         match response.status() {
+            StatusCode::PARTIAL_CONTENT if total.is_some_and(|t| crate::http::content_range_total(response.headers()) != Some(t)) => Got::Whole,
             StatusCode::PARTIAL_CONTENT if crate::http::content_range_start(response.headers()) == Some(start) => Got::Part(response),
             StatusCode::UNAUTHORIZED => Got::Failed(transfer::login_needed()),
             s if s.is_success() => Got::Whole,
@@ -389,8 +392,8 @@ impl Source {
     }
 
     /// `start..end` read whole, for the small parts read to list the files.
-    async fn bytes(&self, start: u64, end: u64, validator: Option<&str>) -> Result<Vec<u8>, Got> {
-        match self.range(start, Some(end), validator).await {
+    async fn bytes(&self, start: u64, end: u64, validator: Option<&str>, total: u64) -> Result<Vec<u8>, Got> {
+        match self.range(start, Some(end), validator, Some(total)).await {
             Got::Part(r) => {
                 let body = tokio::time::timeout(ANSWER * 3, r.bytes()).await.map_err(|_| Got::Failed(text("error.noAnswer")))?.map_err(|e| Got::Failed(transfer::error_text(&e)))?;
                 if body.len() as u64 != end - start {
@@ -405,8 +408,12 @@ impl Source {
 
 /// Reads the list of files of the zip at `source`, `size` bytes long, from its end.
 pub(crate) async fn list(source: &Source, size: u64) -> Result<Listing, Unlisted> {
+    // Shorter than an end record: no zip, and nothing to ask for.
+    if size < END_LEN as u64 {
+        return Err(Unlisted::Unreadable);
+    }
     let tail_at = size.saturating_sub(TAIL);
-    let first = match source.range(tail_at, Some(size), None).await {
+    let first = match source.range(tail_at, Some(size), None, None).await {
         Got::Part(r) => r,
         Got::Whole => return Err(Unlisted::WholeOnly),
         Got::Failed(_) => return Err(Unlisted::Unreadable),
@@ -424,7 +431,7 @@ pub(crate) async fn list(source: &Source, size: u64) -> Result<Listing, Unlisted
     let dir = match end(&tail, tail_at).ok_or(Unlisted::Unreadable)? {
         End::Found(d) => d,
         End::Zip64At(at) => {
-            let record = source.bytes(at, at.checked_add(END64_LEN as u64).filter(|&e| e <= size).ok_or(Unlisted::Unreadable)?, v).await.map_err(read)?;
+            let record = source.bytes(at, at.checked_add(END64_LEN as u64).filter(|&e| e <= size).ok_or(Unlisted::Unreadable)?, v, size).await.map_err(read)?;
             end64(&record, at).ok_or(Unlisted::Unreadable)?
         }
     };
@@ -435,7 +442,7 @@ pub(crate) async fn list(source: &Source, size: u64) -> Result<Listing, Unlisted
     }
     let cd = match dir.start.checked_sub(tail_at) {
         Some(i) if dir_end - tail_at <= tail.len() as u64 => tail[i as usize..(dir_end - tail_at) as usize].to_vec(),
-        _ => source.bytes(dir.start, dir_end, v).await.map_err(read)?,
+        _ => source.bytes(dir.start, dir_end, v, size).await.map_err(read)?,
     };
     let files = files(&cd, dir.start).ok_or(Unlisted::Unreadable)?;
     if files.is_empty() {
@@ -461,7 +468,7 @@ pub(crate) async fn fetch(source: &Source, pick: &Pick, dest: &Path, limits: &[A
     // The directory first: it's small, and a zip changed since it was listed fails before anything else is fetched.
     let mut tries = 0;
     let cd = loop {
-        match source.bytes(pick.directory.0, pick.directory.1, v).await {
+        match source.bytes(pick.directory.0, pick.directory.1, v, pick.size).await {
             Ok(cd) => break cd,
             Err(Got::Whole) => return changed(),
             Err(Got::Failed(_)) if tries < retries => {
@@ -503,7 +510,7 @@ pub(crate) async fn fetch(source: &Source, pick: &Pick, dest: &Path, limits: &[A
         let mut from = s + have.saturating_sub(done);
         let mut tries = 0;
         while from < e {
-            let response = match source.range(from, Some(e), v).await {
+            let response = match source.range(from, Some(e), v, Some(pick.size)).await {
                 Got::Part(r) => r,
                 Got::Whole => return changed(),
                 Got::Failed(reason) => {
@@ -613,6 +620,31 @@ mod tests {
             }
         }
         w.finish().unwrap().into_inner()
+    }
+
+    /// A directory record for "a" whose zip64 extra field says it holds `packed` bytes, at offset 0.
+    fn record_packed(packed: u64) -> Vec<u8> {
+        let mut r = Vec::new();
+        r.extend((CENTRAL as u32).to_le_bytes());
+        r.extend([0u8; 16]);
+        r.extend(0xFFFF_FFFFu32.to_le_bytes());
+        r.extend(0xFFFF_FFFFu32.to_le_bytes());
+        r.extend(1u16.to_le_bytes());
+        r.extend(20u16.to_le_bytes());
+        r.extend([0u8; 10]);
+        r.extend(0u32.to_le_bytes());
+        r.push(b'a');
+        r.extend(1u16.to_le_bytes());
+        r.extend(16u16.to_le_bytes());
+        r.extend(10u64.to_le_bytes());
+        r.extend(packed.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn a_record_claiming_almost_every_byte_there_is_isnt_read_as_a_file() {
+        assert_eq!(records(&record_packed(5)).unwrap()[0].packed, 5, "the record reads as made");
+        assert!(files(&record_packed(u64::MAX - 5), 1_000).is_none());
     }
 
     fn listing(zip: &[u8]) -> Vec<ZipFile> {

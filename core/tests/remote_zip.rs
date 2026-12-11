@@ -168,6 +168,58 @@ fn a_zip_changed_on_the_server_fails_rather_than_mixing_two_zips() {
 }
 
 #[test]
+fn a_zip_changed_on_a_server_that_gives_no_validator_fails_too() {
+    let zip = photos();
+    let size = zip.len() as u64;
+    let mut file = MockFile::new(zip);
+    file.validators = false;
+    let (_rt, s) = served("/photos.zip", file);
+    let dir = folder("changed-no-validator");
+    let m = Manager::open(&dir).unwrap();
+    let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
+    assert_eq!(l.validator, None);
+    s.change("/photos.zip", zip_of(&[("other.bin", 900_000)]));
+    s.update("/photos.zip", |f| f.validators = false);
+    let id = add(&m, &s, &dir, &l, &picked(&l, &["a.jpg"]), true);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !matches!(row(&m, id).status, Status::Failed(_)) {
+        assert!(Instant::now() < until, "still {:?}", row(&m, id).status);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(row(&m, id).status_text, "Failed (The zip changed on the server since its files were listed: pick them again)");
+}
+
+#[test]
+fn a_pick_added_without_a_name_takes_the_links_and_fetches_only_the_picks() {
+    let zip = photos();
+    let size = zip.len() as u64;
+    let (_rt, s) = served("/photos.zip", MockFile::new(zip));
+    let dir = folder("no-name");
+    let m = Manager::open(&dir).unwrap();
+    let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
+    let link = PendingLink { url: s.url("/photos.zip"), name: None, size: Some(size), zip: Some(l.pick(&picked(&l, &["a.jpg"]))), ..Default::default() };
+    let mut session = AddSession::new(&m, vec![link], &dir.join("files"), 4, true);
+    assert!(matches!(session.step(&m), Step::Done(_)));
+    let id = m.rows().into_iter().map(|r| r.id).max().unwrap();
+    let before = s.stats("/photos.zip").bytes;
+    let r = wait_text(&m, id, "Finished · unpacked into photos");
+    assert_eq!(r.name, "photos.zip (1 file)", "named after the link");
+    let out = dir.join("files/photos");
+    assert_eq!(std::fs::read(out.join("a.jpg")).unwrap(), pattern(200_000, 0));
+    assert!(!out.join("b.jpg").exists(), "only the pick");
+    assert!(s.stats("/photos.zip").bytes - before < size / 2, "not the whole zip");
+}
+
+#[test]
+fn a_zip_of_no_bytes_is_unlisted_without_asking() {
+    let (_rt, s) = served("/photos.zip", MockFile::new(Vec::new()));
+    let dir = folder("empty");
+    let m = Manager::open(&dir).unwrap();
+    assert_eq!(m.list_zip(&s.url("/photos.zip"), 0).unwrap_err(), Unlisted::Unreadable);
+    assert_eq!(m.list_zip(&s.url("/photos.zip"), 21).unwrap_err(), Unlisted::Unreadable);
+}
+
+#[test]
 fn a_locked_pick_asks_for_its_password() {
     let locked = std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/unpack/locked-zipcrypto.zip")).unwrap();
     let size = locked.len() as u64;
