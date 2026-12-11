@@ -22,6 +22,8 @@ pub const SIZE: egui::Vec2 = vec2(680.0, 560.0);
 const LABEL: f32 = 170.0;
 /// Secure DNS's address field: as wide as the rows' controls reach (to Server limits' Forget), for a long address.
 const DNS_FIELD: f32 = 312.0;
+/// aria2's Address and Secret token fields: one width, so both Copy buttons line up (gd3-features P23, P24).
+const ARIA2_FIELD: f32 = 260.0;
 /// The window's least height, under every page's own.
 pub const MIN_HEIGHT: f32 = 120.0;
 const SUMMARY_COLUMN: f32 = 220.0;
@@ -37,6 +39,7 @@ fn labels() -> Vec<&'static str> {
         t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS(), t::AT_ONCE(), t::ON(), t::WHEN_DONE(), t::RETRY_UP_TO(), t::RETRY_WAIT(),
         t::QUALITY(), t::SOUND(), t::SUBTITLES(), t::TAKE_OVER(), t::FILE_TYPES(), t::FROM_BROWSERS(), t::EXTENSION(), t::AFTER_FINISH(), t::UPLOAD_LIMIT(),
         interned("desktop.language.label"),
+        t::ARIA2_PORT(), t::ARIA2_ADDRESS(), t::ARIA2_TOKEN(),
         t::CATEGORIES_FOLDERS(),
     ]
 }
@@ -294,6 +297,9 @@ pub struct SettingsWindow {
     pub language_alert: Option<LanguageAlert>,
     /// Settings ▸ Categories: the category chosen, and its fields as typed.
     categories: categories::CategoriesPage,
+    /// aria2's Port as typed (used once Return is pressed or the field is left), and New Token's question.
+    pub aria2_port: String,
+    pub aria2_asking: bool,
 }
 
 /// What the Language group asks or tells, in an alert near the top of Settings.
@@ -322,6 +328,7 @@ impl SettingsWindow {
             format!("{:02}:{:02}", m / 60, m % 60)
         };
         let dns_custom = matches!(s.dns, SecureDns::Custom(_));
+        let aria2_port = s.aria2.port.to_string();
         let dns_text = match &s.dns {
             SecureDns::Custom(address) => address.clone(),
             _ => String::new(),
@@ -353,6 +360,8 @@ impl SettingsWindow {
             dns_error: None,
             language_alert: None,
             categories: categories::CategoriesPage::default(),
+            aria2_port,
+            aria2_asking: false,
         }
     }
 
@@ -773,6 +782,120 @@ impl SettingsWindow {
             }
         });
         self.secure_dns(ui);
+        self.aria2(ui);
+    }
+
+    /// S33 to S35 (Part I §23): the switch, Port, the Address and Secret token with their Copy buttons, New Token,
+    /// and the local-only line; the rows under the switch dimmed while it is off.
+    fn aria2(&mut self, ui: &mut Ui) {
+        self.new_token_question(ui.ctx());
+        heading(ui, t::ARIA2_HEADING());
+        row(ui, "", |ui| {
+            let mut on = self.s.aria2.on;
+            if ui.add(widgets::Tick::new(&mut on, t::ARIA2_ACCEPT())).on_hover_text(t::ARIA2_ACCEPT_HOVER()).changed() {
+                self.s.aria2.on = on;
+                // The token is made the first time it is turned on.
+                if on && self.s.aria2.token.is_empty() {
+                    self.s.aria2.token = hd_core::aria2::new_token();
+                }
+            }
+        });
+        let on = self.s.aria2.on;
+        let dimmed = |hover: &str| format!("{hover}. {}", t::ARIA2_DIMMED());
+        // The address watches Settings a few times a second: look again soon for what it found at the port.
+        if on && self.page == Page::Connections {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
+        }
+        let typed: Option<u16> = self.aria2_port.trim().parse().ok().filter(|p| hd_core::aria2::PORTS.contains(p));
+        let problem = match (on, typed, hd_core::aria2::state()) {
+            (false, _, _) => None,
+            (true, None, _) => Some(t::ARIA2_PORT_RANGE().to_string()),
+            (true, Some(p), hd_core::aria2::State::PortInUse(q)) if p == q && p == self.s.aria2.port => {
+                let next = if p < u16::MAX { p + 1 } else { p - 1 };
+                Some(text_with("desktop.settings.aria2.portInUse", &[("port", &p.to_string()), ("next", &next.to_string())]))
+            }
+            (true, Some(p), hd_core::aria2::State::Failed(q, why)) if p == q && p == self.s.aria2.port => {
+                Some(text_with("desktop.settings.aria2.portFailed", &[("port", &p.to_string()), ("error", &why)]))
+            }
+            _ => None,
+        };
+        let mut field_left = 0.0;
+        row_dim(ui, t::ARIA2_PORT(), !on, |ui| {
+            ui.add_enabled_ui(on, |ui| {
+                let hover = crate::text::keyed(t::ARIA2_PORT_HOVER());
+                let edit = egui::TextEdit::singleline(&mut self.aria2_port).desired_width(70.0).char_limit(5);
+                let field = widgets::field(ui, edit, t::ARIA2_PORT().trim_end_matches(':'));
+                field_left = field.rect.left();
+                if problem.is_some() {
+                    ui.painter().rect_stroke(field.rect, 6.0, egui::Stroke::new(2.0, theme::of(ui).danger), egui::StrokeKind::Inside);
+                }
+                if self.aria2_port.contains(|c: char| !c.is_ascii_digit()) {
+                    self.aria2_port.retain(|c| c.is_ascii_digit());
+                }
+                if (field.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) && field.has_focus())
+                    && let Some(p) = typed
+                {
+                    self.s.aria2.port = p;
+                }
+                field.on_hover_text(&hover).on_disabled_hover_text(dimmed(&hover));
+            });
+        });
+        if let Some(why) = &problem {
+            ui.add_space(-ui.spacing().item_spacing.y - 2.0);
+            ui.horizontal(|ui| {
+                ui.add_space((field_left - ui.cursor().left()).max(0.0));
+                ui.label(RichText::new(why).size(11.0).color(theme::of(ui).danger));
+            });
+        }
+        let address = hd_core::aria2::address(self.s.aria2.port);
+        let token = self.s.aria2.token.clone();
+        for (label, hover, shown, copy_hover) in [
+            (t::ARIA2_ADDRESS(), t::ARIA2_ADDRESS_HOVER(), address, t::ARIA2_COPY_ADDRESS_HOVER()),
+            (t::ARIA2_TOKEN(), t::ARIA2_TOKEN_HOVER(), token, t::ARIA2_COPY_TOKEN_HOVER()),
+        ] {
+            let is_token = label == t::ARIA2_TOKEN();
+            row_dim(ui, label, !on, |ui| {
+                ui.add_enabled_ui(on, |ui| {
+                    // Read-only, but its text can be selected: what is typed into the copy is dropped.
+                    let mut copy = shown.clone();
+                    let edit = egui::TextEdit::singleline(&mut copy).font(egui::TextStyle::Monospace).desired_width(ARIA2_FIELD);
+                    widgets::field(ui, edit, label.trim_end_matches(':')).on_hover_text(hover).on_disabled_hover_text(dimmed(hover));
+                    let copy_button = ui.add_enabled(!shown.is_empty(), egui::Button::new(t::ARIA2_COPY()).min_size(vec2(60.0, widgets::BUTTON_SIZE.y)));
+                    if copy_button.on_hover_text(copy_hover).on_disabled_hover_text(dimmed(copy_hover)).clicked() {
+                        ui.ctx().copy_text(shown.clone());
+                    }
+                    if is_token {
+                        let new = ui.add(egui::Button::new(t::ARIA2_NEW_TOKEN()).min_size(vec2(100.0, widgets::BUTTON_SIZE.y)));
+                        if new.on_hover_text(t::ARIA2_NEW_TOKEN_HOVER()).on_disabled_hover_text(dimmed(t::ARIA2_NEW_TOKEN_HOVER())).clicked() {
+                            self.aria2_asking = true;
+                        }
+                    }
+                });
+            });
+        }
+        row(ui, "", |ui| {
+            let color = theme::of(ui).secondary;
+            ui.add(egui::Label::new(RichText::new(t::ARIA2_NOTE()).size(11.5).color(color)).wrap());
+        });
+    }
+
+    /// New Token's question: Cancel (the default, Esc) keeps the token.
+    fn new_token_question(&mut self, ctx: &egui::Context) {
+        if !self.aria2_asking {
+            return;
+        }
+        let buttons = [
+            (t::ARIA2_CANCEL(), t::ARIA2_CANCEL_HOVER(), widgets::Style::Default),
+            (t::ARIA2_NEW_TOKEN(), t::ARIA2_NEW_TOKEN_HOVER(), widgets::Style::Plain),
+        ];
+        match widgets::alert(ctx, t::ARIA2_NEW_TOKEN_TITLE(), t::ARIA2_NEW_TOKEN_BODY(), &buttons, 0, Some(0), |_| {}) {
+            Some(1) => {
+                self.s.aria2.token = hd_core::aria2::new_token();
+                self.aria2_asking = false;
+            }
+            Some(_) => self.aria2_asking = false,
+            None => {}
+        }
     }
 
     /// S24: Off, a provider, or Custom… with its address, checked with one lookup before it is used (§9.3).

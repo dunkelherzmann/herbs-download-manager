@@ -1069,6 +1069,36 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **S32 Categories:** the list itself, kept in `settings.json` (name, folder, types, sites; the built-ins by their
   key, so their names translate): the six built in first, in that order, then one's own in alphabetical order.
 
+## 23. aria2 compatibility (desktop)
+
+Browser add-ons and tools made for aria2 can send their downloads to Herb's DM at aria2's own address
+(`core/src/aria2.rs`). Android has none (Part III §12: no local server).
+
+- **S33 Accept downloads from apps made for aria2** (off). **S34 Port** (6800, aria2's own; 1024–65535). **S35
+  Secret token** (16 random letters and digits, made when S33 is first turned on; New Token makes another). All three
+  are kept in `settings.json` and take effect at once.
+- On, the app answers aria2's JSON-RPC at `http://localhost:PORT/jsonrpc`, by HTTP POST and by WebSocket at the same
+  path, one call or a batch. It listens on 127.0.0.1 and ::1 only, never the network; a request naming another host
+  (a web page's name pointed here) is refused, and at most 32 connections are answered at once. Every call carries
+  `token:SECRET` first, as aria2's `--rpc-secret` asks, compared in constant time, or it gets aria2's "Unauthorized"
+  error after a short wait (one per request, however many of its calls fail); the token is never logged or sent
+  back. `system.listMethods` and `system.listNotifications` need none (as in aria2), and each of
+  `system.multicall`'s calls carries its own. A request holds at most 1,000 calls, its multicalls' calls counted too.
+  Answers allow any page's script to read them (AriaNg runs in one): they need the token anyway.
+- Calls: `aria2.addUri` (several links of one file become one download with mirrors; options `dir`, a full path,
+  made if need be, else S1; `out`, the name, made safe; `header`, one line or a list, where a Cookie is the site's
+  sign-in for the session as the extension's cookies are; `referer` (`*` for the link itself) and `user-agent`;
+  `split` as the connections, 1–32, else S2; the rest, `all-proxy` among them, are left out as aria2 leaves out unknown
+  ones). Only http, https and ftp links; a name in use is kept beside the other (Keep Both), never replaced. Then
+  `aria2.tellStatus` (with its keys, if given), `tellActive`, `tellWaiting` (waiting and paused), `tellStopped`
+  (finished and failed; a negative offset counts back from the end, as in aria2), `pause` and `forcePause`,
+  `unpause`, `remove` and `forceRemove` (out of the list; the files stay), `getGlobalStat`, `getVersion` (aria2's
+  1.37.0, whose calls these answer as it does), `system.multicall` and `system.listMethods`. A GID is the download's id
+  in 16 hex digits. A download sent this way shows in the list like any other, and with S9 its notification too.
+- A port in use (aria2 itself, if it runs) is found before listening: nothing listens until S34 changes or S33 is
+  turned off and on.
+- `hdm` gets no new command: the aria2 address is the interface for tools.
+
 # Part II: Desktop only (Mac, Linux, Windows)
 
 The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),
@@ -1431,6 +1461,15 @@ has no Site Logins window: a server's login is asked for when a download needs i
   it.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
+  Then the group **aria2 compatibility** (§23 of Part I; `design/desktop/gd3-features/settings-connections-aria2*.png`):
+  S33's checkbox, **Port** (S34, used on Return or when the field is left), **Address** (the URL, mono, read-only)
+  with **Copy**, and **Secret token** (S35, shown, mono) with **Copy** and **New Token**, the two fields one width so
+  both Copy buttons line up. Then "Only apps on this computer can reach it, and only with this token. What they send
+  shows in the list like any other download." While S33 is off the rows under it are dimmed, their hover texts ending
+  "Dimmed: turn on Accept downloads from apps made for aria2 first". A port in use turns the field red with "Port 6800
+  is in use by another app: type another, such as 6801" under it; one outside 1024–65535, "Type a port from 1024 to
+  65535", and it isn't kept. **New Token** asks "Make a new secret token?" with "Apps using the current token can't
+  send downloads until they're given the new one." and **Cancel** (the default, Esc) · New Token.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
 - **Streamed Video**: S13, S14 and S15.
 - **Browser**: under TAKE OVER DOWNLOADS, From sites (S17) and its list (S18), File types (S21) and its list (S22) and
@@ -2024,7 +2063,7 @@ retries of failed downloads work as on the desktop.
 
 ## 12. No command line
 
-`hdm` and its MCP server have no place on Android: a phone has no terminal for them and no other app to answer.
+`hdm` and its MCP server have no place on Android: a phone has no terminal for them and no other app to answer, and no aria2 address either (Part I §23).
 
 ## 13. The extension inside the app's browser
 

@@ -165,6 +165,8 @@ fn main() -> eframe::Result {
     if let Err(e) = hd_core::control::serve(&manager, hdm_app::downloads_folder()) {
         eprintln!("hdm can't reach the app: {e}");
     }
+    // Apps made for aria2 send downloads to its address while Settings ▸ Connections has it on (Part I §23).
+    hd_core::aria2::start(&manager, hdm_app::downloads_folder());
     // Feeds the YouTube downloads Add Links made, each from its page out of sight, once it starts (§15).
     hdm_app::webview::start();
     // Test hook, as the Mac and Linux apps have: `--add URL` (repeatable) adds and starts a download.

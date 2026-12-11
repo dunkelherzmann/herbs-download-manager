@@ -170,6 +170,31 @@ crate::texts! {
     DNS_ADDRESS_HOVER = "desktop.settings.dnsAddress.hover";
     DNS_CHECKING = "desktop.settings.dnsChecking";
 
+    // aria2 compatibility on Connections (gd3-features P22 to P26).
+    ARIA2_HEADING = "desktop.settings.aria2.heading";
+    ARIA2_ACCEPT = "desktop.settings.aria2.accept";
+    ARIA2_ACCEPT_HOVER = "desktop.settings.aria2.accept.hover";
+    ARIA2_DIMMED = "desktop.settings.aria2.dimmed";
+    ARIA2_PORT = "desktop.settings.aria2.port";
+    ARIA2_PORT_HOVER = "desktop.settings.aria2.port.hover";
+    ARIA2_PORT_IN_USE = "desktop.settings.aria2.portInUse";
+    ARIA2_PORT_RANGE = "desktop.settings.aria2.portRange";
+    ARIA2_PORT_FAILED = "desktop.settings.aria2.portFailed";
+    ARIA2_ADDRESS = "desktop.settings.aria2.address";
+    ARIA2_ADDRESS_HOVER = "desktop.settings.aria2.address.hover";
+    ARIA2_COPY = "desktop.settings.aria2.copy";
+    ARIA2_COPY_ADDRESS_HOVER = "desktop.settings.aria2.copyAddress.hover";
+    ARIA2_TOKEN = "desktop.settings.aria2.token";
+    ARIA2_TOKEN_HOVER = "desktop.settings.aria2.token.hover";
+    ARIA2_COPY_TOKEN_HOVER = "desktop.settings.aria2.copyToken.hover";
+    ARIA2_NEW_TOKEN = "desktop.settings.aria2.newToken";
+    ARIA2_NEW_TOKEN_HOVER = "desktop.settings.aria2.newToken.hover";
+    ARIA2_NOTE = "desktop.settings.aria2.note";
+    ARIA2_NEW_TOKEN_TITLE = "desktop.settings.aria2.newToken.title";
+    ARIA2_NEW_TOKEN_BODY = "desktop.settings.aria2.newToken.body";
+    ARIA2_CANCEL = "desktop.settings.aria2.cancel";
+    ARIA2_CANCEL_HOVER = "desktop.settings.aria2.cancel.hover";
+
     START_AT = "desktop.settings.startAt";
     START_HOVER = "desktop.settings.start.hover";
     STOP_AT = "desktop.settings.stopAt";
