@@ -112,6 +112,19 @@ fn s27_unpacks_a_finished_archive_and_s28_sends_it_to_the_trash() {
 }
 
 #[test]
+fn on_android_s28_sends_the_archive_to_the_apps_own_trash() {
+    let dir = folder("app-trash");
+    let (_rt, s) = server(&["album.zip"]);
+    let m = open(&dir, true, Then::Trash);
+    m.use_app_trash(&dir.join("AppTrash"));
+    let id = add(&m, &s, &dir, "album.zip", true);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!dir.join("files/album.zip").exists());
+    assert_eq!(m.trash_items().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["album.zip"], "Restore can put it back");
+    assert!(!dir.join("Trash").exists(), "not the system's Trash");
+}
+
+#[test]
 fn with_s27_off_nothing_unpacks_until_unpack_is_asked_for() {
     let (_rt, s) = server(&["album.7z", "album.tar.gz"]);
     let dir = folder("by-hand");
@@ -157,6 +170,8 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     assert_eq!(wait_ask(&m).tries_left, 1);
     m.answer_password(id, Some("secret".into()));
     wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!row(&m, id).unpack_failed);
+    assert!(m.detail(id).unwrap().row.unpacked.is_some_and(|f| f.ends_with("Album")), "the download's own view says where it went too");
     assert!(m.password_asks().is_empty());
     assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
 
@@ -173,10 +188,12 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     }
     assert!(m.password_asks().is_empty());
     assert_eq!(row(&m, other).status_text, "Wrong password");
+    assert!(row(&m, other).unpack_failed, "a failed unpack is marked, for Android's red row");
     m.unpack(&[other]);
     assert_eq!(wait_ask(&m).tries_left, 3);
     m.answer_password(other, None);
     assert_eq!(row(&m, other).status_text, "Finished");
+    assert!(!row(&m, other).unpack_failed);
     assert!(m.password_asks().is_empty());
     assert!(!dir.join("files/Album 2").exists());
 }

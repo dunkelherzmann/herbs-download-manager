@@ -128,6 +128,14 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     /** The server login asked for now ([LoginAsk]), and the downloads already asked for, once per failure. */
     var login by mutableStateOf<Login?>(null)
     val loginAsks = LoginAsks()
+    /** Archives Unpack was asked for by hand: their password box says Cancel, not Skip (§20, P3). */
+    val unpackedByHand = mutableSetOf<ULong>()
+
+    /** Unpack from an archive's menu or its screen: a password it asks for then says Cancel. */
+    fun unpack(id: ULong) {
+        unpackedByHand += id
+        model.unpack(listOf(id))
+    }
     val selection = mutableStateListOf<ULong>()
     /** The downloads the list shows now (its chip and search), for Select All. */
     var shown by mutableStateOf<List<ULong>>(emptyList())
@@ -473,6 +481,7 @@ fun App(ui: Ui) {
     MainMenu(ui, ui.menu) { ui.menu = false }
     ui.newDownload?.let { NewDownloadSheet(ui, it) }
     LoginAsk(ui)
+    ArchivePassword(ui)
     ui.ask?.let { Questions(ui, it) }
 }
 

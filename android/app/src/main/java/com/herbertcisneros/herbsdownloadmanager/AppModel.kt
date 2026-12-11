@@ -62,6 +62,9 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     fun damagedSaid() { _damaged.value = emptyList() }
     private val _note = MutableStateFlow<Note?>(null)
     val note: StateFlow<Note?> = _note
+    /** The archives waiting for a password (§20), oldest first: the first is asked over any screen. */
+    private val _passwordAsks = MutableStateFlow<List<com.herbertcisneros.herbsdownloadmanager.core.PasswordAsk>>(emptyList())
+    val passwordAsks: StateFlow<List<com.herbertcisneros.herbsdownloadmanager.core.PasswordAsk>> = _passwordAsks
     private val _settings = MutableStateFlow(core.settings())
     val settings: StateFlow<Settings> = _settings
     private val _trash = MutableStateFlow<List<TrashItem>>(emptyList())
@@ -108,6 +111,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     private class Reading(
         val n: Long, val rows: List<DownloadRow>, val queueRunning: Boolean, val queueText: String?,
         val segments: Map<ULong, List<SegmentInfo>>,
+        val asks: List<com.herbertcisneros.herbsdownloadmanager.core.PasswordAsk>,
     )
     private val reading = Any()
     private var readings = 0L
@@ -159,6 +163,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
                     ++readings, rows, core.queueRunning(), core.queueText(),
                     rows.filter { !it.status.isFinished && it.downloaded > 0u }.take(40)
                         .associate { r -> r.id to (core.detail(r.id)?.segments ?: emptyList()) },
+                    core.passwordAsks(),
                 )
             }
         } catch (e: IllegalStateException) {
@@ -175,6 +180,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         _queueRunning.value = r.queueRunning
         _queueText.value = r.queueText
         _segments.value = r.segments
+        _passwordAsks.value = r.asks
         // A held download removed from the list waits no more (else the service would wait for Wi-Fi for nothing).
         val held = synchronized(this) {
             val ids = r.rows.map { it.id }.toSet()
@@ -202,6 +208,17 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         prefs.getString("lastFolder", null) ?: settings.value.saveTo ?: downloadsDir.path
 
     fun rememberFolder(folder: String) = prefs.edit().putString("lastFolder", folder).apply()
+
+    /** Unpack (§20): unpacks these finished archives whatever S27 is; a locked one asks for its password again. */
+    fun unpack(ids: List<ULong>) {
+        scope.launch(Dispatchers.IO) { core.unpack(ids); refresh() }
+    }
+
+    /** The answer to a password ask: a password to try, or null (Skip, Cancel) to leave the archive packed. */
+    fun answerPassword(id: ULong, password: String?) {
+        _passwordAsks.value = _passwordAsks.value.filter { it.id != id }
+        scope.launch(Dispatchers.IO) { core.answerPassword(id, password); refresh() }
+    }
 
     fun setSettings(s: Settings) {
         core.setSettings(s)

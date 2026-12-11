@@ -1,0 +1,19 @@
+{
+  "unpackUi.unpack": "Descomprimir",
+  "unpackUi.archive": "Archivo comprimido",
+  "unpackUi.notUnpacked": "{kind} · sin descomprimir",
+  "unpackUi.unpackedInto": "Descomprimido en {folder}",
+  "unpackUi.passwordBody": "Escríbela para descomprimir el archivo. Omitir lo deja comprimido.",
+  "unpackUi.passwordBodyAsked": "Escríbela para descomprimir el archivo.",
+  "unpackUi.password": "Contraseña",
+  "unpackUi.wrong.one": "Contraseña incorrecta: queda {n} intento",
+  "unpackUi.wrong.other": "Contraseña incorrecta: quedan {n} intentos",
+  "unpackUi.skip": "Omitir",
+  "unpackUi.whenFinished": "Descomprimir archivos al terminar",
+  "unpackUi.whenFinishedLine": "Archivos zip, 7z y tar, en una carpeta a su lado con su nombre",
+  "unpackUi.then": "Después, el archivo",
+  "unpackUi.stays": "Se queda",
+  "unpackUi.staysLine": "Junto a la carpeta en la que se descomprimió",
+  "unpackUi.toTrash": "Va a la papelera",
+  "unpackUi.toTrashLine": "La papelera propia de Herb's DM, para poder recuperarlo. Si falla al descomprimir, siempre se conserva"
+}

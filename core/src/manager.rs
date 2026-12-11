@@ -170,6 +170,10 @@ pub struct Row {
     pub note: String,
     /// The folder a finished archive was unpacked into: Show in Finder shows it (§20).
     pub unpacked: Option<PathBuf>,
+    /// Unpacking it failed: `status_text` says why, and Android's row says it in red (§20).
+    pub unpack_failed: bool,
+    /// The share of the archive read while it unpacks, for Android's slim bar under the row (§20).
+    pub unpack_percent: Option<u8>,
 }
 
 impl Row {
@@ -2182,6 +2186,8 @@ fn row(slot: &Slot) -> Row {
         needs_login: if slot.running.is_none() { e.needs_login.clone() } else { None },
         note: e.note.clone().unwrap_or_default(),
         unpacked: None,
+        unpack_failed: false,
+        unpack_percent: None,
     }
 }
 
@@ -2330,7 +2336,9 @@ impl Manager {
     pub fn detail(&self, id: u64) -> Option<Detail> {
         let slots = self.inner.slots.lock().unwrap();
         let slot = slots.iter().find(|s| s.entry.id == id)?;
-        let row = row(slot);
+        let mut row = row(slot);
+        // As in the list: "Unpacking 45%", or the folder it was unpacked into (§20; Android's Info shows it).
+        self.unpack_row(&mut row, &slot.entry);
         if let Some(r) = &slot.running {
             let p = &r.progress;
             let mut sources = p.sources();

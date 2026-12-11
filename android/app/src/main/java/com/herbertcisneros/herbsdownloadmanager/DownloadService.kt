@@ -281,6 +281,7 @@ object Background {
             }
             announceFinished(ctx, model, rows)
             announceFailed(ctx, rows)
+            announceUnpackFailed(ctx, model, rows)
             seen += rows.map { it.id }
             locks(ctx, rows.any { it.status.isRunning })
             shade = shadeOf(rows, queueText, held)
@@ -429,23 +430,45 @@ object Background {
         unfinished.removeAll(done.map { it.id }.toSet())
         unfinished += rows.filter { !it.status.isFinished }.map { it.id }
         if (!model.settings.value.notifyWhenFinished) return
-        for (r in done) {
-            channels(ctx)
-            val b = Notification.Builder(ctx, FINISHED_CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(t("notification.finished", "name" to r.name))
-                .setContentText(t("notification.finishedText", "size" to bytesText(r.size ?: r.downloaded), "folder" to File(r.folder).name))
-                .setAutoCancel(true)
-                .setGroup(DONE_GROUP)
-                .setContentIntent(tap(ctx, r.id))
-            r.path?.let { path ->
-                val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                b.addAction(Notification.Action.Builder(null, t("common.open"), open).build())
-            }
-            nm(ctx).notify(FINISHED_TAG, r.id.toInt(), b.build())
-        }
+        for (r in done) finishedNotice(ctx, r, t("notification.finishedText", "size" to bytesText(r.size ?: r.downloaded), "folder" to File(r.folder).name))
         if (done.isNotEmpty()) summary(ctx)
+    }
+
+    /** Downloads whose unpack had failed at the last reading (a password still being asked for doesn't count). */
+    private val unpackFailed = mutableSetOf<ULong>()
+
+    /**
+     * An archive whose unpack failed since the last reading (§20, gd3-features P6): its "Finished: name" notice again,
+     * its line §20's whole message ("Not enough space to unpack Photos.zip"). The archive stays, so nothing to undo.
+     */
+    private fun announceUnpackFailed(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
+        val asking = model.passwordAsks.value.map { it.id }.toSet()
+        val now = rows.filter { it.unpackFailed && it.id !in asking }
+        // Not at the first reading (seen is empty then): a failure from before the app started was said then.
+        val fresh = now.filter { it.id !in unpackFailed && it.id in seen }
+        unpackFailed.clear()
+        unpackFailed += now.map { it.id }
+        if (!model.settings.value.notifyWhenFinished) return
+        for (r in fresh) finishedNotice(ctx, r, r.statusText)
+        if (fresh.isNotEmpty()) summary(ctx)
+    }
+
+    /** "Finished: name" with [text] as its line and Open; a tap opens the download's screen. */
+    private fun finishedNotice(ctx: Context, r: DownloadRow, text: String) {
+        channels(ctx)
+        val b = Notification.Builder(ctx, FINISHED_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(t("notification.finished", "name" to r.name))
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setGroup(DONE_GROUP)
+            .setContentIntent(tap(ctx, r.id))
+        r.path?.let { path ->
+            val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            b.addAction(Notification.Action.Builder(null, t("common.open"), open).build())
+        }
+        nm(ctx).notify(FINISHED_TAG, r.id.toInt(), b.build())
     }
 
     /** "Failed: name" with the reason, for each download that failed since the last reading; a tap opens it. */

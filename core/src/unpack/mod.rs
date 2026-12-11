@@ -45,6 +45,23 @@ pub fn is_archive(name: &str) -> bool {
     split::kind(name) != split::Kind::NotArchive
 }
 
+/// The kind of archive a file of this name is, as a download's Info says it ("Zip", "7z", "Tar", "RAR"), or `None`
+/// for a file that is no archive.
+pub fn format_name(name: &str) -> Option<&'static str> {
+    Some(match split::kind(name) {
+        split::Kind::Whole { format, .. } => match format {
+            Format::Zip => "Zip",
+            Format::SevenZip => "7z",
+            Format::Tar(_) => "Tar",
+            Format::Rar => "RAR",
+        },
+        split::Kind::SevenZipPart { .. } => "7z",
+        split::Kind::RarPart { .. } => "RAR",
+        split::Kind::Spanned => "Zip",
+        split::Kind::NotArchive => return None,
+    })
+}
+
 /// Removes the hidden folders an unpack of `set` left beside it when the app stopped midway.
 pub fn clear_leftovers(set: &Set) {
     let folder = set.parts[0].parent().unwrap_or(Path::new("."));
@@ -356,5 +373,14 @@ mod tests {
         assert_eq!(caught(|| panic!("a malformed archive")), Err(Failure::Damaged));
         assert_eq!(caught(|| Err(Failure::NoSpace)), Err(Failure::NoSpace));
         assert_eq!(caught(|| Ok(())), Ok(()));
+    }
+
+    #[test]
+    fn an_archive_is_named_by_its_kind() {
+        assert_eq!(format_name("Photos.zip"), Some("Zip"));
+        assert_eq!(format_name("trip-videos.7z.001"), Some("7z"));
+        assert_eq!(format_name("Backup.TAR.GZ"), Some("Tar"));
+        assert_eq!(format_name("film.part1.rar"), Some("RAR"));
+        assert_eq!(format_name("notes.txt"), None);
     }
 }

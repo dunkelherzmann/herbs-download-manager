@@ -1,0 +1,211 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.herbertcisneros.herbsdownloadmanager.ui.Screen
+import com.herbertcisneros.herbsdownloadmanager.ui.Ui
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Unpacking finished archives on Android (SPECIFICATION.md Part I §20; mockups design/android/mdm-features P9 and P11,
+ * gd3-features P1 to P6): Unpack in a finished archive's long-press menu and on its Info, S27 and S28 in Settings ▸
+ * Files, and the password asked over Downloads. The archives are the core's fixtures, served by hd-mock.
+ */
+class UnpackTest : Base() {
+    private fun finished(id: ULong) = waitUntil(60) { model.rows.value.any { it.id == id && it.status.isFinished } }
+
+    private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
+
+    /**
+     * With `shots` (light or dark) and `shotsDir` (shots.sh with SHOTS_CLASS=UnpackTest), the tests picture each
+     * unpack screen for the design check into Download/shotsDir, once more at font scale 1.3; without them, nothing.
+     */
+    private val shotsMode = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("shots")
+    private fun shell(command: String) = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).close()
+    @org.junit.Before fun shotsMode() {
+        if (shotsMode == null) return
+        shell("cmd uimode night ${if (shotsMode == "dark") "yes" else "no"}")
+        Thread.sleep(1500)
+    }
+    @org.junit.After fun lightAgain() {
+        if (shotsMode != null) shell("cmd uimode night no")
+    }
+    private fun save(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(700)
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("shotsDir") ?: "hdm-shots").apply { mkdirs() }
+        File(dir, "unpack-$name-$shotsMode.png").outputStream().use {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        // Beside it each control's role, label, place and size, for the design check's spacing and targets.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controlsOnScreen(rule, ctx.resources.displayMetrics.density) }.getOrElse { Thread.sleep(300); null } }
+        list?.let { File(dir, "unpack-$name-$shotsMode.controls.json").writeText(it) }
+    }
+    /**
+     * A picture as the screen is, and with `large` one more at font scale 1.3. `ready` runs before each (bringing the
+     * pictured part into sight, or opening again a menu the font change closed).
+     */
+    private fun picture(name: String, large: Boolean = false, ready: () -> Unit = {}) {
+        if (shotsMode == null) return
+        ready()
+        save(name)
+        if (large) fontScale(1.3f) { ready(); save("$name-large") }
+        ready()
+    }
+
+    @Test fun unpackFromTheMenuAndInfoSaysWhereItWent() {
+        val id = addDirect("$L/album.zip")
+        finished(id)
+        waitFor("album.zip")
+        // S27 is off by default: it stays packed until Unpack is asked for.
+        assertFalse(File(dl, "Album").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor("Zip · not unpacked")
+        picture("info-not-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
+        rule.runOnUiThread { Ui.last!!.back() }
+        // Unpack sits under Open file in the long-press menu.
+        rule.onNodeWithText("album.zip").performTouchInput { longClick() }
+        val menu = rule.onAllNodes(hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("row-menu")))
+            .fetchSemanticsNodes().map { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().joinToString { it.text } }
+        assertEquals("Open file", menu[0])
+        assertEquals("Unpack", menu[1])
+        // A font change closes the menu: it is opened again.
+        picture("menu", large = true) {
+            if (rule.onAllNodes(hasTestTag("row-menu")).fetchSemanticsNodes().isEmpty())
+                rule.onNodeWithText("album.zip").performTouchInput { longClick() }
+            button("Unpack").assertExists()
+        }
+        button("Unpack").performClick()
+        waitFor("unpacked into Album", 60)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+        assertTrue("the archive stays (S28's default)", File(dl, "album.zip").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor("Unpacked into Album")
+        picture("info-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
+        assertTrue(rule.onAllNodes(hasTestTag("unpack-button")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun settingsTurnOnUnpackingAndSendTheArchiveToTheTrash() {
+        rule.runOnUiThread { Ui.last!!.go(Screen.Settings) }
+        waitFor("Unpack archives when they finish")
+        // Then the archive is dimmed while unpacking is off.
+        // Settings is taller than the screen: a tap on a row out of sight does nothing, so each is brought into sight.
+        rule.onNodeWithTag("then-archive").inSight().performClick()
+        assertTrue(rule.onAllNodes(hasText("Goes to the trash")).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Unpack archives when they finish").inSight().performClick()
+        waitUntil { model.settings.value.unpackOn }
+        rule.onNodeWithTag("then-archive").inSight().performClick()
+        waitFor("Herb's DM's own trash")
+        // A font scale change (the large picture) rebuilds the screen and closes the menu: it is opened again.
+        picture("settings-then-archive", large = true) {
+            if (rule.onAllNodes(hasText("Goes to the trash") and hasClickAction()).fetchSemanticsNodes().isEmpty()) {
+                rule.onNodeWithTag("then-archive").inSight().performClick()
+                waitFor("Herb's DM's own trash")
+            }
+        }
+        button("Goes to the trash").performClick()
+        waitUntil { model.settings.value.unpackTrash }
+        picture("settings-files", large = true) { rule.onNodeWithTag("then-archive").inSight() }
+        rule.runOnUiThread { Ui.last!!.back() }
+
+        val id = addDirect("$L/album.zip")
+        waitFor("unpacked into Album", 60)
+        picture("row-unpacked", large = true)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+        waitUntil { !File(dl, "album.zip").exists() }
+        assertTrue(model.rows.value.single { it.id == id }.unpacked!!.endsWith("/Album"))
+    }
+
+    @Test fun aLockedArchiveAsksForItsPasswordAndUnpackAsksAgain() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/locked-aes.zip")
+        waitFor("locked-aes.zip needs a password", 60)
+        waitFor("Skip leaves it packed")
+        picture("password-skip", large = true)
+        rule.onNodeWithTag("archive-password-field").performTextInput("wrong")
+        button("Unpack").performClick()
+        waitFor("Wrong password: 2 tries left", 60)
+        // What was typed stays, to correct: Unpack stays on, at a larger font size too (which rebuilds the screen).
+        button("Unpack").assertIsEnabled()
+        picture("password-wrong", large = true) { button("Unpack").assertIsEnabled() }
+        // Skip leaves it packed, its row no longer red.
+        button("Skip").performClick()
+        waitUntil { model.passwordAsks.value.isEmpty() && model.rows.value.single { it.id == id }.let { it.statusText == "Finished" && !it.unpackFailed } }
+        picture("row-skipped")
+        // Unpack from its menu asks again, with Cancel in Skip's place, and the right one unpacks it.
+        rule.onNodeWithText("locked-aes.zip").performTouchInput { longClick() }
+        button("Unpack").performClick()
+        waitFor("locked-aes.zip needs a password", 60)
+        assertTrue(rule.onAllNodes(hasText("Skip")).fetchSemanticsNodes().isEmpty())
+        button("Cancel").assertExists()
+        picture("password-cancel", large = true)
+        rule.onNodeWithTag("archive-password-field").performTextInput("secret")
+        button("Unpack").performClick()
+        waitFor("unpacked into Album", 60)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+    }
+
+    @Test fun aBrokenArchiveSaysWhyInRedAndStaysPacked() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/broken.zip")
+        waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
+        val why = model.rows.value.single { it.id == id }.statusText.removeSuffix(" broken.zip")
+        assertTrue("no reason given: \"$why\"", why.isNotBlank() && why != "Finished")
+        waitFor(why)
+        picture("row-failed", large = true)
+        assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor(why)
+        picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
+        // Its finished notification says why (§20), in the phone's shade.
+        if (shotsMode != null) {
+            val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
+            device.openNotification()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("damaged")), 10_000)
+                ?: throw AssertionError("no notification saying the archive is damaged")
+            save("notification-failed")
+            device.pressBack()
+        }
+    }
+
+    @Test fun anUnpackShowsItsPercentInItsRowAndOnInfo() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/many.zip")
+        waitUntil(120) { (model.rows.value.single { it.id == id }.unpackPercent ?: 0u).toInt() > 0 }
+        waitFor("Unpacking")
+        picture("row-unpacking", large = true)
+        waitUntil(600) { model.rows.value.single { it.id == id }.unpacked != null }
+        assertEquals(60_000, File(dl, "Many").list()!!.size)
+        // Its folder gone, Info offers Unpack again, and shows the percent while it runs (one unpack is too quick to
+        // picture both the row and Info at two font sizes).
+        assertTrue(File(dl, "Many").deleteRecursively())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        rule.onNodeWithTag("unpack-button").inSight().performClick()
+        waitFor("Unpacking")
+        picture("info-unpacking", large = true) { rule.onNodeWithTag("archive-field").inSight() }
+        waitFor("Unpacked into Many", 600)
+    }
+
+    @Test fun anArchiveWithAPartMissingWaitsForIt() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        // Part 3 is in the list, not downloaded yet, as the core's own test has it.
+        addDirect("$L/big.7z.003", start = false)
+        addDirect("$L/big.7z.001")
+        addDirect("$L/big.7z.002")
+        waitFor("Waiting for part 3", 60)
+        picture("row-waiting", large = true)
+    }
+}

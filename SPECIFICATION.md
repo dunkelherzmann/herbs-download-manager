@@ -992,8 +992,8 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
-  the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed
-  with "Photos.zip needs a password". A password is kept only while the app runs, never saved. A password given for an archive that has none is
+  the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed,
+  its row back to plain "Finished" (Unpack stays in its menu and asks again). A password is kept only while the app runs, never saved. A password given for an archive that has none is
   ignored.
 - **Safety,** the same for every format: an entry's name is split on `/` and `\`, and left out when it is absolute,
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
@@ -1790,6 +1790,17 @@ its bar and "1.8 GB · 60%", unticked ones "Skipped"; ticking or unticking appli
 says to use Remove instead. Peers: address, then ↓ and ↑, then the client (cut short when long), and "Peers that take only encrypted connections are left
 out". Trackers: their addresses. Options: the speed limit only, and "No checksum to set: every piece is checked
 against the torrent's hash as it arrives."
+
+**Unpacking** (Part I §20; `design/android/gd3-features` unpack-command, unpack-rows; `mdm-features` archive-password,
+settings-files). A finished archive's long-press menu has **Unpack** under Open file, whatever S27 is, and its Info
+ends with an **Archive** row: "Zip · not unpacked" with a tonal Unpack at its end, "Unpacking 45%" over a slim bar
+meanwhile (the title row says it too), then "Unpacked into Photos", or why it failed, in red. A row unpacking shows
+"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red and leaves out the archive's name, and the
+finished notification says it again with §20's whole message. An archive that needs a password asks for it over any
+screen, near the top: Skip · Unpack after an automatic unpack ("Skip leaves it packed"), Cancel · Unpack after Unpack
+from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries left". Settings ▸ Files has Unpack
+archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
+dimmed while S27 is off).
 
 ## 7. Mirrors
 
