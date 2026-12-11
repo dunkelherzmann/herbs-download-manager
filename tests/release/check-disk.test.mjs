@@ -155,6 +155,67 @@ test("--warn-gb removes other lock folders, least recently used first, while the
     assert.match(r.stdout, /under the 1e\+06 GB warn line/);
 }));
 
+// A hand-made target: cargo's CACHEDIR.TAG at its top (or in target/, as hdm-android-run keeps it), with times set
+// HOURS ago on every folder and file up to debug/deps.
+function handTarget(dir, name, bytes, hours, sub = "") {
+    const top = path.join(dir, name), root = path.join(top, sub);
+    file(path.join(root, "CACHEDIR.TAG"), 10);
+    file(path.join(root, "debug/deps/bin"), bytes);
+    const t = (Date.now() - hours * 3600e3) / 1000;
+    for (const p of [path.join(root, "debug/deps/bin"), path.join(root, "debug/deps"), path.join(root, "debug"),
+        path.join(root, "CACHEDIR.TAG"), root, top]) fs.utimesSync(p, t, t);
+    return top;
+}
+
+test("hand-made build folders beside the target go once unchanged for 12 h and unused; others stay", () => scratch((dir) => {
+    const cache = path.join(dir, "cache"), proc = path.join(dir, "proc");
+    fs.mkdirSync(proc);
+    const target = handTarget(cache, "hdm-check-target", MB, 20);
+    const lock = handTarget(cache, "hdm-check-target-0123abcd", MB, 20);
+    const stale = handTarget(cache, "hdm-linux-test-target", MB, 13);
+    const nested = handTarget(cache, "hdm-android-run", MB, 13, "target");
+    const fresh = handTarget(cache, "hdm-linux-target", MB, 2);
+    const busy = handTarget(cache, "hdm-picture-target", MB, 30);
+    file(path.join(cache, "hdm-egui-src/old.rs"), 10);
+    fs.utimesSync(path.join(cache, "hdm-egui-src"), Date.now() / 1000 - 99 * 3600, Date.now() / 1000 - 99 * 3600);
+    fs.mkdirSync(path.join(proc, "42/fd"), { recursive: true });
+    fs.symlinkSync(path.join(fs.realpathSync(busy), "debug/deps/bin"), path.join(proc, "42/fd/3"));
+    fs.mkdirSync(path.join(proc, "self"));
+    const r = run("--target", target, "--cap-gb", "100", "--locks", target, "--need-gb", "0", "--proc", proc);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(stale), r.stdout);
+    assert.ok(!fs.existsSync(nested), "a tag one level down wasn't seen");
+    for (const kept of [target, lock, fresh, busy, path.join(cache, "hdm-egui-src")]) {
+        assert.ok(fs.existsSync(kept), `${path.basename(kept)} removed: ${r.stdout}`);
+    }
+    assert.match(r.stdout, /linux removed .*hdm-linux-test-target \(0\.0 GB\), a build folder unchanged for 13 h and in no process's use/);
+}));
+
+test("a process's working folder keeps a stale build folder; without /proc an hour's quiet is enough", () => scratch((dir) => {
+    const cache = path.join(dir, "cache"), proc = path.join(dir, "proc");
+    const used = handTarget(cache, "used-target", MB, 24);
+    fs.mkdirSync(path.join(proc, "7"), { recursive: true });
+    fs.symlinkSync(fs.realpathSync(used), path.join(proc, "7/cwd"));
+    let r = run("--cache", cache, "--need-gb", "0", "--on", dir, "--proc", proc);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(used), r.stdout);
+    r = run("--cache", cache, "--need-gb", "0", "--on", dir, "--proc", path.join(dir, "no-proc"));
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(used), "kept without /proc");
+}));
+
+test("over --hand-cap-gb the least recently used idle build folders go until the rest fit", () => scratch((dir) => {
+    const cache = path.join(dir, "cache"), proc = path.join(dir, "proc");
+    fs.mkdirSync(proc);
+    const oldest = handTarget(cache, "a-target", 2 * MB, 5);
+    const middle = handTarget(cache, "b-target", 2 * MB, 4);
+    const newest = handTarget(cache, "c-target", 2 * MB, 3);
+    const r = run("--cache", cache, "--hand-cap-gb", String(3 / 1024), "--need-gb", "0", "--on", dir, "--proc", proc);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([oldest, middle, newest].map((p) => fs.existsSync(p)), [false, false, true], r.stdout);
+    assert.match(r.stdout, /removed .*a-target \(0\.0 GB\), the least recently used idle build folder, while the hand-made ones passed their 0\.00292969 GB cap/);
+}));
+
 test("check.sh caps the shared build folder and checks the free space on both workers before building", () => {
     const text = fs.readFileSync(checkSh, "utf8");
     assert.match(text, /^DISK_CAP_GB=25$/m);
