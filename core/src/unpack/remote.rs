@@ -750,6 +750,197 @@ mod tests {
         assert_eq!(tree, [(0, "a.txt".to_string(), 1000), (1, "b.txt".to_string(), 1000), (2, "c.txt".to_string(), 1000)]);
     }
 
+    /// A central directory record made by hand.
+    fn central(name: &[u8], flags: u16, packed: u32, size: u32, offset: u32, extra: &[u8], comment: &[u8]) -> Vec<u8> {
+        let mut r = CENTRAL.to_le_bytes().to_vec();
+        r.extend([20, 0, 20, 0]);
+        r.extend(flags.to_le_bytes());
+        r.extend([0u8; 10]);
+        r.extend(packed.to_le_bytes());
+        r.extend(size.to_le_bytes());
+        for len in [name.len(), extra.len(), comment.len()] {
+            r.extend((len as u16).to_le_bytes());
+        }
+        r.extend([0u8; 8]);
+        r.extend(offset.to_le_bytes());
+        r.extend(name);
+        r.extend(extra);
+        r.extend(comment);
+        r
+    }
+
+    /// Zip64's extra field holding `values`.
+    fn zip64_extra(values: &[u64]) -> Vec<u8> {
+        let mut e = 1u16.to_le_bytes().to_vec();
+        e.extend(((values.len() * 8) as u16).to_le_bytes());
+        values.iter().for_each(|v| e.extend(v.to_le_bytes()));
+        e
+    }
+
+    fn end_record(entries: u16, len: u32, start: u32, disk: u16, dir_disk: u16) -> Vec<u8> {
+        let mut r = END.to_le_bytes().to_vec();
+        r.extend(disk.to_le_bytes());
+        r.extend(dir_disk.to_le_bytes());
+        r.extend(entries.to_le_bytes());
+        r.extend(entries.to_le_bytes());
+        r.extend(len.to_le_bytes());
+        r.extend(start.to_le_bytes());
+        r.extend([0, 0]);
+        r
+    }
+
+    fn end64_record(entries: u64, len: u64, start: u64, disk: u32, dir_disk: u32) -> Vec<u8> {
+        let mut r = END64.to_le_bytes().to_vec();
+        r.extend(44u64.to_le_bytes());
+        r.extend([45, 0, 45, 0]);
+        r.extend(disk.to_le_bytes());
+        r.extend(dir_disk.to_le_bytes());
+        r.extend(entries.to_le_bytes());
+        r.extend(entries.to_le_bytes());
+        r.extend(len.to_le_bytes());
+        r.extend(start.to_le_bytes());
+        r
+    }
+
+    fn locator(record: u64) -> Vec<u8> {
+        let mut r = LOCATOR64.to_le_bytes().to_vec();
+        r.extend(0u32.to_le_bytes());
+        r.extend(record.to_le_bytes());
+        r.extend(1u32.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn a_pick_downloads_its_records_and_the_directory() {
+        let pick = Pick { files: 2, ranges: vec![(10, 30), (50, 60)], directory: (100, 140), size: 200, validator: None };
+        assert_eq!(pick.records(), 30);
+        assert_eq!(pick.bytes(), 70);
+    }
+
+    #[test]
+    fn the_end_records_own_values_are_read_when_none_is_too_big_for_it() {
+        let mut tail = vec![0u8; 50];
+        tail.extend(end_record(3, 100, 7, 0, 0));
+        assert_eq!(end(&tail, 1000), Some(End::Found(Directory { start: 7, len: 100, entries: 3, ends_at: 1050 })));
+        // Zip64's records may be there too: they're read only for a value its place can't hold.
+        let mut tail = end64_record(9, 11, 13, 0, 0);
+        tail.extend(locator(1000));
+        tail.extend(end_record(3, 100, 7, 0, 0));
+        assert_eq!(end(&tail, 1000), Some(End::Found(Directory { start: 7, len: 100, entries: 3, ends_at: 1076 })));
+        // Too big, and no zip64 locator: the values stand as written (and the directory then isn't where they say).
+        let mut tail = vec![0u8; 40];
+        tail.extend(end_record(0xFFFF, 100, 7, 0, 0));
+        assert_eq!(end(&tail, 0), Some(End::Found(Directory { start: 7, len: 100, entries: 0xFFFF, ends_at: 40 })));
+    }
+
+    #[test]
+    fn any_value_too_big_for_the_end_record_is_read_from_zip64s() {
+        for (entries, len, start) in [(0xFFFF, 100, 7), (3, 0xFFFF_FFFF, 7), (3, 100, 0xFFFF_FFFF)] {
+            let mut tail = vec![0u8; 16];
+            tail.extend(end64_record(3, 100, 7, 0, 0));
+            tail.extend(locator(1016));
+            tail.extend(end_record(entries, len, start, 0, 0));
+            assert_eq!(end(&tail, 1000), Some(End::Found(Directory { start: 7, len: 100, entries: 3, ends_at: 1016 })), "{entries} {len} {start}");
+        }
+        // Zip64's end record before the bytes read, or not wholly before its locator: it's fetched on its own.
+        for record in [500, 1016 + 56 + 1] {
+            let mut tail = vec![0u8; 16];
+            tail.extend(end64_record(3, 100, 7, 0, 0));
+            tail.extend(locator(record));
+            tail.extend(end_record(0xFFFF, 100, 7, 0, 0));
+            assert_eq!(end(&tail, 1000), Some(End::Zip64At(record)));
+        }
+    }
+
+    #[test]
+    fn a_zip_on_several_disks_has_no_end_read() {
+        for (disk, dir_disk) in [(1, 0), (0, 1)] {
+            let mut tail = vec![0u8; 30];
+            tail.extend(end_record(3, 100, 7, disk, dir_disk));
+            assert_eq!(end(&tail, 0), None);
+        }
+        let ok = end64_record(3, 100, 7, 0, 0);
+        assert_eq!(end64(&ok, 5), Some(Directory { start: 7, len: 100, entries: 3, ends_at: 5 }));
+        assert_eq!(end64(&end64_record(3, 100, 7, 1, 0), 5), None);
+        assert_eq!(end64(&end64_record(3, 100, 7, 0, 1), 5), None);
+        let mut other = ok.clone();
+        other[0] = b'X';
+        assert_eq!(end64(&other, 5), None);
+    }
+
+    #[test]
+    fn names_are_utf8_only_when_the_record_says_so() {
+        let mut cd = central(b"c\xE9", 0, 1, 1, 0, &[], &[]);
+        cd.extend(central(b"c\xE9", 0x800, 1, 1, 40, &[], &[]));
+        let names: Vec<String> = records(&cd).unwrap().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["c\u{e9}", "c\u{fffd}"]);
+    }
+
+    #[test]
+    fn zip64s_values_are_read_past_other_extra_fields_and_a_comment_ends_the_record() {
+        let mut extra = vec![0x55, 0x54, 5, 0, 1, 2, 3, 4, 5];
+        extra.extend(zip64_extra(&[10, 20, 30]));
+        let mut cd = central(b"a", 0, 0xFFFF_FFFF, 0xFFFF_FFFF, 0xFFFF_FFFF, &extra, b"note");
+        let first = cd.len();
+        cd.extend(central(b"b", 0, 1, 1, 40, &[], &[]));
+        let r = records(&cd).unwrap();
+        assert_eq!((r[0].size, r[0].packed, r[0].offset, r[0].offset_wide), (10, 20, 30, true));
+        // The offset's place: after the name, the other field (9 bytes), zip64's header and the two sizes.
+        assert_eq!(r[0].offset_at, 46 + 1 + 9 + 4 + 16);
+        assert_eq!((r[0].len, r[1].at, r[1].name.as_str(), r[1].offset), (first, first, "b", 40));
+    }
+
+    #[test]
+    fn a_record_too_short_for_its_packed_data_isnt_this_zips() {
+        // A 30-byte header, a one-byte name and 10 bytes: 41 bytes from offset 100.
+        let cd = central(b"a", 0, 10, 10, 100, &[], &[]);
+        assert_eq!(files(&cd, 141).unwrap()[0].end, 141);
+        assert_eq!(files(&cd, 140), None);
+    }
+
+    /// The smaller zip's directory records and its end: the records and what follows them.
+    fn split(out: &[u8], records_len: usize) -> (Vec<Record>, &[u8]) {
+        (records(&out[..records_len]).unwrap(), &out[records_len..])
+    }
+
+    #[test]
+    fn a_small_rebuilt_zip_ends_with_the_plain_end_record() {
+        let mut cd = central(b"a", 0, 10, 10, 100, &[], &[]);
+        cd.extend(central(b"b", 0, 10, 10, 141, &[], &[]));
+        let out = rebuild(&cd, &[(141, 182)]).unwrap();
+        let (r, end) = split(&out, 47);
+        assert_eq!((r.len(), r[0].name.as_str(), r[0].offset), (1, "b", 0));
+        assert_eq!(end, end_record(1, 47, 41, 0, 0));
+    }
+
+    #[test]
+    fn an_offset_in_zip64s_field_is_rewritten_there() {
+        let cd = central(b"a", 0, 10, 10, 0xFFFF_FFFF, &zip64_extra(&[5000]), &[]);
+        let out = rebuild(&cd, &[(4000, 4010), (5000, 5041)]).unwrap();
+        let (r, _) = split(&out, cd.len());
+        assert_eq!((r[0].offset, r[0].offset_wide), (10, true));
+    }
+
+    #[test]
+    fn a_rebuilt_zip_too_big_for_the_end_record_gets_zip64s() {
+        // Past 4 GB of records.
+        let cd = central(b"a", 0, 10, 10, 0, &[], &[]);
+        let total = 0x1_0000_0000u64;
+        let out = rebuild(&cd, &[(0, total)]).unwrap();
+        let (_, end) = split(&out, 47);
+        let mut want = end64_record(1, 47, total, 0, 0);
+        want.extend(locator(total + 47));
+        want.extend(end_record(0xFFFF, 0xFFFF_FFFF, 0xFFFF_FFFF, 0, 0));
+        assert_eq!(end, want);
+        // 65,535 files.
+        let mut cd = Vec::new();
+        for i in 0..0xFFFFu32 {
+            cd.extend(central(b"a", 0, 1, 1, i * 32, &[], &[]));
+        }
+        let out = rebuild(&cd, &[(0, 0xFFFF * 32)]).unwrap();
+        assert_eq!(out[cd.len()..cd.len() + 56], end64_record(0xFFFF, cd.len() as u64, 0xFFFF * 32, 0, 0));
+    }
+
     #[test]
     fn what_isnt_a_zip_has_no_end() {
         assert_eq!(end(b"just some text, not a zip at all", 0), None);
