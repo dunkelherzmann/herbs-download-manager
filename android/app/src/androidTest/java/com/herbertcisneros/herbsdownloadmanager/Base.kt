@@ -23,7 +23,7 @@ import java.io.File
  * Each test gets a fresh list in its own folders (the app's files and a downloads folder of its own), and the main
  * screen. The test servers run on the Mac (hd-mock, started by android/scripts/test-app.sh) and are reached through
  * `adb reverse`: $L, $M1, $M2 serve small.bin (4 MiB), slow.bin (16 MiB at 512 KiB/s) and sum.bin; $NR serves
- * test.bin (8 MiB at 512 KiB/s) without ranges, so it can't resume.
+ * test.bin (8 MiB at 512 KiB/s) without ranges, so it can't resume; $F is the feature tests' FTP server.
  */
 open class Base {
     @get:Rule val rule: ComposeTestRule = createEmptyComposeRule()

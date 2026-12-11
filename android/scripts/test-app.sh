@@ -54,7 +54,8 @@ stop_phone() {
 }
 trap 'kill $mock1 $mock2 2>/dev/null; stop_phone; rm -rf "$lock"' EXIT
 trap 'exit 143' TERM INT
-for p in $P $((P + 1)) $((P + 2)) $((P + 10)); do adb reverse tcp:$p tcp:$p >/dev/null; done
+# P+3 is the feature servers' FTP ($F), P+4 to P+9 its data connections (hd-mock's passive ports).
+for p in $P $((P + 1)) $((P + 2)) $((P + 3)) $((P + 4)) $((P + 5)) $((P + 6)) $((P + 7)) $((P + 8)) $((P + 9)) $((P + 10)); do adb reverse tcp:$p tcp:$p >/dev/null; done
 # Ready once it prints its files' sums; one that has exited (a port taken) or is silent for 60 s fails the run.
 waited=0
 until grep -q sha256 build/hd-mock.log 2>/dev/null; do
@@ -82,7 +83,7 @@ a=-Pandroid.testInstrumentationRunnerArguments
 rm -rf build/outputs/androidTest-results/connected
 run_tests() {
     ./gradlew -q connectedDebugAndroidTest "$a.L=http://127.0.0.1:$P" "$a.M1=http://127.0.0.1:$((P + 1))" \
-        "$a.M2=http://127.0.0.1:$((P + 2))" "$a.NR=http://127.0.0.1:$((P + 10))" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
+        "$a.M2=http://127.0.0.1:$((P + 2))" "$a.F=ftp://127.0.0.1:$((P + 3))" "$a.NR=http://127.0.0.1:$((P + 10))" "$a.SMALL_SHA256=$sha" "$@" >build/test-app.log 2>&1
 }
 run_tests "$@"
 status=$?

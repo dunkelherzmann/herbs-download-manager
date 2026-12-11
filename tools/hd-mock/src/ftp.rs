@@ -30,6 +30,9 @@ pub struct Config {
     pub silent_after_login: bool,
     /// A finished RETR's "226" never comes.
     pub no_226: bool,
+    /// The ports PASV and EPSV offer for data, the first free one; empty for any. A phone reaches the Mac's servers
+    /// only on ports `adb reverse` forwards, so the feature runs name theirs.
+    pub passive_ports: Vec<u16>,
 }
 
 /// A small FTP server on 127.0.0.1 (USER, PASS, TYPE, SIZE, MDTM, REST, PASV, EPSV, RETR, QUIT), one thread per
@@ -122,7 +125,8 @@ fn serve(conn: TcpStream, config: Arc<Mutex<Config>>, log: Arc<Mutex<Vec<String>
                 format!("350 Restarting at {rest}")
             }
             "PASV" | "EPSV" => {
-                let l = TcpListener::bind("127.0.0.1:0").unwrap();
+                let ports = config.lock().unwrap().passive_ports.clone();
+                let l = ports.iter().find_map(|p| TcpListener::bind(("127.0.0.1", *p)).ok()).unwrap_or_else(|| TcpListener::bind("127.0.0.1:0").unwrap());
                 let p = l.local_addr().unwrap().port();
                 data = Some(l);
                 if verb == "EPSV" { format!("229 Entering Extended Passive Mode (|||{p}|)") } else { format!("227 Entering Passive Mode (127,0,0,1,{},{})", p / 256, p % 256) }
