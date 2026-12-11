@@ -5,7 +5,7 @@
 #   app/scripts/build-linux.sh --bundle F       writes a single-file Flatpak bundle F, for a release (scripts/release.sh)
 #   app/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
 #                                               its list in ~/.cache/hdm-egui-flatpak-test (never his app or list)
-#   app/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app and hdm,
+#   app/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app, hdm and hdm-pages (pages out of sight: WebKitGTK 6.0 where installed),
 #                                               built in the GNOME 49 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
 #                                               one folder; they need only glibc, GLIBC_FLOOR or later (the release
 #                                               notes promise it), and nothing is written if they need more
@@ -69,16 +69,16 @@ case "${1:-}" in
     ;;
 --portable)
     ARCHIVE="${2:?--portable needs a file to write}"
-    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm"
+    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION"
     rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
-    cp "$T/herbs-download-manager" "$T/hdm" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
-    strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
+    cp "$T/herbs-download-manager" "$T/hdm" "$T/hdm-pages" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
+    strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages"
     sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
     "$WORK/portable/$NAME/herbs-download-manager" --self-check
-    # The newest glibc either program asks for, against the floor.
-    GLIBC="$(objdump -T "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
+    # The newest glibc any of the programs asks for, against the floor.
+    GLIBC="$(objdump -T "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
     [ -n "$GLIBC" ] || { echo "build-linux.sh: objdump found no glibc version the programs need" >&2; exit 1; }
     [ "$(printf '%s\n%s\n' "$GLIBC" "$GLIBC_FLOOR" | sort -V | tail -1)" = "$GLIBC_FLOOR" ] \
         || { echo "build-linux.sh: the programs need glibc $GLIBC, newer than the $GLIBC_FLOOR the release notes promise" >&2; exit 1; }

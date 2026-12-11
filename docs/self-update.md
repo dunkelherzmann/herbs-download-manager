@@ -62,7 +62,7 @@ could also make a matching digest. Two free steps narrow that:
 | Windows, installed by the installer | `…-Windows-Setup.exe` | Runs it with `/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`; the app quits for it and comes back | [doc: jrsoftware.org/ishelp/topic_setupcmdline.htm] |
 | Windows, installed for all users (`install-windows.ps1`) | `…-Windows-Setup.exe` | The same with `/ALLUSERS`, which asks Windows for administrator rights (the UAC prompt) | [inferred] |
 | Windows portable `.exe` (from the zip; portable by the spec, unproven until an egui zip runs on a clean machine) | `…-Windows.zip` | Moves the running `.exe` aside, puts the new one (and `hdm.exe`) in its place, opens it and quits; the old one is deleted at the next start | [doc: docs.rs/self-replace] |
-| Linux portable binary | `…-Linux-x86_64.tar.gz` | The same, with an atomic rename | [doc: docs.rs/self-replace] |
+| Linux portable binary | `…-Linux-x86_64.tar.gz` | The same (with `hdm` and `hdm-pages`), with an atomic rename | [doc: docs.rs/self-replace] |
 | Linux Flatpak | `…-Linux.flatpak` | Can't install itself: downloads and checks the bundle, saves it to Downloads and says to open it (GNOME Software installs it over the old one) | below |
 
 **Mac.** Our app is ad-hoc signed and not notarized (`codesign --sign -` in `app/scripts/build-mac.sh`) [ours].

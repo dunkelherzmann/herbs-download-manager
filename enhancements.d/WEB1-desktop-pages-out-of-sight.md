@@ -1,0 +1,4 @@
+- [ ] **`hdm scan` and `hdm add` run pages out of sight too** (*found building WEB1* 2026-12-10 · Mac, Linux, Windows). `hdm scan` of a YouTube watch page still lists only its pictures, and `hdm add` of one saves `watch.html`; a Vimeo page scanned through `hdm` gets no "page's player" run. The app's Add Links now does both (Part II §15), but the control server's `scan` and `add` (`core/src/control.rs`) run in the core, which has no web engine: they would need the app to lend them its page driver (`app/src/webview`), for instance as a hook the app sets at launch. Part II §12's table says `hdm scan` lists a page "as the page's scan in Part I", which includes the player run.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows

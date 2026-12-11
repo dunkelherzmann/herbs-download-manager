@@ -7,7 +7,7 @@
 #                                  and copies the APK to Herbert's NAS (scripts/nas-apk.sh)
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
-# the app and hdm, needing only glibc), …-Windows-Setup.exe (the installer, not
+# the app, hdm and hdm-pages, needing only glibc), …-Windows-Setup.exe (the installer, not
 # code-signed), install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
 # so releases/latest/download/install-windows.ps1 always finds the newest), …-Windows.zip (the same app and hdm.exe to
 # run without installing; they must stay side by side: hdm is the browser's native host),

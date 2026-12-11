@@ -1,7 +1,7 @@
-// The release's files: app/scripts/build-linux.sh --portable writes the portable Linux binary's archive (the app and
-// hdm with LICENSE and THIRD-PARTY-NOTICES.md, SPECIFICATION.md §1), and scripts/release.sh lists every file it
+// The release's files: app/scripts/build-linux.sh --portable writes the portable Linux binary's archive (the app,
+// hdm and hdm-pages with LICENSE and THIRD-PARTY-NOTICES.md, SPECIFICATION.md §1), and scripts/release.sh lists every file it
 // publishes once, so SHA256SUMS.txt has a line for each (docs/self-update.md checks downloads against it).
-// For build-linux.sh, flatpak, strip and objdump are stand-ins: the stand-in SDK "builds" two scripts that say their
+// For build-linux.sh, flatpak, strip and objdump are stand-ins: the stand-in SDK "builds" three scripts that say their
 // version and answer --self-check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +30,7 @@ function portable({ selfCheck = 0, glibc = "2.39", version = VERSION, objdump = 
         stub("flatpak", `case "$1" in
     info) exit 0 ;;
     run) T="$HOME/.cache/hdm-egui-sdk-target/release"; mkdir -p "$T"
-         for p in herbs-download-manager hdm; do printf '%s' '${program}' >"$T/$p"; chmod +x "$T/$p"; done ;;
+         for p in herbs-download-manager hdm hdm-pages; do printf '%s' '${program}' >"$T/$p"; chmod +x "$T/$p"; done ;;
     *) exit 3 ;;
 esac`);
         stub("strip", "exit 0");
@@ -50,12 +50,12 @@ esac`);
     }
 }
 
-test("--portable writes the archive with the app, hdm and the licences in one folder", posix, () => {
+test("--portable writes the archive with the app, hdm, hdm-pages and the licences in one folder", posix, () => {
     const { status, output, listing } = portable();
     assert.equal(status, 0, output);
     const folder = `herbs-download-manager-${VERSION}`;
     assert.deepEqual(listing, [`${folder}/`, `${folder}/LICENSE`, `${folder}/THIRD-PARTY-NOTICES.md`,
-        `${folder}/hdm`, `${folder}/herbs-download-manager`].sort());
+        `${folder}/hdm`, `${folder}/hdm-pages`, `${folder}/herbs-download-manager`].sort());
     assert.match(output, /glibc 2\.39/);
 });
 
@@ -84,6 +84,7 @@ test("the release notes promise the glibc build-linux.sh holds the binary to", (
     const notes = fs.readFileSync(path.join(root, "scripts/release-notes.md"), "utf8");
     assert.ok(notes.includes(`glibc ${floor[1]} or later`), "the notes name the same glibc");
     assert.ok(notes.includes("Herbs-Download-Manager-VERSION-Linux-x86_64.tar.gz"), "the notes name the archive");
+    assert.ok(notes.includes("`hdm-pages`"), "the notes name every program in the archive");
 });
 
 test("release.sh checksums and publishes the same files, the portable Linux archive among them", () => {

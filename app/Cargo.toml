@@ -42,8 +42,11 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSOperation", "NSGeometry", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSOperation", "NSGeometry", "NSURLRequest", "block2"] }
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent", "NSView", "NSDragging", "NSPasteboard", "NSPasteboardItem"] }
+# Pages out of sight (webview/mac.rs): WebKit's view in a window nobody sees, its commands on the main queue.
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKWebViewConfiguration", "WKUserContentController", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler", "WKWebsiteDataStore", "WKPreferences", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKNavigation", "objc2-core-foundation"] }
+dispatch2 = "0.3.1"
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger", "block2"] }
 
 # Crash reports for native crashes (crash.rs): the signal handlers, on the Mac and Linux.
