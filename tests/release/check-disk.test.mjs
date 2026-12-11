@@ -174,6 +174,11 @@ test("hand-made build folders beside the target go once unchanged for 12 h and u
     const lock = handTarget(cache, "hdm-check-target-0123abcd", MB, 20);
     const stale = handTarget(cache, "hdm-linux-test-target", MB, 13);
     const nested = handTarget(cache, "hdm-android-run", MB, 13, "target");
+    for (const beside of ["src/deep/a/b/file.rs", "artifacts/shot.png"]) {
+        const p = path.join(nested, beside), t = Date.now() / 1000 - 40 * 3600;
+        file(p, 10);
+        fs.utimesSync(p, t, t);
+    }
     const fresh = handTarget(cache, "hdm-linux-target", MB, 2);
     const busy = handTarget(cache, "hdm-picture-target", MB, 30);
     file(path.join(cache, "hdm-egui-src/old.rs"), 10);
@@ -184,7 +189,10 @@ test("hand-made build folders beside the target go once unchanged for 12 h and u
     const r = run("--target", target, "--cap-gb", "100", "--locks", target, "--need-gb", "0", "--proc", proc);
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!fs.existsSync(stale), r.stdout);
-    assert.ok(!fs.existsSync(nested), "a tag one level down wasn't seen");
+    assert.ok(!fs.existsSync(path.join(nested, "target")), "a target one level down wasn't seen");
+    for (const beside of ["src/deep/a/b/file.rs", "artifacts/shot.png"]) {
+        assert.ok(fs.existsSync(path.join(nested, beside)), `${beside} beside a nested target was removed`);
+    }
     for (const kept of [target, lock, fresh, busy, path.join(cache, "hdm-egui-src")]) {
         assert.ok(fs.existsSync(kept), `${path.basename(kept)} removed: ${r.stdout}`);
     }

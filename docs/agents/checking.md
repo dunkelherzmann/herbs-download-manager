@@ -81,7 +81,8 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   first, while the disk is under `DISK_WARN_GB` (25, the Overlord's warn line) or short of `DISK_NEED_GB`. One folder
   per open branch's lock held 50 GB and left Linux 31 GB free (2026-12-08).
   It also removes hand-made build folders beside the shared one (a cargo target in `~/.cache`, its `CACHEDIR.TAG`
-  beside `debug/` or `release/`, at the top or one level down, such as a picture run's own target): each once
+  beside `debug/` or `release/`, at the top or one level down, such as a picture run's own target; a nested one goes
+  alone, never the folder around it): each once
   unchanged for 12 hours and in no process's use (a file, working folder, program or library, read from `/proc`),
   then the least recently used idle ones while they pass 30 GB together, never one changed in the last hour. Three debug trees of the same workspace held 58 GB and left Linux 33 GB free (2026-12-11).
   Nor commit in the checked worktree while it runs: a build from a branch is numbered by its commits (`+branch.N`),

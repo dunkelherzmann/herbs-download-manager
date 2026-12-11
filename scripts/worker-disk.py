@@ -19,14 +19,15 @@ In this order:
 - --sweep: removes DIR's entries named P<name>, P<name>.out, .diff or .tmp that a mutants run left behind: at once
   for the names in --dead (their run on the Mac has gone), never for those in --keep (their run is going), and
   others once nothing in them has changed for H hours (24), as check.sh does with its own folders.
-- Other build folders beside --target (the folder holding it, ~/.cache, or --cache DIR): any folder there with a
-  CACHEDIR.TAG beside a debug/ or release/ folder, at its top or one level down (a cargo target), that isn't
-  --target, --locks or a lock folder is a hand-made target, such as a worker's picture-run folder. One is removed once
-  nothing in it has changed for --stale-target-hours (12) and no process has a file, its working folder, its program
-  or a mapped library in it; then, while the hand-made targets together pass --hand-cap-gb (30), the least recently
-  used idle one goes, never one changed in the last hour. Three debug trees of
-  the same workspace took 58 GB on the Linux disk and left it 33 GB free (2026-12-11). Whether a process uses one is
-  read from /proc; a folder changed in the last hour counts as in use, with /proc or without.
+- Other build folders beside --target (the folder holding it, ~/.cache, or --cache DIR): a cargo target there
+  (CACHEDIR.TAG beside a debug/ or release/ folder) at a folder's top or one level down, other than --target,
+  --locks or a lock folder, is a hand-made target, such as a worker's picture-run folder; a nested one goes alone,
+  never the folder around it. One is removed once nothing in it has changed for --stale-target-hours (12) and no
+  process has a file, its working folder, its program or a mapped library in it; then, while the hand-made targets
+  together pass --hand-cap-gb (30), the least recently used idle one goes, never one changed in the last hour.
+  Three debug trees of the same workspace took 58 GB on the Linux disk and left it 33 GB free (2026-12-11). Whether
+  a process uses one is read from /proc (a process the worker's user can't inspect is not seen, so the hour and
+  12 h floors are the guard against it); a folder changed in the last hour counts as in use, with /proc or without.
 - Then, while the disk holding --on (or --target, or the current folder) has less than W GB free (--warn-gb, the
   Overlord's warn line) or N, removes the other BASE-<lock> folders, least recently used first, and fails with
   "disk low on NAME" (exit 3) unless N GB are free, so the run stops with the cause named and not with a build's
@@ -204,6 +205,13 @@ def users(paths, proc="/proc"):
     return {p: p in found for p in paths}
 
 
+def is_link_path(path):
+    try:
+        return is_link(os.lstat(path))
+    except OSError:
+        return True
+
+
 def cargo_target(path):
     """Whether path is a cargo target folder: cargo's CACHEDIR.TAG beside a debug/ or release/ folder (other tools,
     such as uv, tag their caches too)."""
@@ -212,7 +220,8 @@ def cargo_target(path):
 
 
 def hand_targets(cache, target, base):
-    """Folders in CACHE that are a cargo target or hold one a level down, TARGET, BASE and BASE's lock folders
+    """The cargo targets in CACHE: its folders that are one, or the ones a level down inside them (that inner folder
+    alone), TARGET, BASE and BASE's lock folders
     left out."""
     if not cache or not os.path.isdir(cache):
         return []
@@ -227,12 +236,16 @@ def hand_targets(cache, target, base):
         if (not stat.S_ISDIR(st.st_mode) or is_link(st) or os.path.normcase(os.path.abspath(path)) in skip
                 or is_lock_folder(base, path)):
             continue
-        try:
-            roots = [path] + [os.path.join(path, n) for n in os.listdir(path)]
-        except OSError:
-            roots = [path]
-        if any(cargo_target(r) for r in roots):
+        if cargo_target(path):
             out.append(path)
+            continue
+        try:
+            inner = sorted(os.listdir(path))
+        except OSError:
+            continue
+        # Only the target goes, never the folder around it: a checkout, sources or results may sit beside it.
+        out += [os.path.join(path, n) for n in inner if not is_link_path(os.path.join(path, n))
+                and cargo_target(os.path.join(path, n))]
     return out
 
 
