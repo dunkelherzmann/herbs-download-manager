@@ -36,6 +36,13 @@ pub struct Pages {
 
 impl Pages {
     pub fn start(events: Sender<Input>, start: u64) -> Result<Pages, String> {
+        // Without the WebView2 runtime no page could open: said once, as on Linux without WebKitGTK.
+        let mut version = PWSTR::null();
+        let found = unsafe { GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut version) }.is_ok() && !version.is_null();
+        take(version);
+        if !found {
+            return Err(hd_core::language::text("desktop.add.noEngine"));
+        }
         let (commands, inbox) = channel();
         let data = hd_core::control::default_data_dir();
         std::thread::Builder::new()
@@ -137,9 +144,17 @@ fn run(inbox: Receiver<Command>, events: &Sender<Input>, data: &Path) {
 fn open(id: u64, url: &str, scripts: &[String], all_frames: bool, events: &Sender<Input>, data: &Path) -> windows::core::Result<Page> {
     let folder = data.join(format!("page-{}-{id}", std::process::id()));
     let window = hidden_window()?;
-    let made = unsafe { controller(window, &folder) };
-    let controller = match made {
-        Ok(c) => c,
+    let made = unsafe { controller(window, &folder) }.and_then(|c| match unsafe { c.CoreWebView2() } {
+        Ok(view) => Ok((view, c)),
+        Err(e) => {
+            unsafe {
+                let _ = c.Close();
+            }
+            Err(e)
+        }
+    });
+    let (view, controller) = match made {
+        Ok(made) => made,
         Err(e) => {
             unsafe {
                 let _ = DestroyWindow(window);
@@ -148,7 +163,7 @@ fn open(id: u64, url: &str, scripts: &[String], all_frames: bool, events: &Sende
             return Err(e);
         }
     };
-    let page = Page { window, view: unsafe { controller.CoreWebView2() }?, controller, folder };
+    let page = Page { window, view, controller, folder };
     if let Err(e) = unsafe { watch(&page.view, id, url, scripts, all_frames, events) } {
         close(page);
         return Err(e);
@@ -376,15 +391,32 @@ unsafe fn controller(parent: HWND, folder: &Path) -> windows::core::Result<ICore
 }
 
 /// Removes the data folders pages of earlier runs left (the app quit or crashed before a closed page's folder went):
-/// each is named after the process that made it, and the data folder is this copy's alone.
+/// each is named after the process that made it (`page-PID-N`), and only those whose process has ended go.
 fn sweep(data: &Path) {
-    let mine = format!("page-{}-", std::process::id());
     let Ok(entries) = std::fs::read_dir(data) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("page-") && !name.starts_with(&mine) && entry.path().is_dir() {
+        let Some(pid) = name.strip_prefix("page-").and_then(|r| r.split('-').next()).and_then(|p| p.parse::<u32>().ok()) else { continue };
+        if pid != std::process::id() && !running(pid) && entry.path().is_dir() {
             let _ = std::fs::remove_dir_all(entry.path());
         }
+    }
+}
+
+/// Whether process `pid` is still running (one this copy may not look at counts as running).
+fn running(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(process) => {
+            let mut code = 0u32;
+            let alive = unsafe { GetExitCodeProcess(process, &mut code) }.is_ok() && code == STILL_ACTIVE.0 as u32;
+            unsafe {
+                let _ = CloseHandle(process);
+            }
+            alive
+        }
+        Err(e) => e.code() == E_ACCESSDENIED,
     }
 }
 
