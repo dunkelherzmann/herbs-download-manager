@@ -33,6 +33,6 @@
 {"role": "Label", "label": "Add a connection now; from then on this download keeps the number you set", "x": 40.0, "y": 374.0, "w": 286.3, "h": 32.0},
 {"role": "Button", "label": "Add a connection now", "x": 33.0, "y": 417.0, "w": 30.3, "h": 28.0},
 {"role": "Button", "label": "Remove a connection now", "x": 71.3, "y": 417.0, "w": 30.3, "h": 28.0},
-{"role": "Label", "label": "2 of 8 connections in use: a 3th made it no faster", "x": 115.6, "y": 423.0, "w": 270.8, "h": 16.0},
-{"role": "TextRun", "label": "2 of 8 connections in use: a 3th made it no faster", "x": 115.6, "y": 423.0, "w": 270.8, "h": 16.0}
+{"role": "Label", "label": "6 of 8 connections in use: a 7th made it no faster", "x": 115.6, "y": 423.0, "w": 270.8, "h": 16.0},
+{"role": "TextRun", "label": "6 of 8 connections in use: a 7th made it no faster", "x": 115.6, "y": 423.0, "w": 270.8, "h": 16.0}
 ]

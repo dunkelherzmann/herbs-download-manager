@@ -23,11 +23,11 @@
 {"role": "TextInput", "label": "Checksum value", "x": 251.0, "y": 222.8, "w": 396.0, "h": 26.5},
 {"role": "Label", "label": "Checksum:", "x": 71.5, "y": 227.5, "w": 71.5, "h": 16.5},
 {"role": "TextRun", "label": "Checksum:", "x": 71.5, "y": 227.5, "w": 71.4, "h": 16.5},
-{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 295.0, "w": 130.0, "h": 26.0},
-{"role": "TextInput", "label": "Proxy address", "x": 291.0, "y": 295.0, "w": 356.0, "h": 26.5},
-{"role": "Label", "label": "Proxy:", "x": 103.0, "y": 300.0, "w": 40.0, "h": 16.5},
-{"role": "TextRun", "label": "Proxy:", "x": 103.0, "y": 300.0, "w": 39.9, "h": 16.5},
-{"role": "TextRun", "label": "127.0.0.1:1080", "x": 297.0, "y": 300.0, "w": 86.1, "h": 16.5},
-{"role": "Label", "label": "Not a proxy address: type one like socks5://host:1080 or http://host:8080", "x": 153.0, "y": 336.2, "w": 467.8, "h": 16.5},
-{"role": "TextRun", "label": "Not a proxy address: type one like socks5://host:1080 or http://host:8080", "x": 153.0, "y": 336.2, "w": 467.8, "h": 16.5}
+{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 259.0, "w": 130.0, "h": 26.0},
+{"role": "TextInput", "label": "Proxy address", "x": 291.0, "y": 259.0, "w": 356.0, "h": 26.0},
+{"role": "Label", "label": "Proxy:", "x": 103.0, "y": 263.8, "w": 40.0, "h": 16.5},
+{"role": "TextRun", "label": "Proxy:", "x": 103.0, "y": 263.8, "w": 39.9, "h": 16.5},
+{"role": "TextRun", "label": "127.0.0.1:1080", "x": 297.0, "y": 264.0, "w": 109.6, "h": 15.0},
+{"role": "Label", "label": "Not a proxy address: type one like socks5://host:1080 or http://host:8080", "x": 153.0, "y": 299.8, "w": 467.8, "h": 16.5},
+{"role": "TextRun", "label": "Not a proxy address: type one like socks5://host:1080 or http://host:8080", "x": 153.0, "y": 299.8, "w": 467.8, "h": 16.5}
 ]

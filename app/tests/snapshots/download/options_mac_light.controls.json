@@ -23,9 +23,9 @@
 {"role": "TextInput", "label": "Checksum value", "x": 251.0, "y": 221.5, "w": 396.0, "h": 26.0},
 {"role": "Label", "label": "Checksum:", "x": 79.5, "y": 226.5, "w": 63.5, "h": 16.0},
 {"role": "TextRun", "label": "Checksum:", "x": 79.5, "y": 226.5, "w": 63.4, "h": 16.0},
-{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 293.5, "w": 130.0, "h": 26.0},
-{"role": "Label", "label": "Proxy:", "x": 109.0, "y": 298.5, "w": 34.0, "h": 16.0},
-{"role": "TextRun", "label": "Proxy:", "x": 109.0, "y": 298.5, "w": 33.9, "h": 16.0},
-{"role": "Label", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 334.5, "w": 490.1, "h": 16.0},
-{"role": "TextRun", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 334.5, "w": 490.1, "h": 16.0}
+{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 257.5, "w": 130.0, "h": 26.0},
+{"role": "Label", "label": "Proxy:", "x": 109.0, "y": 262.5, "w": 34.0, "h": 16.0},
+{"role": "TextRun", "label": "Proxy:", "x": 109.0, "y": 262.5, "w": 33.9, "h": 16.0},
+{"role": "Label", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 298.5, "w": 490.1, "h": 16.0},
+{"role": "TextRun", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 298.5, "w": 490.1, "h": 16.0}
 ]

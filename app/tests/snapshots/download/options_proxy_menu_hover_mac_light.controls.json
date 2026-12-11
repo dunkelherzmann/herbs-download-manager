@@ -23,13 +23,13 @@
 {"role": "TextInput", "label": "Checksum value", "x": 251.0, "y": 221.5, "w": 396.0, "h": 26.0},
 {"role": "Label", "label": "Checksum:", "x": 79.5, "y": 226.5, "w": 63.5, "h": 16.0},
 {"role": "TextRun", "label": "Checksum:", "x": 79.5, "y": 226.5, "w": 63.4, "h": 16.0},
-{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 293.5, "w": 130.0, "h": 26.0},
-{"role": "Label", "label": "Proxy:", "x": 109.0, "y": 298.5, "w": 34.0, "h": 16.0},
-{"role": "TextRun", "label": "Proxy:", "x": 109.0, "y": 298.5, "w": 33.9, "h": 16.0},
-{"role": "Button", "label": "System proxy", "x": 160.0, "y": 326.5, "w": 116.0, "h": 26.0},
-{"role": "Label", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 334.5, "w": 490.1, "h": 16.0},
-{"role": "TextRun", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 334.5, "w": 490.1, "h": 16.0},
-{"role": "Button", "label": "No proxy", "x": 160.0, "y": 358.5, "w": 116.0, "h": 26.0},
-{"role": "Label", "label": "No proxy: this download connects straight to its servers, whatever the system is set to", "x": 167.0, "y": 395.5, "w": 267.3, "h": 32.0},
-{"role": "Button", "label": "Custom", "x": 160.0, "y": 402.5, "w": 116.0, "h": 26.0}
+{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 257.5, "w": 130.0, "h": 26.0},
+{"role": "Label", "label": "Proxy:", "x": 109.0, "y": 262.5, "w": 34.0, "h": 16.0},
+{"role": "TextRun", "label": "Proxy:", "x": 109.0, "y": 262.5, "w": 33.9, "h": 16.0},
+{"role": "Button", "label": "System proxy", "x": 160.0, "y": 290.5, "w": 116.0, "h": 26.0},
+{"role": "Label", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 298.5, "w": 490.1, "h": 16.0},
+{"role": "TextRun", "label": "Changed while it runs, it reconnects through the new one and goes on from where it was", "x": 153.0, "y": 298.5, "w": 490.1, "h": 16.0},
+{"role": "Button", "label": "No proxy", "x": 160.0, "y": 322.5, "w": 116.0, "h": 26.0},
+{"role": "Label", "label": "No proxy: this download connects straight to its servers, whatever the system is set to", "x": 167.0, "y": 359.5, "w": 267.3, "h": 32.0},
+{"role": "Button", "label": "Custom", "x": 160.0, "y": 366.5, "w": 116.0, "h": 26.0}
 ]
