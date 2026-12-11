@@ -1546,7 +1546,10 @@ engine (WebKit on the Mac and Linux, WebView2 on Windows), inside a window nobod
 transparent, ignoring the mouse; outside a window the player wouldn't really play), named to sites as the system's
 browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no player). On Linux WebKitGTK runs in
 `hdm-pages`, a helper program beside the app, so the app itself starts where WebKitGTK isn't installed; there, a
-page's player finds nothing more and a YouTube link says its page didn't play it.
+page's player finds nothing more and a YouTube link says its page didn't play it. On Windows each page gets a WebView2
+data folder of its own, removed when it closes, and a page's player has its network watched as well as its scripts,
+so a frame whose messages don't arrive is still seen; where the WebView2 runtime is missing it is the same as Linux
+without WebKitGTK.
 
 **The extension's list** (its toolbar button, §13):
 
