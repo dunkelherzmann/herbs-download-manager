@@ -428,3 +428,18 @@ fn files_picked_from_a_zip_online_move_only_their_own_row() {
     assert_eq!(r.path.as_deref(), Some(dir.join("files/photos").as_path()), "the row points at the picked files");
     assert_eq!(row(&m, other).path.as_deref(), Some(dir.join("files/loose.tar").as_path()), "the other row is left alone");
 }
+
+#[test]
+fn a_download_not_finished_offers_no_unpack_though_its_archive_is_there() {
+    let (_rt, s) = server(&["album.zip"]);
+    let dir = folder("not-finished");
+    let id = finished(&s, &dir, "album.zip");
+    // As a finished download put back in the queue leaves it: its file whole on the disk, the row not finished.
+    let list = dir.join("downloads.json");
+    let mut entries: serde_json::Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    entries[0]["status"] = serde_json::json!("Paused");
+    std::fs::write(&list, serde_json::to_vec(&entries).unwrap()).unwrap();
+    let m = open(&dir, false, Then::Stays);
+    assert!(dir.join("files/album.zip").is_file());
+    assert!(!m.can_unpack(id));
+}
