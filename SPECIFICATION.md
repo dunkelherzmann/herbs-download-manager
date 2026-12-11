@@ -997,9 +997,12 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
   and moved into place only once all of it went in. A Mac's `__MACOSX` folder of resource forks is left out.
 - **Progress:** the share of the archive read so far, "Unpacking 45%"; then "Finished · unpacked into Photos".
-- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part, once every part in the same folder is
-  finished; any part names the set. Until then: "Waiting for parts 3 and 4" (the parts not there yet, up to the
-  highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
+- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part,
+  once every part is finished; any part names the set. A part on disk beside it counts, and so does a finished
+  download in the list that lies in another folder (one left in Save to's folder while the others moved, §21): each
+  part is read where it is, and the set is unpacked beside its first part. A part beside it wins over a same-named one
+  elsewhere, so two whole sets of one name in two folders stay apart. Until then: "Waiting for parts 3 and 4" (the
+  parts not there yet, up to the highest one there or still downloading in any folder). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
   the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed,
@@ -1054,13 +1057,14 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   file type belongs to one category only.
 - **S31 Move finished files into their category's folder** (on): a file downloads where Save to says and moves into
   its category's folder once it finishes and its checksum is checked. It moves before §20 unpacks it, so the unpacked
-  folder is made beside it there; a split archive's parts each move as they finish and the set waits there for the
-  parts still in the list. A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
+  folder is made beside it there; a split archive's parts each move as they finish, and the set never waits for a part
+  already finished elsewhere (§20). A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
   follows it. A move never replaces a file, even one put there by another move a moment before. A file stays where it
   was saved when its folder was changed from Save to's in New Download or Add Links, when it was
   moved by hand (Move To…), when it is a torrent (it shares from where it is), when it fits no category, or when it
   can't be moved (a message in the log; it stays there from then on). Off, categories only group the sidebar's list,
-  and files stay where they were saved. Turning it on or off moves no file already finished.
+  and files stay where they were saved. Turning it on or off moves no file already finished. Whether a download
+  moves is decided once, the moment it finishes.
 - **S32 Categories:** the list itself, kept in `settings.json` (name, folder, types, sites; the built-ins by their
   key, so their names translate): the six built in first, in that order, then one's own in alphabetical order.
 

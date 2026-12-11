@@ -352,6 +352,24 @@ fn a_split_7z_waits_for_its_parts_then_unpacks() {
 }
 
 #[test]
+fn a_split_7z_finds_a_part_missing_beside_it_among_the_lists_other_folders() {
+    // Part 1 stayed in Downloads while parts 2 and 3 moved to Archives (§21): each is read where it is.
+    let here = scratch("split-apart-here", &["big.7z.002", "big.7z.003"]);
+    let there = scratch("split-apart-there", &["big.7z.001", "big.7z.002"]);
+    let elsewhere = [there.join("big.7z.001"), there.join("big.7z.002"), there.join("notes.txt")];
+    let Plan::Ready(set) = unpack::plan_among(&here.join("big.7z.003"), &[], &elsewhere) else { panic!("not ready") };
+    // A part beside it wins over a same-named one elsewhere: only the missing number comes from the list.
+    assert_eq!(set.parts, [there.join("big.7z.001"), here.join("big.7z.002"), here.join("big.7z.003")]);
+    let u = unpack::unpack(&set, &Options::default(), &mut |_| {}).unwrap();
+    assert_eq!(u.folder, there.join("Big"), "beside its first part");
+    assert_eq!(listing(&u.folder), ["end.txt", "noise.bin"]);
+    // A part still downloading is waited for, even when one of that number lies finished elsewhere.
+    assert_eq!(unpack::plan_among(&here.join("big.7z.003"), &["big.7z.001".into()], &elsewhere), Plan::Waiting(vec![1]));
+    // And with none of its number anywhere, it waits as before.
+    assert_eq!(unpack::plan_among(&here.join("big.7z.003"), &[], &elsewhere[1..]), Plan::Waiting(vec![1]));
+}
+
+#[test]
 fn odd_part_names_dont_make_a_set() {
     let dir = scratch("split-odd", &["big.7z.001"]);
     // A huge part number from a server is no part: the plan doesn't count up to it.
