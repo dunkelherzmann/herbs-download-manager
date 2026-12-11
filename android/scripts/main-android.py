@@ -19,7 +19,10 @@ import json, os, re, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 NAME = "herbs-download-manager"
-PATHS = ("android/", "core/", "ffi/", "extension/", "tests/features.scenario")
+# What the Android tests build and run: the app, the core and its bindings, the extension, the test server, the
+# workspace's crates and the version; the scenario file is the one exact name.
+PATHS = ("android/", "core/", "ffi/", "extension/", "tools/hd-mock/", "vendor/", "Cargo.toml", "Cargo.lock",
+         "scripts/version.sh", "VERSION", "tests/features.scenario")
 QUEUE = os.environ.get("QUEUE_DIR", os.path.expanduser("~/Library/Application Support/agent-queue"))
 SLOT = os.environ.get("SLOT_PY", os.path.expanduser("~/.agents/library/herberts-preferences/scripts/slot.py"))
 WT = os.environ.get("MAIN_ANDROID_WT", os.path.expanduser("~/Projects/wt-hdm-android-main"))
@@ -30,7 +33,7 @@ def git(*args, cwd=REPO):
 
 
 def touches(files):
-    return [f for f in files if f.startswith(PATHS[:-1]) or f == PATHS[-1]]
+    return [f for f in files if f.startswith(tuple(p for p in PATHS if p.endswith("/"))) or f in PATHS]
 
 
 def alive(pid):
@@ -81,7 +84,7 @@ def queue(sha):
         print("main-android: a run already waits; it tests the newest main when its slot comes")
         return 0
     lane = subprocess.run(["sh", os.path.join(HERE, "slot-lane.sh")], capture_output=True, text=True).stdout.strip()
-    log = open(os.path.join(QUEUE, f"main-android-{NAME}.log"), "w")
+    log = open(os.path.join(QUEUE, f"main-android-{NAME}.log"), "a")   # a run going writes here too
     p = subprocess.Popen([sys.executable, SLOT, "run", lane or "android-any", "--bg", "--gb", "6",
                           "--who", "main-android.py (main)", "--", sys.executable, os.path.abspath(__file__), "run"],
                          cwd=REPO, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -123,10 +126,12 @@ def run():
     if not os.path.isdir(WT):
         if git("worktree", "add", "-q", "--detach", WT, "origin/main").returncode:
             print(f"main-android: can't add {WT}", file=sys.stderr)
+            record(git("rev-parse", "origin/main").stdout.strip(), "error", [])
             return 1
         git("worktree", "lock", "--reason", "main-android.py: main's Android runs (keep)", WT)
     elif git("checkout", "-q", "--force", "--detach", "origin/main", cwd=WT).returncode:
         print(f"main-android: can't move {WT} to origin/main", file=sys.stderr)
+        record(git("rev-parse", "origin/main").stdout.strip(), "error", [])
         return 1
     sha = git("rev-parse", "HEAD", cwd=WT).stdout.strip()
     print(f"main-android: testing main {sha[:7]} in {WT}", flush=True)
@@ -152,7 +157,9 @@ def test():
     ok(touches(["android/app/x.kt", "docs/a.md"]) == ["android/app/x.kt"], "android/ counts")
     ok(touches(["tests/features.scenario", "tests/guard/a.mjs"]) == ["tests/features.scenario"], "the scenario only")
     ok(touches(["core/src/a.rs", "ffi/x", "extension/m.json"]) == ["core/src/a.rs", "ffi/x", "extension/m.json"], "core, ffi, extension")
-    ok(touches(["app/src/main.rs", "coredump.txt", "docs/agents/android.md"]) == [], "other paths don't")
+    ok(touches(["app/src/main.rs", "coredump.txt", "docs/agents/android.md", "scripts/check.sh"]) == [], "other paths don't")
+    ok(touches(["tools/hd-mock/src/main.rs", "Cargo.lock", "VERSION"]) == ["tools/hd-mock/src/main.rs", "Cargo.lock", "VERSION"],
+       "the test server, the crates and the version count")
     ok(parse("FAIL AboutTest.shows\n  x\n3 tests, 1 failed", 1) == ("failed", ["AboutTest.shows"]), "a failed test")
     ok(parse("12 tests, 0 failed", 0) == ("passed", []), "a pass")
     ok(parse("test-app: no test ran (0 tests): failed", 1) == ("error", []), "no test ran is an error")

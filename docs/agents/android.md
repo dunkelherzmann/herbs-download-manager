@@ -39,8 +39,9 @@
   nothing else on it, and keep it on USB (Wi-Fi adb drops after reboots and network changes).
 - **Main's Android tests after a merge** (trial T47, 2026-12-11): check.sh has no Android phase, and four tests stayed
   red on main for about 21 hours unnoticed. After pr-land.sh merges a PR it runs `scripts/after-merge.sh SHA`, detached,
-  and `android/scripts/main-android.py` queues one full `test-app.sh` on main when the merge changed `android/`,
-  `core/`, `ffi/`, `extension/` or `tests/features.scenario`. It waits in `android-any` as `--bg`, behind every PR's
+  and `android/scripts/main-android.py` queues one full `test-app.sh` on main when the merge changed what they build or run (`android/`,
+  `core/`, `ffi/`, `extension/`, `tools/hd-mock/`, `vendor/`, the Cargo files, `VERSION`, `scripts/version.sh` or
+  `tests/features.scenario`). It waits in `android-any` as `--bg`, behind every PR's
   own run; at most one waits, and it tests the newest main once its slot comes. It runs in the locked worktree
   `~/Projects/wt-hdm-android-main` (never edit there) and writes its result to agent-queue's `main-android.json`;
   the setup's health.py shows RED "Android app tests fail on main SHA: TESTS" until a later main passes. Its log is
