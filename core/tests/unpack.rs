@@ -246,7 +246,7 @@ fn a_bomb_is_stopped_and_cleaned_up() {
     let limits = Limits { floor: 1_000_000, ..Limits::default() };
     let result = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() });
     assert_stopped(&dir, "bomb.zip", result, Failure::TooBig(most));
-    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: Photos.zip would unpack to more than 10 GB");
+    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app");
     // Past 100 times its size but under the floor: it unpacks.
     let limits = Limits { floor: 50_000_000, ..Limits::default() };
     let u = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() }).unwrap();
@@ -268,7 +268,7 @@ fn the_disk_keeps_its_reserve() {
     let limits = Limits { free: Some(1_000_100_000), ..Limits::default() };
     let result = unpack::unpack(&ready(&dir.join("big.7z.001")), &Options { limits, ..Options::default() }, &mut |_| {});
     assert_eq!(result, Err(Failure::NoSpace));
-    assert_eq!(Failure::NoSpace.message("Photos.zip"), "Not enough space to unpack Photos.zip");
+    assert_eq!(Failure::NoSpace.message("Photos.zip"), "Not enough space: free some, then unpack Photos.zip");
 }
 
 #[test]
@@ -280,6 +280,7 @@ fn too_many_entries_stop() {
         let limits = Limits { entries: 4, ..Limits::default() };
         run(&dir.join(name), &Options { limits, ..Options::default() }).unwrap();
     }
+    assert_eq!(Failure::TooManyEntries(100_000).message("Photos.zip"), "Unpacking stopped: Photos.zip holds more than 100000 files. If you trust it, unpack it with another app");
 }
 
 // --- Passwords ---
@@ -382,7 +383,7 @@ fn spanned_zips_stay_packed_and_rar_is_named() {
     for rar in ["Movie.part1.rar", "Old.rar"] {
         let set = ready(&dir.join(rar));
         assert_eq!(unpack::unpack(&set, &Options::default(), &mut |_| {}), Err(Failure::Unsupported));
-        assert_eq!(Failure::Unsupported.message(&set.name()), format!("{rar} uses a kind of compression Herb's DM can't read"));
+        assert_eq!(Failure::Unsupported.message(&set.name()), format!("{rar} uses a kind of compression Herb's DM can't read: open it with another app"));
     }
     assert_eq!(ready(&dir.join("Movie.part2.rar")).stem, "Movie");
     assert_eq!(ready(&dir.join("Photos.7z")).stem, "Photos");
@@ -403,7 +404,7 @@ fn a_damaged_archive_is_named_and_kept() {
         assert_stopped(&dir, name, run(&dir.join(name), &Options::default()), Failure::Damaged);
         assert_eq!(std::fs::read(dir.join(name)).unwrap(), bytes, "{name}: left as it was");
     }
-    assert_eq!(Failure::Damaged.message("Photos.zip"), "Photos.zip is damaged");
+    assert_eq!(Failure::Damaged.message("Photos.zip"), "Photos.zip is damaged. Restart downloads it again");
 }
 
 // --- The from-the-internet mark ---
@@ -528,7 +529,7 @@ fn a_method_no_reader_knows_is_unsupported() {
         // A password changes nothing: it isn't the password's fault.
         assert_stopped(&dir, name, run(&dir.join(name), &Options { password: Some("secret"), ..Options::default() }), Failure::Unsupported);
     }
-    assert_eq!(Failure::Unsupported.message("Photos.7z"), "Photos.7z uses a kind of compression Herb's DM can't read");
+    assert_eq!(Failure::Unsupported.message("Photos.7z"), "Photos.7z uses a kind of compression Herb's DM can't read: open it with another app");
 }
 
 /// `bytes` with one byte in the middle changed.
@@ -675,4 +676,12 @@ fn another_sets_parts_dont_count() {
     let Plan::Ready(set) = plan else { panic!("{plan:?}") };
     assert_eq!(set.parts.len(), 3);
     assert_eq!(set.stem, "big");
+}
+
+/// Each failure names its cause and the next step (product.md, Predictable apps); the password ones are asked for.
+#[test]
+fn a_failure_says_what_to_do_next() {
+    assert_eq!(Failure::Io("Permission denied".into()).message("Photos.zip"), "Couldn't unpack Photos.zip: Permission denied. Unpack tries again");
+    assert_eq!(Failure::NeedsPassword.message("Photos.zip"), "Photos.zip needs a password");
+    assert_eq!(Failure::WrongPassword.message("Photos.zip"), "Wrong password");
 }
