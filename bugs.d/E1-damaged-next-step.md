@@ -3,3 +3,8 @@
   - [x] Linux (#411: the same tests on the Linux job)
   - [x] Windows (#411: the same tests on the Windows job)
   - [x] Android (#411: UnpackTest on the Pixel, light and dark, row, Info and notification)
+- [ ] 2026-12-11: **The Designer's lows on #411's unpack failures** (*found in review*, Designer round 3, PASS). Not pictured: the longest lines (tooBig, tooMany in Spanish; an unsupported .rar) on Android's row at 1.0 and 1.3 (the size limits can't be set from an Android test; about 42 characters fit a line at 1.3, so three lines should hold them), and the desktop Status cell with its hover (no snapshot shows an unpack failure; the cell is one truncated line with the whole text in its hover, as the checksum failure is). Info's Archive line and the finished notification still name the archive under a title that names it. The failed-unpack notification's title says "Finished" and offers Open, not Restart. Info's Unpack button is 43 dp tall at font 1.3 (from before #411). "Restart downloads it again" could read "Restart to download it again" (the checksum text too).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
