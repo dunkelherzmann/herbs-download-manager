@@ -311,6 +311,7 @@ if [ -n "$SKIP_WORKERS" ]; then :; elif ! wanted windows; then reuse windows; el
     && (forfiles /p %TEMP% /m hdm-check-* /d -1 /c \"cmd /c if @isdir==TRUE rmdir /s /q @path\" >nul 2>&1) \
     & (if exist %TEMP%\\$DIR rmdir /s /q %TEMP%\\$DIR) & (git worktree unlock %TEMP%\\$DIR >nul 2>&1) & git worktree prune \
     && git worktree add -q --detach %TEMP%\\$DIR FETCH_HEAD && cd /d %TEMP%\\$DIR \
+    && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\test-firewall-guard.ps1 -Ensure \
     && python scripts\\worker-disk.py --machine $WINDOWS_MACHINE --target %USERPROFILE%\\.cache\\$TARGET --cap-gb $DISK_CAP_GB --locks %USERPROFILE%\\.cache\\hdm-check-target$KEEP_LOCKS --max-locks $DISK_MAX_LOCKS --warn-gb $DISK_WARN_GB --need-gb $DISK_NEED_GB \
     && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& set CARGO_TARGET_DIR=%USERPROFILE%\\.cache\\$TARGET&& $WINDOWS_RUN" \
     "cd /d %USERPROFILE%\\Projects\\herbs-download-manager \

@@ -314,6 +314,36 @@ impl Sample {
     }
 }
 
+/// The librqbit session the engine runs, listening at `listen` (the config's, or its IPv4 fallback).
+fn session_options(config: &Config, listen: SocketAddr) -> SessionOptions {
+    let nz = |v: Option<u64>| v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32));
+    SessionOptions {
+        dht: config.dht.then(|| librqbit::DhtSessionConfig {
+            persistence: config.dht_file.clone().map(|f| librqbit::dht::DhtPersistenceConfig { config_filename: Some(f), ..Default::default() }),
+            ..Default::default()
+        }),
+        // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
+        ipv4_only: listen.is_ipv4(),
+        disable_local_service_discovery: !config.dht,
+        persistence: None,
+        fastresume: false,
+        listen: Some(ListenerOptions {
+            // uTP is left off at first (docs/torrents-and-archives.md).
+            mode: ListenerMode::TcpOnly,
+            listen_addr: listen,
+            enable_upnp_port_forwarding: config.upnp,
+            ..Default::default()
+        }),
+        connect: Some(ConnectionOptions { proxy_url: config.proxy.clone(), enable_tcp: true, ..Default::default() }),
+        ratelimits: librqbit::limits::LimitsConfig {
+            upload_bps: nz(config.upload_limit),
+            download_bps: nz(config.download_limit),
+        },
+        client_name_and_version: Some(format!("HerbsDownloadManager/{}", crate::version())),
+        ..Default::default()
+    }
+}
+
 /// The torrent engine: one librqbit session for the whole app, on the core's tokio runtime.
 pub struct Engine {
     session: Arc<Session>,
@@ -325,37 +355,12 @@ impl Engine {
     pub async fn start(config: Config) -> Result<Engine, String> {
         // The core's TLS (ring), as for every download (http.rs).
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let nz = |v: Option<u64>| v.and_then(|v| std::num::NonZeroU32::new(v.min(u32::MAX as u64) as u32));
-        let options = |listen: SocketAddr| SessionOptions {
-            dht: config.dht.then(|| librqbit::DhtSessionConfig {
-                persistence: config.dht_file.clone().map(|f| librqbit::dht::DhtPersistenceConfig { config_filename: Some(f), ..Default::default() }),
-                ..Default::default()
-            }),
-            // The DHT binds 0.0.0.0 rather than [::] when the listening address is IPv4.
-            ipv4_only: listen.is_ipv4(),
-            disable_local_service_discovery: !config.dht,
-            persistence: None,
-            fastresume: false,
-            listen: Some(ListenerOptions {
-                // uTP is left off at first (docs/torrents-and-archives.md).
-                mode: ListenerMode::TcpOnly,
-                listen_addr: listen,
-                enable_upnp_port_forwarding: config.upnp,
-                ..Default::default()
-            }),
-            connect: Some(ConnectionOptions { proxy_url: config.proxy.clone(), enable_tcp: true, ..Default::default() }),
-            ratelimits: librqbit::limits::LimitsConfig {
-                upload_bps: nz(config.upload_limit),
-                download_bps: nz(config.download_limit),
-            },
-            client_name_and_version: Some(format!("HerbsDownloadManager/{}", crate::version())),
-            ..Default::default()
-        };
+        let options = |listen: SocketAddr| session_options(&config, listen);
         let session = match Session::new_with_opts(config.folder.clone(), options(config.listen)).await {
             Ok(session) => session,
             // A computer with IPv6 turned off can't listen on [::]: IPv4 alone then.
             Err(e) => match ipv4_fallback(config.listen) {
-                Some(listen) => Session::new_with_opts(config.folder, options(listen)).await.map_err(|e| e.to_string())?,
+                Some(listen) => Session::new_with_opts(config.folder.clone(), options(listen)).await.map_err(|e| e.to_string())?,
                 None => return Err(e.to_string()),
             },
         };
@@ -860,8 +865,23 @@ mod tests {
     }
 
     /// On Android the engine failed with "error initializing persistent DHT": librqbit kept its DHT in the system's
-    /// cache folder, which an Android app doesn't have. It starts with the DHT kept in the file it's given, or none.
+    /// cache folder, which an Android app doesn't have. The session keeps the DHT in the file it's given, or nowhere,
+    /// never librqbit's default. Checked on the options, which opens no socket on any machine.
     #[test]
+    fn the_dht_is_kept_where_it_is_told_and_nowhere_else() {
+        let dir = PathBuf::from("data");
+        let listen = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0);
+        let kept = |dht_file| session_options(&Config { dht_file, ..Config::new(dir.clone(), 0, None) }, listen);
+        let file = kept(Some(dir.join("dht.json"))).dht.unwrap().persistence.unwrap().config_filename;
+        assert_eq!(file, Some(dir.join("dht.json")));
+        assert!(kept(None).dht.unwrap().persistence.is_none(), "no file: the DHT is kept nowhere");
+    }
+
+    /// The same, with the engine started. Not on Windows: with the DHT on, librqbit binds its DHT and local peer
+    /// discovery sockets to every address (it has no setting for loopback), and Windows' firewall asked Herbert about
+    /// each new build of this test program (2026-12-11, bugs.d/fix-windows-firewall-prompts.md).
+    #[test]
+    #[cfg_attr(windows, ignore = "listens beyond loopback: Windows' firewall asks about it")]
     fn the_engine_starts_with_the_dht_kept_where_it_is_told() {
         let dir = std::env::temp_dir().join(format!("hdm-dht-file-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
