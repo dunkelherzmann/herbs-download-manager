@@ -2,7 +2,7 @@
 //! Cancel · Add · Download. Half a second after the link stops changing its server is asked about it (A6); a
 //! resumable file starts downloading at once into the chosen folder, and Add or Download adopts what's in
 //! (enhancements.md); Cancel throws it away. A magnet link or a `.torrent` shows the torrent's files to tick instead
-//! (§19, `super::torrent::add`).
+//! (§19, `super::torrent::add`), and a zip on a server that sends ranges its files to pick (§22, `super::zip_files`).
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -52,6 +52,10 @@ pub struct NewDownload {
     waiting: Option<bool>,
     /// The link is a torrent: its details and the files ticked.
     torrent: Option<super::torrent::add::TorrentAdd>,
+    /// The link is a zip on a server that sends ranges: its files, to pick (§22).
+    zip: Option<super::zip_files::ZipFiles>,
+    /// The link is a zip its server sends only whole: it's downloaded whole, on one connection.
+    whole_zip: bool,
 }
 
 impl NewDownload {
@@ -76,6 +80,8 @@ impl NewDownload {
             focus: true,
             waiting: None,
             torrent: None,
+            zip: None,
+            whole_zip: false,
         };
         if let Some(l) = link {
             w.link = l;
@@ -98,6 +104,8 @@ impl NewDownload {
         self.waiting = None;
         self.probe = None;
         self.torrent = None;
+        self.zip = None;
+        self.whole_zip = false;
         self.drop_early();
         self.changed = Some(Instant::now());
         if !self.is_stream() {
@@ -138,7 +146,11 @@ impl NewDownload {
         }
         if let Some(answer) = self.probe.as_ref().and_then(Job::take) {
             self.probe = None;
-            self.answer(answer);
+            self.answer(ctx, answer);
+        }
+        // A zip whose list can't be read: New Download as for any file.
+        if self.zip.as_mut().is_some_and(|z| !z.poll()) {
+            self.zip = None;
         }
         if let Some((token, base)) = &self.early {
             match self.manager.early_progress(*token) {
@@ -156,7 +168,7 @@ impl NewDownload {
         }
     }
 
-    fn answer(&mut self, answer: Result<Probe, String>) {
+    fn answer(&mut self, ctx: &egui::Context, answer: Result<Probe, String>) {
         match answer {
             Ok(p) if p.page => {
                 self.page = true;
@@ -181,6 +193,14 @@ impl NewDownload {
                     self.early = Some((token, text.clone()));
                 }
                 self.size_text = text;
+                // A zip: its files to pick when its server sends ranges, else it's downloaded whole (§22).
+                if super::zip_files::is_zip(&p.name) && !self.is_stream() {
+                    match (p.resumable, p.size) {
+                        (true, Some(size)) => self.zip = Some(super::zip_files::ZipFiles::ask(ctx, &self.manager, &self.asked, size)),
+                        (false, _) => self.whole_zip = true,
+                        _ => {}
+                    }
+                }
             }
             Err(e) => self.size_text = e,
         }
@@ -217,6 +237,7 @@ impl NewDownload {
             stream: sound_only,
             choice: sound_only.then(|| hd_core::addflow::sound_only_choice(&self.manager)),
             dress: None,
+            zip: None,
         };
         Some(Action::Add { links: vec![link], folder: self.folder.clone(), connections: self.connections, start })
     }
@@ -264,6 +285,9 @@ impl NewDownload {
         if torrent {
             return action.or_else(|| self.torrent_ui(ui, width));
         }
+        if self.zip.is_some() {
+            return action.or_else(|| self.zip_ui(ui, width));
+        }
         widgets::form_row(ui, &text("desktop.add.mirrors"), LABELS, |ui| {
             widgets::field(ui, egui::TextEdit::multiline(&mut self.mirrors).hint_text(text("desktop.add.mirrors.hint")).desired_rows(3).desired_width(width), &text("desktop.add.mirrors"))
                 .on_hover_text(text("desktop.add.mirrors.hover"));
@@ -282,23 +306,37 @@ impl NewDownload {
             });
         });
         ui.add_space(gap);
+        let whole_zip = self.whole_zip;
         widgets::form_row(ui, &text("desktop.add.connections"), LABELS, |ui| {
-            egui::ComboBox::from_id_salt("connections").icon(crate::widgets::chevron)
-                .selected_text(self.connections.to_string())
-                .width(70.0)
-                .show_ui(ui, |ui| {
-                    for n in 1..=32 {
-                        ui.selectable_value(&mut self.connections, n, n.to_string());
-                    }
-                })
-                .response
-                .on_hover_text(text("desktop.add.connections.hover"));
+            // A zip sent only whole comes on one connection: dimmed at 1.
+            let shown = if whole_zip { 1 } else { self.connections };
+            ui.add_enabled_ui(!whole_zip, |ui| {
+                egui::ComboBox::from_id_salt("connections").icon(crate::widgets::chevron)
+                    .selected_text(shown.to_string())
+                    .width(70.0)
+                    .show_ui(ui, |ui| {
+                        for n in 1..=32 {
+                            ui.selectable_value(&mut self.connections, n, n.to_string());
+                        }
+                    })
+                    .response
+                    .on_hover_text(text("desktop.add.connections.hover"))
+                    .on_disabled_hover_text(text("desktop.zip.oneConnection.hover"));
+            });
         });
         ui.add_space(gap);
         widgets::form_row(ui, &text("desktop.add.size"), LABELS, |ui| {
             let line = vec2(width, ui.spacing().interact_size.y + 4.0);
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| widgets::dim(ui, &self.size_text));
         });
+        if whole_zip {
+            // Under Size's value, wrapped at the form's right edge (a wrapping label in a row would start at its left).
+            widgets::form_row(ui, "", LABELS, |ui| {
+                ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text("desktop.zip.wholeOnly")).color(crate::theme::of(ui).secondary)).wrap());
+                });
+            });
+        }
         ui.add_space(gap);
         let stream = self.is_stream();
         widgets::form_row(ui, &text("desktop.add.stream"), LABELS, |ui| {
@@ -395,6 +433,81 @@ impl NewDownload {
         }
         t.add(&self.manager, &folder, start)?;
         Some(Action::Close)
+    }
+}
+
+impl NewDownload {
+    /// The zip's part of the window: its files to pick, Save to, and Cancel · Add · Download (§22).
+    fn zip_ui(&mut self, ui: &mut Ui, width: f32) -> Option<Action> {
+        let mut action = None;
+        let name = self.name.trim().to_string();
+        let Some(z) = self.zip.as_mut() else { return None };
+        z.ui(ui, LABELS, width, &mut self.folder, &name);
+        let why = z.not_ready();
+        // While its list is read, and with every file ticked, Add and Download take the whole zip.
+        let picking = z.pick().is_some();
+        let reading = z.reading();
+        if let Some(w) = &why {
+            widgets::form_row(ui, "", LABELS, |ui| {
+                ui.label(egui::RichText::new(w).color(crate::theme::of(ui).danger));
+            });
+        }
+        ui.add_space(14.0);
+        widgets::bottom_row(ui, |ui| {
+            let ready = why.is_none();
+            let dimmed = |hover: String| text_with("desktop.download.dimmed", &[("hover", &hover), ("why", why.as_deref().unwrap_or(""))]);
+            let download_hover = crate::text::keyed(&text(if reading {
+                "desktop.zip.downloadWhole.hover"
+            } else if picking {
+                "desktop.zip.download.hover"
+            } else {
+                "desktop.add.downloadIt.hover"
+            }));
+            let download = if ready { widgets::default_button(ui, &text("desktop.add.download")) } else { ui.add_enabled(false, egui::Button::new(text("desktop.add.download")).min_size(widgets::BUTTON_SIZE)) };
+            if download.on_hover_text(&download_hover).on_disabled_hover_text(dimmed(download_hover.clone())).clicked() {
+                action = self.submit_zip(true);
+            }
+            let add_hover = text(if reading { "desktop.zip.addWhole.hover" } else { "desktop.add.addIt.hover" });
+            let add = ui.add_enabled(ready, egui::Button::new(text("desktop.add.add")).min_size(widgets::BUTTON_SIZE));
+            if add.on_hover_text(&add_hover).on_disabled_hover_text(dimmed(add_hover.clone())).clicked() {
+                action = self.submit_zip(false);
+            }
+            if widgets::button(ui, &text("desktop.add.cancel")).on_hover_text(text("desktop.add.cancel.hover")).clicked() {
+                action = Some(Action::Close);
+            }
+        });
+        if action.is_none() && !ui.ctx().egui_wants_keyboard_input() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+            action = self.submit_zip(true);
+        }
+        action
+    }
+
+    /// Adds the zip's ticked files; with every file ticked, or before its list is in, the whole zip as any file.
+    fn submit_zip(&mut self, start: bool) -> Option<Action> {
+        let z = self.zip.as_ref()?;
+        if z.not_ready().is_some() {
+            return None;
+        }
+        let Some(pick) = z.pick() else { return self.submit(start) };
+        let link = PendingLink {
+            url: self.link.trim().to_string(),
+            name: Some(self.name.trim().to_string()).filter(|n| !n.is_empty()),
+            size: self.probed,
+            early: self.early.take().map(|(token, _)| token),
+            zip: Some(pick),
+            ..Default::default()
+        };
+        Some(Action::Add { links: vec![link], folder: self.folder.clone(), connections: self.connections, start })
+    }
+
+    /// The zip's files, while the link is a zip whose server sends ranges (the tests look at them).
+    pub fn zip_files(&mut self) -> Option<&mut super::zip_files::ZipFiles> {
+        self.zip.as_mut()
+    }
+
+    /// The link is a zip its server sends only whole.
+    pub fn whole_zip(&self) -> bool {
+        self.whole_zip
     }
 }
 

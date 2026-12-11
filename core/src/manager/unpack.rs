@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use super::{Entry, Manager, Row, Status};
-use crate::unpack::{self, Failure, Plan, Set};
+use crate::unpack::{self, Failure, Plan, Set, remote};
 
 /// Where a download's unpacking stands, saved with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +49,18 @@ pub(super) struct Unpacks {
     passwords: Mutex<HashMap<u64, String>>,
     /// Wrong passwords given, by download, since Unpack was last asked for.
     wrong: Mutex<HashMap<u64, u32>>,
+    /// Whether a finished torrent's folder holds an archive, by download: its menu asks every time it draws, and a
+    /// torrent can hold thousands of files. Asked again once its folder or finish time differs, or after Unpack.
+    torrent_offers: Mutex<HashMap<u64, (FolderStamp, bool)>>,
+}
+
+/// What a torrent's folder looked like when it was walked: its path, when the download finished and when the folder
+/// itself last changed (a file added, removed or renamed at its top).
+#[derive(Clone, PartialEq, Eq)]
+struct FolderStamp {
+    folder: PathBuf,
+    finished: Option<u64>,
+    changed: Option<std::time::SystemTime>,
 }
 
 /// What one run unpacks.
@@ -61,9 +73,19 @@ struct Job {
     /// A password is asked for: not for the archives in a torrent of several files.
     ask: bool,
     origin: (String, Option<String>),
+    /// The smaller zip of files picked from a zip online (§22): it goes once they're unpacked, whatever S27 is.
+    picked: bool,
 }
 
 impl Manager {
+    /// Reads the list of files of the zip at `url`, `size` bytes long, from its end (§22): `WholeOnly` when its server
+    /// sends it only whole. Blocks the calling thread (never the app's main thread) while it reads.
+    pub fn list_zip(&self, url: &str, size: u64) -> Result<remote::Listing, remote::Unlisted> {
+        let url = reqwest::Url::parse(url.trim()).ok().filter(|u| matches!(u.scheme(), "http" | "https")).ok_or(remote::Unlisted::Unreadable)?;
+        let source = remote::Source { client: self.client.clone(), url, vault: self.inner.vault.clone(), dress: None };
+        self.handle.block_on(async move { remote::list(&source, size).await })
+    }
+
     /// Unpack (the row's menu): unpacks these finished archives whatever S27 is, asking again for a password.
     pub fn unpack(&self, ids: &[u64]) {
         for &id in ids {
@@ -73,7 +95,9 @@ impl Manager {
     }
 
     /// Forgets a download's password, its wrong tries and its ask: Unpack, Skip, a success and Restart start afresh.
+    /// Its menu looks at its folder afresh too: what Unpack found there isn't offered from memory.
     pub(super) fn forget_password(&self, id: u64) {
+        self.inner.unpacks.torrent_offers.lock().unwrap().remove(&id);
         self.inner.unpacks.wrong.lock().unwrap().remove(&id);
         self.inner.unpacks.passwords.lock().unwrap().remove(&id);
         self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
@@ -84,13 +108,31 @@ impl Manager {
         if self.inner.unpacks.progress.lock().unwrap().contains_key(&id) {
             return false;
         }
-        let slots = self.inner.slots.lock().unwrap();
-        slots.iter().find(|s| s.entry.id == id).is_some_and(|s| {
+        let (dest, torrent, finished) = {
+            let slots = self.inner.slots.lock().unwrap();
+            let Some(s) = slots.iter().find(|s| s.entry.id == id) else { return false };
             let e = &s.entry;
-            s.running.is_none()
-                && e.status == Status::Finished
-                && e.dest.as_ref().is_some_and(|d| if d.is_dir() { e.torrent.is_some() && !torrent_sets(d).is_empty() } else { d.is_file() && d.file_name().is_some_and(|n| unpack::is_archive(&n.to_string_lossy())) })
-        })
+            if s.running.is_some() || e.status != Status::Finished {
+                return false;
+            }
+            let Some(dest) = e.dest.clone() else { return false };
+            (dest, e.torrent.is_some(), e.finished)
+        };
+        if !dest.is_dir() {
+            return dest.is_file() && dest.file_name().is_some_and(|n| unpack::is_archive(&n.to_string_lossy()));
+        }
+        if !torrent {
+            return false;
+        }
+        let stamp = FolderStamp { changed: std::fs::metadata(&dest).and_then(|m| m.modified()).ok(), folder: dest, finished };
+        if let Some((seen, offer)) = self.inner.unpacks.torrent_offers.lock().unwrap().get(&id)
+            && *seen == stamp
+        {
+            return *offer;
+        }
+        let offer = !torrent_sets(&stamp.folder).is_empty();
+        self.inner.unpacks.torrent_offers.lock().unwrap().insert(id, (stamp, offer));
+        offer
     }
 
     /// Whether an archive is being unpacked (for tests and quitting).
@@ -127,7 +169,7 @@ impl Manager {
 
     /// A download just finished: S27 unpacks it, and split archives in its folder that waited for it go on.
     pub(super) fn unpack_finished(&self, id: u64) {
-        let (folder, waiting) = {
+        let (folder, waiting, picked) = {
             let slots = self.inner.slots.lock().unwrap();
             let Some(e) = slots.iter().find(|s| s.entry.id == id).map(|s| &s.entry) else { return };
             let folder = e.dest.as_ref().and_then(|d| d.parent()).map(Path::to_path_buf);
@@ -137,7 +179,7 @@ impl Manager {
                 .filter(|s| s.entry.dest.as_ref().and_then(|d| d.parent()) == folder.as_deref())
                 .map(|s| s.entry.id)
                 .collect();
-            (folder, waiting)
+            (folder, waiting, e.zip.is_some())
         };
         if folder.is_none() {
             return;
@@ -147,7 +189,7 @@ impl Manager {
         for other in waiting {
             started.extend(self.start_unpack(other));
         }
-        if self.inner.settings.lock().unwrap().unpack.on && !started.contains(&id) {
+        if (picked || self.inner.settings.lock().unwrap().unpack.on) && !started.contains(&id) {
             self.start_unpack(id);
         }
     }
@@ -177,6 +219,7 @@ impl Manager {
         let percent = self.inner.unpacks.progress.lock().unwrap().get(&r.id).copied();
         if let Some(p) = percent {
             r.status_text = unpack::progress_text(p);
+            r.unpack_percent = Some(p);
             return;
         }
         // A torrent sending to others says so; what its unpack did is in the row once it stops.
@@ -185,13 +228,19 @@ impl Manager {
             return;
         }
         match &e.unpack {
-            Some(Unpacking::Running) => r.status_text = unpack::progress_text(0),
+            Some(Unpacking::Running) => {
+                r.status_text = unpack::progress_text(0);
+                r.unpack_percent = Some(0);
+            }
             Some(Unpacking::Waiting(missing)) => r.status_text = Plan::Waiting(missing.clone()).waiting_text().unwrap_or_default(),
             Some(Unpacking::Done(folder)) => {
                 r.status_text = unpack::Unpacked { folder: folder.clone(), files: Vec::new(), left_out: Vec::new() }.text();
                 r.unpacked = Some(folder.clone());
             }
-            Some(Unpacking::Failed(message)) => r.status_text = message.clone(),
+            Some(Unpacking::Failed(message)) => {
+                r.status_text = message.clone();
+                r.unpack_failed = true;
+            }
             None => {}
         }
     }
@@ -244,7 +293,7 @@ impl Manager {
         let origin = (e.url.clone(), e.dress.as_ref().and_then(|d| d.referer.clone()));
         if e.torrent.is_some() && dest.is_dir() {
             let sets = torrent_sets(&dest);
-            return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, ask: false, origin });
+            return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, ask: false, origin, picked: false });
         }
         let folder = dest.parent().map(Path::to_path_buf);
         // The names of the downloads in its folder not finished yet: a split archive waits for them.
@@ -259,6 +308,7 @@ impl Manager {
             })
             .collect();
         let torrent = e.torrent.is_some();
+        let picked = e.zip.is_some();
         match unpack::plan(&dest, &pending) {
             Plan::Ready(set) => {
                 // Every finished download that is a part of the set shows its unpacking.
@@ -274,7 +324,7 @@ impl Manager {
                         v
                     });
                 // A torrent of one file asks for its password like any download (§20).
-                Some(Job { members, sets: vec![set], torrent, ask: true, origin })
+                Some(Job { members, sets: vec![set], torrent, ask: true, origin, picked })
             }
             Plan::Waiting(missing) => {
                 drop(slots);
@@ -297,6 +347,8 @@ impl Manager {
         let count = job.sets.len() as u32;
         let mut first: Option<PathBuf> = None;
         let mut failure: Option<(Failure, String)> = None;
+        // The smaller zip of picked files, gone once they're all out: the row then points at their folder.
+        let mut picked_gone = false;
         for (i, set) in job.sets.iter().enumerate() {
             unpack::clear_leftovers(set);
             let mut report = |p: u8| {
@@ -313,10 +365,15 @@ impl Manager {
                     let trash = self.inner.settings.lock().unwrap().unpack == unpack::Settings { on: true, then: unpack::Then::Trash };
                     let whole = done.left_out.is_empty();
                     first.get_or_insert(done.folder);
-                    if trash && whole && !job.torrent {
+                    if job.picked {
+                        // Made by the app from the zip's parts, never the zip itself: removed, not put in the Trash.
+                        picked_gone = whole && set.parts.iter().all(|p| std::fs::remove_file(p).is_ok());
+                    } else if trash && whole && !job.torrent {
                         for part in &set.parts {
                             // It stays where it was: the row still says where it went, and nothing was lost.
-                            if let Err(e) = self.trash(part) {
+                            // Android has no system Trash: the app's own takes it, as a file Restore puts back.
+                            let moved = if self.app_trash().is_some() { self.trash_file(part) } else { self.trash(part) };
+                            if let Err(e) = moved {
                                 eprintln!("Unpacking: couldn't move {} to the Trash: {e}", part.display());
                             }
                         }
@@ -343,6 +400,12 @@ impl Manager {
             Some((f, name)) => (Some(Unpacking::Failed(f.message(&name))), None),
         };
         // Saved before the row shows it, so what the row says is what the list keeps.
+        if let (true, Some(Unpacking::Done(folder))) = (picked_gone, &state) {
+            let mut slots = self.inner.slots.lock().unwrap();
+            if let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id && s.entry.status == Status::Finished) {
+                slot.entry.dest = Some(folder.clone());
+            }
+        }
         self.set_unpacking(&job.members, state);
         // Nor is it asked for a password.
         let finished = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.status == Status::Finished);

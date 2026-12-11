@@ -81,6 +81,8 @@ pub fn row(id: u64, name: &str, status: Status) -> Row {
         resumable: true,
         needs_login: None,
         unpacked: None,
+        unpack_failed: false,
+        unpack_percent: None,
         note: String::new(),
     }
 }

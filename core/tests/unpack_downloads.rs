@@ -1,12 +1,15 @@
 //! Unpacking finished downloads (SPECIFICATION.md Part I §20 with S27 and S28): the list unpacks a finished archive
 //! when S27 is on and by hand whatever it is, says each step on the row, asks for a password at most three times,
-//! waits for a split archive's parts, and starts again at launch an unpack the app quit in.
+//! waits for a split archive's parts, and starts again at launch an unpack the app quit in. A torrent's archives stay
+//! where it shares them, and an archive whose entries were left out stays too.
 
 mod common;
 
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use hd_core::addflow::{AddSession, PendingLink, Step};
 use hd_core::manager::{Manager, NewDownload, PasswordAsk, Row, Status};
 use hd_core::unpack::Then;
 use hd_mock::{MockFile, MockServer};
@@ -112,6 +115,19 @@ fn s27_unpacks_a_finished_archive_and_s28_sends_it_to_the_trash() {
 }
 
 #[test]
+fn on_android_s28_sends_the_archive_to_the_apps_own_trash() {
+    let dir = folder("app-trash");
+    let (_rt, s) = server(&["album.zip"]);
+    let m = open(&dir, true, Then::Trash);
+    m.use_app_trash(&dir.join("AppTrash"));
+    let id = add(&m, &s, &dir, "album.zip", true);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!dir.join("files/album.zip").exists());
+    assert_eq!(m.trash_items().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["album.zip"], "Restore can put it back");
+    assert!(!dir.join("Trash").exists(), "not the system's Trash");
+}
+
+#[test]
 fn with_s27_off_nothing_unpacks_until_unpack_is_asked_for() {
     let (_rt, s) = server(&["album.7z", "album.tar.gz"]);
     let dir = folder("by-hand");
@@ -157,6 +173,8 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     assert_eq!(wait_ask(&m).tries_left, 1);
     m.answer_password(id, Some("secret".into()));
     wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!row(&m, id).unpack_failed);
+    assert!(m.detail(id).unwrap().row.unpacked.is_some_and(|f| f.ends_with("Album")), "the download's own view says where it went too");
     assert!(m.password_asks().is_empty());
     assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
 
@@ -173,10 +191,12 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     }
     assert!(m.password_asks().is_empty());
     assert_eq!(row(&m, other).status_text, "Wrong password");
+    assert!(row(&m, other).unpack_failed, "a failed unpack is marked, for Android's red row");
     m.unpack(&[other]);
     assert_eq!(wait_ask(&m).tries_left, 3);
     m.answer_password(other, None);
     assert_eq!(row(&m, other).status_text, "Finished");
+    assert!(!row(&m, other).unpack_failed);
     assert!(m.password_asks().is_empty());
     assert!(!dir.join("files/Album 2").exists());
 }
@@ -270,4 +290,156 @@ fn restart_after_a_password_worked_asks_again_with_every_try() {
     m.restart(&[id]);
     assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
     assert!(!dir.join("files/Album 2").exists(), "not unpacked with the old password");
+}
+
+/// Turns finished download `id` of the list in `dir` into a finished torrent whose files are at `dest` (a file for a
+/// torrent of one file, a folder for one of several), as the torrent engine leaves one. The list must be closed.
+fn as_torrent(dir: &Path, id: u64, dest: &Path) {
+    let list = dir.join("downloads.json");
+    let mut entries: serde_json::Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    let e = entries.as_array_mut().unwrap().iter_mut().find(|e| e["id"] == id).unwrap();
+    assert_eq!(e["status"], "Finished");
+    e["torrent"] = serde_json::json!({ "existing": true });
+    e["dest"] = serde_json::json!(dest);
+    std::fs::write(&list, serde_json::to_vec(&entries).unwrap()).unwrap();
+}
+
+/// Downloads `name` with S27 off and closes the list: a finished file to make a torrent of.
+fn finished(s: &MockServer, dir: &Path, name: &str) -> u64 {
+    let m = open(dir, false, Then::Stays);
+    let id = add(&m, s, dir, name, true);
+    wait_finished(&m, id);
+    id
+}
+
+#[test]
+fn a_torrent_of_one_locked_file_asks_for_its_password_and_keeps_its_archive() {
+    let (_rt, s) = server(&["locked-aes.zip"]);
+    let dir = folder("torrent-one-file");
+    let id = finished(&s, &dir, "locked-aes.zip");
+    as_torrent(&dir, id, &dir.join("files/locked-aes.zip"));
+    let m = open(&dir, true, Then::Trash);
+    assert!(m.can_unpack(id));
+    m.unpack(&[id]);
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+    m.answer_password(id, Some("secret".into()));
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
+    // S28 leaves a torrent's archive: the torrent shares it.
+    assert!(dir.join("files/locked-aes.zip").exists() && !dir.join("Trash").exists());
+}
+
+#[test]
+fn a_torrents_folder_offers_unpack_while_it_holds_an_archive_and_unpacks_them_all_without_a_password() {
+    let (_rt, s) = server(&["album.zip", "loose.7z", "locked-aes.zip"]);
+    let dir = folder("torrent-folder");
+    let id = finished(&s, &dir, "album.zip");
+    let files = dir.join("files/TEST torrent");
+    std::fs::create_dir_all(files.join("Sub")).unwrap();
+    std::fs::write(files.join("notes.txt"), "not an archive").unwrap();
+    as_torrent(&dir, id, &files);
+    let m = open(&dir, true, Then::Trash);
+    assert!(!m.can_unpack(id), "no archive among its files");
+    // Its menu doesn't walk the folder each time it draws: an archive added deep inside is seen only once the folder
+    // itself changes.
+    std::fs::write(files.join("Sub/album.zip"), fixture("album.zip")).unwrap();
+    assert!(!m.can_unpack(id), "the answer is remembered");
+    std::fs::write(files.join("loose.7z"), fixture("loose.7z")).unwrap();
+    std::fs::write(files.join("locked.zip"), fixture("locked-aes.zip")).unwrap();
+    assert!(m.can_unpack(id), "asked again once the folder changed");
+    // Each archive unpacks beside itself; a locked one among several files fails without asking, and all stay.
+    m.unpack(&[id]);
+    wait_text(&m, id, "locked.zip needs a password");
+    assert!(m.password_asks().is_empty(), "a torrent of several files asks for no password");
+    assert_eq!(read(files.join("Sub/Album/hello.txt")), "hello from the archive\n");
+    assert_eq!(read(files.join("loose/hello.txt")), "hello from the archive\n");
+    for kept in ["Sub/album.zip", "loose.7z", "locked.zip"] {
+        assert!(files.join(kept).exists(), "{kept} went, though the torrent shares it");
+    }
+}
+
+#[test]
+fn a_split_archive_started_from_two_parts_at_once_unpacks_once() {
+    let (_rt, s) = server(&["big.7z.001", "big.7z.002", "big.7z.003"]);
+    let dir = folder("split-twice");
+    let m = open(&dir, false, Then::Stays);
+    let parts = ["big.7z.001", "big.7z.002", "big.7z.003"].map(|n| add(&m, &s, &dir, n, true));
+    for id in parts {
+        wait_finished(&m, id);
+    }
+    m.unpack(&[parts[0], parts[1]]);
+    for id in parts {
+        wait_text(&m, id, "Finished · unpacked into Big");
+    }
+    assert_eq!(read(dir.join("files/Big/end.txt")), "last\n");
+    assert!(!dir.join("files/Big 2").exists(), "unpacked once");
+}
+
+/// A zip of Album/hello.txt and a link beside it, which unpacking leaves out.
+fn zip_with_a_link() -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    w.start_file("Album/hello.txt", options).unwrap();
+    w.write_all(b"hello from the archive\n").unwrap();
+    w.add_symlink("Album/link.txt", "hello.txt", options).unwrap();
+    w.finish().unwrap().into_inner()
+}
+
+#[test]
+fn s28_leaves_an_archive_whose_entries_were_left_out() {
+    let (_rt, s) = server(&["album.zip"]);
+    s.put("/linked.zip", MockFile::new(zip_with_a_link()));
+    let dir = folder("left-out");
+    let m = open(&dir, true, Then::Trash);
+    let id = add(&m, &s, &dir, "linked.zip", true);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
+    assert!(!dir.join("files/Album/link.txt").exists(), "a link is never made");
+    // The link lives only in the archive: it stays.
+    assert!(dir.join("files/linked.zip").exists() && !dir.join("Trash/linked.zip").exists());
+    // One with nothing left out goes, as before.
+    let whole = add(&m, &s, &dir, "album.zip", true);
+    wait_text(&m, whole, "Finished · unpacked into Album 2");
+    assert!(dir.join("Trash/album.zip").exists());
+}
+
+#[test]
+fn files_picked_from_a_zip_online_move_only_their_own_row() {
+    let (_rt, s) = server(&["loose.tar"]);
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for name in ["photos/a.txt", "photos/b.txt"] {
+        w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        w.write_all(name.as_bytes()).unwrap();
+    }
+    let zip = w.finish().unwrap().into_inner();
+    let size = zip.len() as u64;
+    s.put("/photos.zip", MockFile::new(zip));
+    let dir = folder("picked-row");
+    let m = open(&dir, false, Then::Stays);
+    // A finished download above it in the list.
+    let other = add(&m, &s, &dir, "loose.tar", true);
+    wait_finished(&m, other);
+    let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
+    let link = PendingLink { url: s.url("/photos.zip"), name: Some("photos.zip".into()), size: Some(size), zip: Some(l.pick(&[1])), ..Default::default() };
+    let mut session = AddSession::new(&m, vec![link], &dir.join("files"), 4, true);
+    assert!(matches!(session.step(&m), Step::Done(_)));
+    let id = m.rows().into_iter().map(|r| r.id).max().unwrap();
+    let r = wait_text(&m, id, "Finished · unpacked into photos");
+    assert_eq!(r.path.as_deref(), Some(dir.join("files/photos").as_path()), "the row points at the picked files");
+    assert_eq!(row(&m, other).path.as_deref(), Some(dir.join("files/loose.tar").as_path()), "the other row is left alone");
+}
+
+#[test]
+fn a_download_not_finished_offers_no_unpack_though_its_archive_is_there() {
+    let (_rt, s) = server(&["album.zip"]);
+    let dir = folder("not-finished");
+    let id = finished(&s, &dir, "album.zip");
+    // As a finished download put back in the queue leaves it: its file whole on the disk, the row not finished.
+    let list = dir.join("downloads.json");
+    let mut entries: serde_json::Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    entries[0]["status"] = serde_json::json!("Paused");
+    std::fs::write(&list, serde_json::to_vec(&entries).unwrap()).unwrap();
+    let m = open(&dir, false, Then::Stays);
+    assert!(dir.join("files/album.zip").is_file());
+    assert!(!m.can_unpack(id));
 }

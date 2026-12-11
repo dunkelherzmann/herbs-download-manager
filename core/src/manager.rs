@@ -113,6 +113,9 @@ pub struct Entry {
     /// Where unpacking it stands, once it was asked for (§20).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unpack: Option<Unpacking>,
+    /// Files picked from inside a zip online (§22): only their parts are downloaded, then unpacked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zip: Option<crate::unpack::remote::Pick>,
 }
 
 /// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
@@ -170,6 +173,10 @@ pub struct Row {
     pub note: String,
     /// The folder a finished archive was unpacked into: Show in Finder shows it (§20).
     pub unpacked: Option<PathBuf>,
+    /// Unpacking it failed: `status_text` says why, and Android's row says it in red (§20).
+    pub unpack_failed: bool,
+    /// The share of the archive read while it unpacks, for Android's slim bar under the row (§20).
+    pub unpack_percent: Option<u8>,
 }
 
 impl Row {
@@ -208,6 +215,8 @@ pub struct NewDownload {
     pub choice: Option<crate::media::StreamChoice>,
     /// How the browser asked for it (the extension): its User-Agent and page.
     pub dress: Option<transfer::Dress>,
+    /// Files picked from inside a zip online (§22): only their parts are downloaded. Never a mirror of another.
+    pub zip: Option<crate::unpack::remote::Pick>,
 }
 
 /// The first id of an early download.
@@ -722,7 +731,7 @@ impl Manager {
     /// out to be another file is dropped as "Different file" without harming the download.
     pub fn add_or_mirror(&self, new: NewDownload) -> Added {
         // A stream the browser hands over piece by piece is always its own download: its pieces come from its page.
-        if crate::media::feed::is_feed_link(&new.url) {
+        if crate::media::feed::is_feed_link(&new.url) || new.zip.is_some() {
             return Added::New(self.add(new));
         }
         // A torrent has no mirrors: the same torrent listed already is the one added.
@@ -754,6 +763,11 @@ impl Manager {
 
     /// Adds a new download at the top of the list and returns its id.
     pub fn add(&self, new: NewDownload) -> u64 {
+        // A zip's picked files are fetched part by part: the whole zip downloaded early isn't theirs.
+        if let (Some(token), Some(_)) = (new.early, &new.zip) {
+            self.cancel_early(token);
+        }
+        let new = if new.zip.is_some() { NewDownload { early: None, ..new } } else { new };
         if let Some(token) = new.early {
             if let Some(id) = self.adopt_early(token, &new) {
                 return id;
@@ -777,6 +791,8 @@ impl Manager {
         };
         let name = new.name.or_else(|| stream.then(|| crate::media::download::stream_name(&new.url)));
         let name = name.or_else(|| torrent::magnet_part(&new.url, "dn"));
+        // A zip's picks need a name to fetch into: the link's, when none came.
+        let name = name.or_else(|| new.zip.is_some().then(|| name_from_url(&new.url)));
         let choice = choice.map(saved_as);
         let name = match &choice {
             Some(c) if stream => name.map(|n| stream_saved_name(&n, c, &new.folder)),
@@ -787,8 +803,10 @@ impl Manager {
             // A stream's name in the format it's saved in may not be the one a clash was asked about (`.mkv` from
             // `.mp4`): one holding a file already, or held by an unfinished download, gets a number, so nothing is
             // replaced and two downloads never share a folder of pieces.
+            // A zip's picks are fetched into the smaller zip's own name, which may not be the one asked about either.
+            let picked = new.zip.is_some();
             let name = match name {
-                Some(n) if stream => {
+                Some(n) if stream || picked => {
                     let path = new.folder.join(&n);
                     let held = path.exists()
                         || transfer::part_path(&path).exists()
@@ -802,7 +820,7 @@ impl Manager {
                 }
                 name => name,
             };
-            let dest = name.as_ref().filter(|_| stream).map(|n| new.folder.join(n));
+            let dest = name.as_ref().filter(|_| stream || picked).map(|n| new.folder.join(n));
             let id = slots.iter().map(|s| s.entry.id).max().unwrap_or(0) + 1;
             slots.push(Slot {
                 entry: Entry {
@@ -833,6 +851,7 @@ impl Manager {
                     used_sources: None,
                     torrent: torrent.then(TorrentEntry::default),
                     unpack: None,
+                    zip: new.zip,
                 },
                 running: None,
             });
@@ -857,7 +876,7 @@ impl Manager {
     }
 
     fn start(&self, id: u64) {
-        let (req, running, stream, format, is_torrent) = {
+        let (req, running, stream, format, is_torrent, zip) = {
             let mut slots = self.inner.slots.lock().unwrap();
             let mut early = self.inner.early.lock().unwrap();
             let Some(slot) = slots.iter_mut().chain(early.iter_mut()).find(|s| s.entry.id == id) else { return };
@@ -913,10 +932,12 @@ impl Manager {
                 meter: Mutex::new(Meter { at: Instant::now(), bytes: e.downloaded, speed: 0.0 }),
                 limiter,
             });
+            // A zip's picks go to the smaller zip under the zip's own name, beside where its folder will be.
+            let zip = e.zip.clone().zip(e.name.clone()).map(|(pick, name)| (pick, e.folder.join(name)));
             slot.entry.status = Status::Connecting;
             slot.entry.needs_login = None;
             slot.running = Some(running.clone());
-            (req, running, stream, format, slot.entry.torrent.is_some())
+            (req, running, stream, format, slot.entry.torrent.is_some(), zip)
         };
         let this = Manager { _runtime: None, ..self.clone() };
         let tuning = self.inner.tuning.clone();
@@ -924,6 +945,19 @@ impl Manager {
         if is_torrent {
             self.handle.spawn(async move {
                 let outcome = this.run_torrent(id, running.clone()).await;
+                this.finished(id, &running, outcome);
+            });
+            return;
+        }
+        if let Some((pick, dest)) = zip {
+            self.handle.spawn(async move {
+                let outcome = match reqwest::Url::parse(&req.url) {
+                    Ok(url) => {
+                        let source = crate::unpack::remote::Source { client, url, vault: req.vault.clone(), dress: req.dress.clone() };
+                        crate::unpack::remote::fetch(&source, &pick, &dest, &req.limits, &running.progress, &running.control, req.retries).await
+                    }
+                    Err(_) => Outcome::Failed(crate::language::text("links.notWebLink")),
+                };
                 this.finished(id, &running, outcome);
             });
             return;
@@ -1380,6 +1414,7 @@ impl Manager {
                     used_sources: None,
                     torrent: None,
                     unpack: None,
+                    zip: None,
                 },
                 running: None,
             });
@@ -1504,6 +1539,7 @@ impl Manager {
                     used_sources: None,
                     torrent: None,
                     unpack: None,
+                    zip: None,
                 },
                 running: None,
             });
@@ -2144,6 +2180,12 @@ fn row(slot: &Slot) -> Row {
         _ => None,
     };
     let name = name.unwrap_or_else(|| name_from_url(&e.url));
+    // "photos-2026.zip (4 files)": its picks, not the whole zip; its kind is the zip's.
+    let kind = FileKind::of(&name);
+    let name = match &e.zip {
+        Some(pick) => crate::language::plural("zip.picked", pick.files as u64, &[("name", &name)]),
+        None => name,
+    };
     let running = slot.running.is_some();
     let used = e.used_sources.unwrap_or(if e.status == Status::Finished { 1 } else { 0 });
     let (connections_text, connections_sort) = if running {
@@ -2155,7 +2197,7 @@ fn row(slot: &Slot) -> Row {
         if running { (format!("{in_use} / {known}"), in_use) } else { (crate::language::text_with("mirrors.usedOfKnown", &[("used", &used.to_string()), ("known", &known.to_string())]), used) };
     Row {
         id: e.id,
-        kind: FileKind::of(&name),
+        kind,
         status_text: format::status_text(&status, fraction),
         status,
         name,
@@ -2182,6 +2224,8 @@ fn row(slot: &Slot) -> Row {
         needs_login: if slot.running.is_none() { e.needs_login.clone() } else { None },
         note: e.note.clone().unwrap_or_default(),
         unpacked: None,
+        unpack_failed: false,
+        unpack_percent: None,
     }
 }
 
@@ -2330,7 +2374,9 @@ impl Manager {
     pub fn detail(&self, id: u64) -> Option<Detail> {
         let slots = self.inner.slots.lock().unwrap();
         let slot = slots.iter().find(|s| s.entry.id == id)?;
-        let row = row(slot);
+        let mut row = row(slot);
+        // As in the list: "Unpacking 45%", or the folder it was unpacked into (§20; Android's Info shows it).
+        self.unpack_row(&mut row, &slot.entry);
         if let Some(r) = &slot.running {
             let p = &r.progress;
             let mut sources = p.sources();

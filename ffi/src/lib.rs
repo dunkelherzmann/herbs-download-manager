@@ -73,6 +73,10 @@ pub struct Settings {
     pub subtitle_languages: Vec<String>,
     /// S24: `off`, `cloudflare`, `google`, `quad9`, or a custom `https://` address (§9.3).
     pub secure_dns: String,
+    /// S27: unpack archives when they finish (§20).
+    pub unpack_on: bool,
+    /// S28: once unpacked, the archive goes to the app's own Trash (else it stays).
+    pub unpack_trash: bool,
 }
 
 impl From<settings::Settings> for Settings {
@@ -102,6 +106,8 @@ impl From<settings::Settings> for Settings {
             sound_languages: s.sound_languages,
             subtitle_languages: s.subtitle_languages,
             secure_dns: s.dns.key().to_string(),
+            unpack_on: s.unpack.on,
+            unpack_trash: s.unpack.then == hd_core::unpack::Then::Trash,
         }
     }
 }
@@ -136,6 +142,10 @@ impl From<Settings> for settings::Settings {
             sound_languages: s.sound_languages,
             subtitle_languages: s.subtitle_languages,
             dns: hd_core::dns::SecureDns::from_key(&s.secure_dns),
+            unpack: hd_core::unpack::Settings {
+                on: s.unpack_on,
+                then: if s.unpack_trash { hd_core::unpack::Then::Trash } else { hd_core::unpack::Then::Stays },
+            },
             ..settings::Settings::default()
         }
     }
@@ -349,6 +359,15 @@ pub struct DownloadRow {
     pub needs_login: Option<String>,
     /// The user's note, "" for none.
     pub note: String,
+    /// The folder a finished archive was unpacked into (§20).
+    #[uniffi(default = None)]
+    pub unpacked: Option<String>,
+    /// Unpacking it failed: `status_text` says why, in red.
+    #[uniffi(default = false)]
+    pub unpack_failed: bool,
+    /// While it unpacks: the share of the archive read, for the row's slim bar.
+    #[uniffi(default = None)]
+    pub unpack_percent: Option<u8>,
 }
 
 impl From<manager::Row> for DownloadRow {
@@ -385,8 +404,27 @@ impl From<manager::Row> for DownloadRow {
             resumable: r.resumable,
             needs_login: r.needs_login,
             note: r.note,
+            unpacked: r.unpacked.map(|p| p.to_string_lossy().into_owned()),
+            unpack_failed: r.unpack_failed,
+            unpack_percent: r.unpack_percent,
         }
     }
+}
+
+/// An archive asking for its password (§20): "Photos.zip needs a password".
+#[derive(uniffi::Record)]
+pub struct PasswordAsk {
+    pub id: u64,
+    pub name: String,
+    /// The password given last was wrong.
+    pub wrong: bool,
+    pub tries_left: u32,
+}
+
+/// The kind of archive a file of this name is, as a download's Info says it ("Zip", "7z"), or `None`.
+#[uniffi::export]
+pub fn archive_kind(name: String) -> Option<String> {
+    hd_core::unpack::format_name(&name).map(str::to_string)
 }
 
 #[derive(Debug, uniffi::Error, thiserror::Error)]
@@ -574,6 +612,7 @@ impl DownloadManager {
             stream,
             choice,
             dress,
+            zip: None,
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }
@@ -658,6 +697,31 @@ impl DownloadManager {
     /// Downloads at once (1–10).
     pub fn set_downloads_at_once(&self, n: u32) {
         self.inner.set_downloads_at_once(n);
+    }
+
+    /// Unpack (§20): unpacks these finished archives whatever S27 is, asking again for a password.
+    pub fn unpack(&self, ids: Vec<u64>) {
+        self.inner.unpack(&ids);
+    }
+
+    /// Whether a download's menu offers Unpack: a finished archive not unpacking now.
+    pub fn can_unpack(&self, id: u64) -> bool {
+        self.inner.can_unpack(id)
+    }
+
+    /// The share of an archive read while it unpacks, for its row's bar.
+    pub fn unpack_percent(&self, id: u64) -> Option<u8> {
+        self.inner.unpack_percent(id)
+    }
+
+    /// The archives waiting for a password, oldest first.
+    pub fn password_asks(&self) -> Vec<PasswordAsk> {
+        self.inner.password_asks().into_iter().map(|a| PasswordAsk { id: a.id, name: a.name, wrong: a.wrong, tries_left: a.tries_left }).collect()
+    }
+
+    /// The answer to a password ask: a password to try, or `None` (Skip, Cancel) to leave it packed.
+    pub fn answer_password(&self, id: u64, password: Option<String>) {
+        self.inner.answer_password(id, password);
     }
 
     /// The settings (§9) as saved in the data folder.

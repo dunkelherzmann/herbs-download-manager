@@ -253,6 +253,7 @@ impl Manager {
             stream: false,
             choice: None,
             dress: None,
+            zip: None,
         });
         let _ = std::fs::write(self.torrent_file(id), &d.torrent);
         self.edit_entry(id, |e| {
