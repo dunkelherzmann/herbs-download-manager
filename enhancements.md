@@ -685,10 +685,10 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [ ] Windows
-- [ ] **aria2 compatibility: accept downloads sent the way aria2 is sent them, so tools made for aria2 can send to Herb's DM.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). An aria2 JSON-RPC endpoint (`aria2.addUri` with its options for headers, cookies, folder and name, plus status calls) on this computer only, behind a secret token, off until turned on in Settings.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **aria2 compatibility: accept downloads sent the way aria2 is sent them, so tools made for aria2 can send to Herb's DM.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). An aria2 JSON-RPC endpoint (`aria2.addUri` with its options for headers, cookies, folder and name, plus status calls) on this computer only, behind a secret token, off until turned on in Settings.
+  - [x] Mac: G6 (PR #424)
+  - [x] Linux: G6 (PR #424)
+  - [x] Windows: G6 (PR #424), its pictures taken and the full check passed on Windows
 - [x] 2026-12-07 (Mac, *asked by the Overlord*: bring impeccable's Android checks into the agent notes): **Android proof pictures in night mode and at font scale 1.3.** `docs/agents/android.md` says to read both phone settings first, set them only while holding the emulator, restore them after, say whether the emulator or a phone made each picture, and check contrast, 48 dp touch targets, sp type, error wording and steady busy states against design.md conventions 15 to 17.
   - [x] Android
 - [x] **The Download window takes its words from the language files, with Spanish.** *Part of the entries "Spanish: the whole app in Spanish" and "Translate the app with a language file" (2026-12-03 · Mac, Linux, Windows); the crew's piece H15.* The Download window's texts (the bar, Pause and Resume, the four tabs, their columns, buttons and hover texts) are now in `core/languages/desktop-download.en.json` and `desktop-download.es.json`, keys `desktop.download.*`; the byte count in Info groups its thousands as the language does. Each of its pictures is also taken in Spanish, in light and dark, on the Mac, Linux and Windows, and nothing overlaps. Those two entries stay open until the main window and Settings move too.

@@ -42,7 +42,7 @@
   "desktop.settings.categories.sites.hoverNone": "Sitios web: las descargas de los sitios escritos aquí van a {name}, sea cual sea su tipo",
   "desktop.settings.categories.order": "Orden: primero los sitios web de una categoría, luego sus tipos de archivo. Un archivo que ninguna categoría toma (Otros), o uno cuyo Guardar en se cambió en Nueva descarga o Añadir enlaces, se queda donde se guardó.",
   "desktop.settings.pageConnections": "Conexiones",
-  "desktop.settings.pageConnections.hover": "Conexiones por descarga y por servidor, el límite de velocidad, los reintentos y los límites de los servidores",
+  "desktop.settings.pageConnections.hover": "Conexiones por descarga y por servidor, el límite de velocidad, los reintentos, los límites de los servidores, el DNS seguro y la compatibilidad con aria2",
   "desktop.settings.pageQueue": "Cola",
   "desktop.settings.pageQueue.hover": "Descargas simultáneas, el programador y las descargas fallidas",
   "desktop.settings.pageStreams": "Video en transmisión",
