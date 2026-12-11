@@ -1108,3 +1108,7 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] 2026-12-11: **The tray menu and Follow the System don't follow a language change while the app runs.** *Found in review* (#403's Reviewer and hand-over). On Linux and Windows the tray's Show and Quit/Exit keep the old language until the app restarts (the Mac's menu bar is rebuilt); and Follow the System doesn't notice the system's language changing while the app runs. Also low: `text::interned` takes a lock and builds a String for each text each frame.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
