@@ -323,7 +323,9 @@ impl Manager {
                     if trash && whole && !job.torrent {
                         for part in &set.parts {
                             // It stays where it was: the row still says where it went, and nothing was lost.
-                            if let Err(e) = self.trash(part) {
+                            // Android has no system Trash: the app's own takes it, as a file Restore puts back.
+                            let moved = if self.app_trash().is_some() { self.trash_file(part) } else { self.trash(part) };
+                            if let Err(e) = moved {
                                 eprintln!("Unpacking: couldn't move {} to the Trash: {e}", part.display());
                             }
                         }

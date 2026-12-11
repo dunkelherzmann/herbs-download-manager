@@ -112,6 +112,19 @@ fn s27_unpacks_a_finished_archive_and_s28_sends_it_to_the_trash() {
 }
 
 #[test]
+fn on_android_s28_sends_the_archive_to_the_apps_own_trash() {
+    let dir = folder("app-trash");
+    let (_rt, s) = server(&["album.zip"]);
+    let m = open(&dir, true, Then::Trash);
+    m.use_app_trash(&dir.join("AppTrash"));
+    let id = add(&m, &s, &dir, "album.zip", true);
+    wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!dir.join("files/album.zip").exists());
+    assert_eq!(m.trash_items().iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["album.zip"], "Restore can put it back");
+    assert!(!dir.join("Trash").exists(), "not the system's Trash");
+}
+
+#[test]
 fn with_s27_off_nothing_unpacks_until_unpack_is_asked_for() {
     let (_rt, s) = server(&["album.7z", "album.tar.gz"]);
     let dir = folder("by-hand");
