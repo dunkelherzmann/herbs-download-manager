@@ -3,3 +3,7 @@
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] 2026-12-11: **Android: a zip's picked files drop the mirrors New download shows.** *Found in #430's review.* With some of a zip's files picked (Choose…), Download passes no mirrors (`add_zip_files` in `ffi/src/lib.rs` takes none), though the mirror fields stay filled in; and a Name cleared while picking makes the folder ".zip" instead of the zip's own name.
+  - [ ] Android
+- [ ] 2026-12-11: **Android: typing a new category's name can leave a stray category.** *Found in #430's review.* Each letter saves: the first makes the category, each next one renames it, so typing a name in use ("Music") keeps the last free prefix ("Musi") as a real category under the red "in use" line. Save a new category once its name is done (focus leaves, or a confirm).
+  - [ ] Android
