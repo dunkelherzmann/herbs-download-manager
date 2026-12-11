@@ -181,11 +181,13 @@ fn gnome_s_icon_is_a_white_down_arrow_on_nothing_at_every_size() {
         .chunks_exact(4 * 16)
         .map(|row| row.chunks_exact(4).map(|p| match p { [255, 255, 255, 255] => '#', [_, _, _, 0] => '.', _ => '~' }).collect())
         .collect();
-    assert_eq!(at16[1], ".......##.......");
-    assert_eq!(at16[7], "..##...##...##..");
-    assert_eq!(at16[10], ".....######.....");
-    assert_eq!(at16[12], ".......##.......");
+    assert_eq!(at16[2], ".......##.......");
+    assert_eq!(at16[8], "..##...##...##..");
+    assert_eq!(at16[11], ".....######.....");
+    assert_eq!(at16[13], ".......##.......");
     assert!(at16.iter().all(|row| row == &row.chars().rev().collect::<String>()), "the arrow is symmetric: {at16:#?}");
+    let drawn: Vec<usize> = (0..16).filter(|&y| at16[y].contains('#')).collect();
+    assert_eq!((drawn[0], 15 - drawn[drawn.len() - 1]), (2, 2), "as much room above as below: {at16:#?}");
     for size in [16u32, 22, 24, 32, 48] {
         let px = hdm_app::desktop::arrow_picture(size);
         assert_eq!(px.len(), (size * size * 4) as usize);
@@ -194,6 +196,6 @@ fn gnome_s_icon_is_a_white_down_arrow_on_nothing_at_every_size() {
     }
     // From 32 px each grid pixel is drawn 2×2.
     let at32 = hdm_app::desktop::arrow_picture(32);
-    assert_eq!(&at32[(2 * 32 + 14) * 4..][..4], [255, 255, 255, 255]);
-    assert_eq!(&at32[(3 * 32 + 15) * 4..][..4], [255, 255, 255, 255]);
+    assert_eq!(&at32[(4 * 32 + 14) * 4..][..4], [255, 255, 255, 255]);
+    assert_eq!(&at32[(5 * 32 + 15) * 4..][..4], [255, 255, 255, 255]);
 }
