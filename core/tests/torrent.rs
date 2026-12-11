@@ -184,8 +184,8 @@ async fn a_torrent_resumed_while_its_pieces_are_checked_still_starts() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
-    engine.resume(&torrent).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
     engine.stop().await;
     seed.stop().await;
@@ -201,14 +201,14 @@ async fn a_pause_during_the_check_after_resume_keeps_it_paused() {
     let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     details.peers = vec![at];
     let into = details.folder_in(&folder);
-    let torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
-    engine.resume(&torrent).await.unwrap();
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     engine.pause(&torrent).await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
     let s = engine.status(&torrent);
     // librqbit leaves a check stopped by Pause in its checking state: held all the same, nothing fetched.
     assert!(s.state != State::Running && s.have == 0, "paused during its check, it stays held: {s:?}");
-    engine.resume(&torrent).await.unwrap();
+    engine.resume(&mut torrent).await.unwrap();
     wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
     engine.stop().await;
     seed.stop().await;

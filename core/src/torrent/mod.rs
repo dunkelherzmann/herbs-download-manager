@@ -534,6 +534,12 @@ impl Engine {
     async fn check_again(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
         // Ours too: a Pause as its check ended left librqbit's flag cleared (Engine::pause).
         let paused = torrent.hold.load(std::sync::atomic::Ordering::SeqCst) || torrent.handle.is_paused();
+        self.add_again(torrent, chosen, paused).await
+    }
+
+    /// Takes it out (its files kept) and adds it again over the same places, `paused` or not, with the peers it had:
+    /// librqbit checks every piece as it's added.
+    async fn add_again(&self, torrent: &mut Torrent, chosen: &[usize], paused: bool) -> Result<(), String> {
         let bytes = torrent.handle.with_metadata(|m| m.torrent_bytes.clone()).map_err(|e| e.to_string())?;
         let mut peers: Vec<SocketAddr> = self.peers(torrent).iter().filter_map(|p| p.address.parse().ok()).collect();
         peers.extend(torrent.peers.iter().filter(|p| !peers.contains(p)).copied().collect::<Vec<_>>());
@@ -568,7 +574,8 @@ impl Engine {
         }
     }
 
-    pub async fn resume(&self, torrent: &Torrent) -> Result<(), String> {
+    /// True when it was checked again: added anew, its count of what it sent starts again from nothing (`choose`).
+    pub async fn resume(&self, torrent: &mut Torrent) -> Result<bool, String> {
         let free = || torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
         match torrent.handle.stats().state {
             // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
@@ -591,16 +598,22 @@ impl Engine {
                         }
                     }
                 });
-                Ok(())
+                Ok(false)
             }
+            // librqbit 9.1 takes a piece out of its in-flight list once its last chunk is in, then checks it: a Pause
+            // during that check drops the piece from the queue (never asked for again, it stops at 96%), and one just
+            // after counts it as had but not in its file (finished 16 KB short). So rather than unpaused, it's added
+            // anew and its pieces checked from the disk (bugs.md "Torrents: a Pause as a piece is checked").
             librqbit::TorrentStatsState::Paused => {
-                self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
                 free();
-                Ok(())
+                let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
+                chosen.sort_unstable();
+                self.add_again(torrent, &chosen, false).await?;
+                Ok(true)
             }
             _ => {
                 free();
-                Ok(())
+                Ok(false)
             }
         }
     }

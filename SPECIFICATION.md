@@ -956,8 +956,9 @@ desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android
   `.torrent` (New Download, Add Links, `hdm add`, the control server). Its row shows its name (the magnet link's `dn`
   until the details come), the size of the files chosen, the progress, its download speed, "14 peers (3 sending)" in
   Connections and nothing in Mirrors. It runs and waits in the queue like any download (§11) and takes one of its
-  places; Pause keeps it in the engine and Resume carries on there, or, after the app quit, from the pieces on the disk
-  (its `.torrent` file is kept with the download's state, so it's added again without asking anyone). The same
+  places; Pause keeps it in the engine, and Resume checks the pieces on the disk first and carries on from them, as
+  after the app quit (its `.torrent` file is kept with the download's state, so it's added again without asking
+  anyone). The same
   torrent added again is the one already listed. Restart deletes its files and downloads it anew; Delete takes it out
   of the engine before its folder (or its one file) goes to the Trash. Once it has its chosen files it's Finished, and
   while S25 lets it share the row says "Sharing · ↑ 180 KB/s"; once it stopped, "Finished · shared 1.0×" when it sent
