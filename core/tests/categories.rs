@@ -281,3 +281,37 @@ fn ones_own_category_is_kept_under_its_trimmed_name() {
     let c = c.tidied();
     assert!(c.list.iter().any(|x| x.name == "Plans"), "{:?}", c.list.iter().map(|x| &x.name).collect::<Vec<_>>());
 }
+
+#[test]
+fn a_name_another_download_holds_in_the_categorys_folder_gets_a_number() {
+    let dir = common::Scratch::new("categories-clash");
+    let (_rt, s) = server(&[("p.mp3", b"p"), ("q.mp3", b"q")]);
+    let files = dir.join("Downloads");
+    let music = files.join("Music");
+    let m = open(&dir, |_| {});
+    // A file still downloading there (its .hdpart) holds the name.
+    std::fs::create_dir_all(&music).unwrap();
+    std::fs::write(music.join("p.mp3.hdpart"), b"half").unwrap();
+    let id = m.add(new(s.url("/p.mp3"), &files));
+    at(&m, id, &music.join("p 2.mp3"));
+    assert_eq!(std::fs::read(music.join("p.mp3.hdpart")).unwrap(), b"half");
+
+    // So does a download in the list aimed at that name, though it hasn't started (no file, no destination yet).
+    let queued = m.add(NewDownload { name: Some("q.mp3".into()), start: false, ..new(s.url("/later.mp3"), &music) });
+    let id = m.add(new(s.url("/q.mp3"), &files));
+    at(&m, id, &music.join("q 2.mp3"));
+    assert!(!music.join("q.mp3").exists());
+    assert_eq!(row(&m, queued).status, Status::Waiting);
+}
+
+#[test]
+fn a_scenario_step_that_fails_fails_its_feature() {
+    let dir = common::Scratch::new("categories-scenario");
+    let m = open(&dir, |_| {});
+    let vars = vec![("DL".to_string(), dir.join("files").display().to_string())];
+    let script = "feature Sorted\nsetting move-finished off\nexpect-file nowhere.bin absent\nfeature Missing\nexpect-file nowhere.bin exists\n";
+    let results = hd_core::scenario::run(&m, &hd_core::scenario::DirectHost(m.clone()), script, &vars);
+    let got: Vec<(&str, bool)> = results.iter().map(|r| (r.name.as_str(), r.passed)).collect();
+    assert_eq!(got, [("Sorted", true), ("Missing", false)], "{}", hd_core::scenario::report(&results));
+    assert!(!m.settings().categories.move_finished, "the setting step ran");
+}
