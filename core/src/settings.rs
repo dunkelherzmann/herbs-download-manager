@@ -73,6 +73,26 @@ pub struct Settings {
     pub unpack: crate::unpack::Settings,
     /// S31 and S32: the categories, and whether finished files move into their folders (Part I §21).
     pub categories: crate::categories::Categories,
+    /// S33 to S35: the aria2 address for apps made for aria2 (Part I §23).
+    pub aria2: Aria2,
+}
+
+/// S33 to S35 (Part I §23): whether apps made for aria2 can send downloads, at which port, with which token.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Aria2 {
+    /// S33 (off).
+    pub on: bool,
+    /// S34 (6800, aria2's own).
+    pub port: u16,
+    /// S35: made when S33 is first turned on ("" until then: nothing listens without one).
+    pub token: String,
+}
+
+impl Default for Aria2 {
+    fn default() -> Self {
+        Aria2 { on: false, port: crate::aria2::DEFAULT_PORT, token: String::new() }
+    }
 }
 
 /// S17 and S21: whether a list (sites, file types) names what is left out or the only ones taken over.
@@ -210,6 +230,7 @@ impl Default for Settings {
             dns: crate::dns::SecureDns::Off,
             unpack: crate::unpack::Settings::default(),
             categories: crate::categories::Categories::default(),
+            aria2: Aria2::default(),
         }
     }
 }
@@ -246,6 +267,9 @@ impl Settings {
         self.takeover.types = file_types(&self.takeover.types.join(" ")).into_iter().filter(|t| is_file_type(t)).collect();
         self.takeover.browsers.retain(|name, _| BROWSERS.contains(&name.as_str()));
         self.categories = self.categories.tidied();
+        if !crate::aria2::PORTS.contains(&self.aria2.port) {
+            self.aria2.port = crate::aria2::DEFAULT_PORT;
+        }
         if self.speed_limit == Some(0) {
             self.speed_limit = None;
         }
