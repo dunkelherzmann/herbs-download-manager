@@ -1,0 +1,4 @@
+- [x] 2026-12-11: **On a Spanish Windows, 9 of the 23 feature tests failed.** *Found while proving the #408 fix on Windows.* Since the app follows the system's language (#403), the test copy spoke Spanish ("En espera") while the scenario's steps check the English words ("Waiting"), and later features failed after the first ones. The feature scripts now pick English in the test copy's own data folder, whatever the machine's language.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
