@@ -1,5 +1,5 @@
-- [ ] 2026-12-11: **An archive that couldn't be unpacked said only why, not what to do next** (*found in review* of #399). "Photos.zip is damaged" named the cause; his rule is that a message names the cause and the next step. Each unpack failure now ends with one, in English and Spanish: "Photos.zip is damaged. Restart downloads it again"; "… can't read: open it with another app" for compression Herb's DM doesn't read; "Not enough space: free some, then unpack Photos.zip" (the name stays last, so Android's row still drops it); "If you trust it, unpack it with another app" after the size and file-count stops; "… Unpack tries again" after any other error. The password messages stay as they were: the app asks for the password. `core/tests/unpack.rs` asserts every text; Android's `UnpackTest` checks the row and the notification.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] 2026-12-11: **An archive that couldn't be unpacked said only why, not what to do next** (*found in review* of #399). "Photos.zip is damaged" named the cause; his rule is that a message names the cause and the next step. Each unpack failure now ends with one, in English and Spanish: "Photos.zip is damaged. Restart downloads it again"; "… can't read: open it with another app" for compression Herb's DM doesn't read; "Not enough space: free some, then unpack Photos.zip" (the name stays last, so Android's row still drops it); "If you trust it, unpack it with another app" after the size and file-count stops; "… Unpack tries again" after any other error. The password messages stay as they were: the app asks for the password. `core/tests/unpack.rs` asserts every text; Android's `UnpackTest` checks the row and the notification.
+  - [x] Mac (#411: core/tests/unpack.rs on GitHub's macOS job; the row shows the core's text)
+  - [x] Linux (#411: the same tests on the Linux job)
+  - [x] Windows (#411: the same tests on the Windows job)
+  - [x] Android (#411: UnpackTest on the Pixel, light and dark, row, Info and notification)
