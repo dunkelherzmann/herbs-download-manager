@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -239,6 +240,15 @@ class Gd3Test : Base() {
     }
 
     /**
+     * Waits until the tab lists as many rows as its line says are in use: auto speed-up may try again, and the
+     * connection it closed stays listed while it finishes its write (slowly, under a speed limit).
+     */
+    private fun rowsMatchTheLine() = waitUntil(60) {
+        val line = runCatching { rule.onNodeWithTag("connections-line").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } }.getOrDefault("")
+        line.contains("made it no faster") && rule.onAllNodesWithTag("connection-row").fetchSemanticsNodes().size == line.substringBefore(" of ").trim().toIntOrNull()
+    }
+
+    /**
      * Auto speed-up stops once a connection makes it no faster: under a 256 KB/s limit (16 MiB: about a minute) for the download a 5th
      * connection gains nothing, so the line says so, the stepper shows the 4 in use (+ and − start from it, Part I §8)
      * and the 4 rows are downloading.
@@ -260,6 +270,6 @@ class Gd3Test : Base() {
         // The connection it closed finishes its write first, then leaves the tab.
         try { waitUntil(20) { model.core.detail(id)!!.connections.size == using.toInt() } }
         catch (e: Throwable) { throw AssertionError("rows on the tab: ${model.core.detail(id)!!.connections.map { it.state }}, $using in use", e) }
-        picture("connections-stopped", large = true) { waitFor("Downloading") }
+        picture("connections-stopped", large = true) { rowsMatchTheLine() }
     }
 }

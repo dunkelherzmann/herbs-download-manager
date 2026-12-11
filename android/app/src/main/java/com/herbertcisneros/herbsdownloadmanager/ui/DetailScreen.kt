@@ -262,9 +262,10 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
         }
         LazyColumn {
             items(d.connections, key = { it.id.toInt() }) { c ->
-                Column(Modifier.padding(vertical = 6.dp)) {
+                Column(Modifier.padding(vertical = 6.dp).testTag("connection-row")) {
                     Text(c.host, style = MaterialTheme.typography.bodyMedium)
-                    Secondary(listOf(c.state, c.rangeText, c.downloadedText, c.speedText).filter { it.isNotEmpty() }.joinToString(" · "))
+                    // Two lines at large text, so the speed at its end isn't cut (Designer, A3 round 3).
+                    Secondary(listOf(c.state, c.rangeText, c.downloadedText, c.speedText).filter { it.isNotEmpty() }.joinToString(" · "), lines = 2)
                 }
                 HorizontalDivider()
             }

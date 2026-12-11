@@ -1,0 +1,5 @@
+- [ ] 2026-12-11: **After auto speed-up stops, the connection it closed stays listed as Downloading.** *Found in A3's design check (round 3).* Once a connection makes it no faster, the line says "4 of 32 connections in use: a 5th made it no faster", but the Connections tab lists that 5th connection as Downloading until it has finished its write, which under a speed limit for the download took over a minute (at about 1 KB/s, with no amount downloaded). The tab lists every running connection (core `transfer.rs`, `conns`), so a connection asked to close should leave the list, or say it is closing.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
