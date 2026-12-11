@@ -681,8 +681,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [ ] Windows
   - [ ] Android
 - [ ] **Download speed on the Dock or menu bar, and in the tray or taskbar on Linux and Windows.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). While anything downloads, the total speed shows without the window open: on the Mac's Dock icon or menu bar, and the nearest match on Linux and Windows, keeping the three 1:1. It can be turned off in Settings.
-  - [ ] Mac
-  - [ ] Linux
+  - [x] Mac
+  - [x] Linux
   - [ ] Windows
 - [ ] **aria2 compatibility: accept downloads sent the way aria2 is sent them, so tools made for aria2 can send to Herb's DM.** *Requested 2026-12-07 · Mac, Linux, Windows.* From the GD3 comparison ("All six"). An aria2 JSON-RPC endpoint (`aria2.addUri` with its options for headers, cookies, folder and name, plus status calls) on this computer only, behind a secret token, off until turned on in Settings.
   - [ ] Mac

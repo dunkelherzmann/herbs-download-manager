@@ -238,6 +238,8 @@
   "desktop.main.selected.one": "{n} seleccionada",
   "desktop.main.selected.other": "{n} seleccionadas",
   "desktop.main.active": "{n} activas",
+  "desktop.main.speedTip.one": "{app} · ↓ {speed} · {n} descargando",
+  "desktop.main.speedTip.other": "{app} · ↓ {speed} · {n} descargando",
   "desktop.main.removed": "{n} quitadas de la lista",
   "desktop.main.putBack": "{n} devueltas a la lista",
   "desktop.main.undoButton": "Deshacer",

@@ -238,6 +238,8 @@
   "desktop.main.selected.one": "{n} selected",
   "desktop.main.selected.other": "{n} selected",
   "desktop.main.active": "{n} active",
+  "desktop.main.speedTip.one": "{app} · ↓ {speed} · {n} downloading",
+  "desktop.main.speedTip.other": "{app} · ↓ {speed} · {n} downloading",
   "desktop.main.removed": "{n} removed from the list",
   "desktop.main.putBack": "{n} put back in the list",
   "desktop.main.undoButton": "Undo",

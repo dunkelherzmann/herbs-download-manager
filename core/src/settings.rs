@@ -56,6 +56,9 @@ pub struct Settings {
     pub subtitle_languages: Vec<String>,
     /// S16: links copied in other apps open Add Links (off by default).
     pub watch_clipboard: bool,
+    /// S30, desktop only: while anything downloads, the total speed shows on the Dock icon or the status area's or
+    /// notification area's icon (Part II §2; on by default).
+    pub show_speed: bool,
     /// S17, S18, S21–S23: which of the browsers' downloads are taken over (Part II §13.1).
     pub takeover: Takeover,
     /// S19: the app opens at login (Part II §1.1). The checkbox shows what the system has; this is what was last set.
@@ -197,6 +200,7 @@ impl Default for Settings {
             schedule: crate::schedule::Schedule::default(),
             stream_quality: None,
             watch_clipboard: false,
+            show_speed: true,
             sound_languages: Vec::new(),
             subtitle_languages: Vec::new(),
             takeover: Takeover::default(),

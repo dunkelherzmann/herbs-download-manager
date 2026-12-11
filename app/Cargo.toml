@@ -42,7 +42,7 @@ core-foundation-sys = "0.8"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDictionary", "NSValue", "NSSet", "NSArray", "NSURL", "NSError", "NSBundle", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSOperation", "NSGeometry", "NSURLRequest", "block2"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent", "NSView", "NSDragging", "NSPasteboard", "NSPasteboardItem"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSWindow", "NSRunningApplication", "NSWorkspace", "NSMenu", "NSMenuItem", "NSEvent", "NSView", "NSDragging", "NSPasteboard", "NSPasteboardItem", "NSDockTile", "NSImage", "NSImageView", "NSControl", "NSTextField", "NSFont", "NSColor", "NSBox", "NSText"] }
 # Pages out of sight (webview/mac.rs): WebKit's view in a window nobody sees, its commands on the main queue.
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKWebViewConfiguration", "WKUserContentController", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler", "WKWebsiteDataStore", "WKPreferences", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKNavigation", "objc2-core-foundation"] }
 dispatch2 = "0.3.1"
@@ -61,7 +61,7 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 # notifications (zbus, already built for accesskit); the status area's icon (ksni, over the same zbus).
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
-ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
+ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking", "ayatana"] }
 # Drops on the window under Wayland, where winit takes none (drop_target.rs): they come through egui's clipboard,
 # whose data device is the app's only one (vendor/smithay-clipboard/PATCH.md).
 smithay-clipboard = "0.7.3"
