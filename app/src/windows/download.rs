@@ -596,7 +596,8 @@ impl DownloadWindow {
                 .response
                 .on_hover_text(&text("connections.proxy.hover"))
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !finished, &text("connections.proxy")));
-                let mut commit = before != self.proxy_pick;
+                let commit = before != self.proxy_pick;
+                let mut left = false;
                 let focus_now = std::mem::take(&mut self.proxy_focus);
                 if commit && self.proxy_pick == ProxyPick::Custom {
                     self.proxy_focus = true;
@@ -616,17 +617,18 @@ impl DownloadWindow {
                         field.request_focus();
                     }
                     // Lost focus covers Enter too.
-                    commit |= field.lost_focus();
+                    left = field.lost_focus();
                 }
-                if commit {
-                    self.apply_proxy(&d.proxy);
+                if commit || left {
+                    self.apply_proxy(&d.proxy, left);
                 }
             });
         });
     }
 
-    /// The proxy as picked and typed, when it's a change: Custom only with an address.
-    fn apply_proxy(&mut self, current: &DownloadProxy) {
+    /// The proxy as picked and typed, when it's a change: Custom only with an address. Custom left with nothing typed
+    /// goes back to the download's proxy, so the popup never shows one it doesn't use.
+    fn apply_proxy(&mut self, current: &DownloadProxy, left: bool) {
         let proxy = match self.proxy_pick {
             ProxyPick::System => DownloadProxy::System,
             ProxyPick::None => DownloadProxy::None,
@@ -639,6 +641,9 @@ impl DownloadWindow {
                     }
                     None => {
                         self.proxy_bad = !typed.is_empty();
+                        if left && typed.is_empty() {
+                            self.proxy_pick = ProxyPick::of(current);
+                        }
                         return;
                     }
                 }

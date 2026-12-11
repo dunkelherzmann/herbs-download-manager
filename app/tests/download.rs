@@ -296,3 +296,16 @@ fn a_download_reconnecting_through_its_proxy_says_so_in_its_header() {
     let h = alone(&fake, 1, Tab::Info, Theme::Light);
     h.get_by_label_contains(&hd_core::language::text_with("connections.reconnectThrough", &[("address", "127.0.0.1:1080")]));
 }
+
+#[test]
+fn custom_left_empty_goes_back_to_the_downloads_proxy() {
+    let fake = Fake::with(sample());
+    let mut h = alone(&fake, 1, Tab::Options, Theme::Light);
+    pick_proxy(&mut h, "connections.proxy.custom");
+    // The field has the keys; clicking elsewhere with nothing typed leaves the download as it was, and says so.
+    h.get_by_label(&text("desktop.download.checksumValue")).click();
+    h.run_steps(3);
+    assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+    assert!(h.query_by_label(&text("connections.proxy.address")).is_none(), "the field went with Custom");
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).accesskit_node().value().as_deref(), Some(text("connections.proxy.system").as_str()));
+}
