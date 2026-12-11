@@ -55,7 +55,7 @@ class FeaturesTest : Base() {
     @Test fun theFeatureScenarioPassesInTheAndroidApp() {
         val script = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("features.scenario").bufferedReader().readText()
         val vars = listOf(
-            ScenarioVar("L", L), ScenarioVar("M1", M1), ScenarioVar("M2", arg("M2")),
+            ScenarioVar("L", L), ScenarioVar("M1", M1), ScenarioVar("M2", arg("M2")), ScenarioVar("F", arg("F")),
             ScenarioVar("DL", dl.path), ScenarioVar("SMALL_SHA256", arg("SMALL_SHA256")),
         )
         val report = model.core.runScenario(Host(), script, vars)

@@ -1,6 +1,7 @@
 //! Serves test files for trying the app by hand.
 //! Usage: hd-mock [--size MiB] [--mirrors N] [--port P] [--no-ranges] [--rate KiB/s]
 //!        hd-mock --features [--port P]   files for the feature tests (tests/features.scenario) on P, P+1 and P+2, and FTP on P+3
+//!                                      (its data connections on P+4 to P+9)
 //! Prints the link and one mirror link per extra server, then runs until stopped.
 
 use hd_mock::{MockFile, MockServer, pattern};
