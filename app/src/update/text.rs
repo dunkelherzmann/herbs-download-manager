@@ -66,6 +66,7 @@ pub const DOWNLOADED: &str = "Herb\u{2019}s DM {version} was downloaded and chec
 pub const OPEN_FROM_DOWNLOADS: &str = "Open it from Downloads to install it over this copy.";
 pub const MOVE_TO_APPLICATIONS: &str = "Move the checked {version} from Downloads to Applications, in place of this copy, and open it.";
 pub const PUT_IN_PLACE: &str = "Put the checked {version} from Downloads in place of this copy, and open it.";
+pub const RUN_INSTALLER: &str = "Open the checked {version} installer from Downloads to install it, then use the installed copy in place of this one.";
 pub const SHOW_HOVER: &str = "{button}: show the checked {version} in Downloads (Return)";
 pub const DONE_OK_HOVER: &str = "OK: close this alert; the checked file stays in Downloads";
 

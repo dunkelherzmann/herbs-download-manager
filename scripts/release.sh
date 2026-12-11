@@ -9,8 +9,7 @@
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
 # the app, hdm and hdm-pages, needing only glibc), …-Windows-Setup.exe (the installer, not
 # code-signed), install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
-# so releases/latest/download/install-windows.ps1 always finds the newest), …-Windows.zip (the same app and hdm.exe to
-# run without installing; they must stay side by side: hdm is the browser's native host),
+# so releases/latest/download/install-windows.ps1 always finds the newest; Windows has no portable copy),
 # …-Android.apk (the phone app for arm64, Android 8 or later, built here and signed with the release key in
 # ~/.config/herbs-download-manager/android-release.jks, which is on this Mac only and never in git; the APK must carry
 # the certificate android/release-cert.sha256 names, or nothing is published: a phone takes an update only from the
@@ -65,13 +64,12 @@ mkdir -p "$LOGS"
 MAC="Herbs-Download-Manager-$VERSION-macOS.zip"
 LIN="Herbs-Download-Manager-$VERSION-Linux.flatpak"
 LINPORT="Herbs-Download-Manager-$VERSION-Linux-x86_64.tar.gz"
-WIN="Herbs-Download-Manager-$VERSION-Windows.zip"
 SETUP="Herbs-Download-Manager-$VERSION-Windows-Setup.exe"
 PS1="install-windows.ps1"
 APK="Herbs-Download-Manager-$VERSION-Android.apk"
 EXTZIP="Herbs-DM-extension-$EXT.zip"
 # Every file the release publishes, each with its line in SHA256SUMS.txt.
-ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $WIN $APK $EXTZIP"
+ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $APK $EXTZIP"
 echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 
 # Linux and Windows build at the same time as the Mac.
@@ -96,7 +94,7 @@ windows_release() {
     gh run watch "$run" --repo "$REPO" --exit-status --interval 30 >/dev/null || return 1
     gh run download "$run" --repo "$REPO" -n windows-release -D "$OUT"
 }
-rm -f "$OUT/$WIN" "$OUT/$SETUP" "$OUT/$PS1"
+rm -f "$OUT/$SETUP" "$OUT/$PS1"
 windows_release >"$LOGS/windows.log" 2>&1 &
 WINDOWS=$!
 echo "windows: building on GitHub Actions (see $LOGS/windows.log for the run's address)"
@@ -124,16 +122,13 @@ if wait $LINUX && mc-exec "$LINUX_MACHINE" --get "$LIN_HOME/$LIN" "$OUT/$LIN" \
 else
     echo "linux: build failed (see $LOGS/linux.log)"; failed=1
 fi
-if wait $WINDOWS && [ -f "$OUT/$WIN" ] && [ -f "$OUT/$SETUP" ] && [ -f "$OUT/$PS1" ]; then
-    CHECK="$(mktemp -d -t hdm-release-check)"
-    ditto -x -k "$OUT/$WIN" "$CHECK"
-    if "$WT/scripts/version-check.sh" "$VERSION" "$CHECK/Herbs Download Manager/HerbsDownloadManager.exe" \
-        "$CHECK/Herbs Download Manager/hdm.exe" "$OUT/$SETUP" >>"$LOGS/windows.log" 2>&1; then
-        echo "windows: $WIN, $SETUP, $PS1"
+# Windows' programs are checked inside the installer on GitHub's runner (release-windows.yml); here, the installer.
+if wait $WINDOWS && [ -f "$OUT/$SETUP" ] && [ -f "$OUT/$PS1" ]; then
+    if "$WT/scripts/version-check.sh" "$VERSION" "$OUT/$SETUP" >>"$LOGS/windows.log" 2>&1; then
+        echo "windows: $SETUP, $PS1"
     else
-        echo "windows: the files don't say they're $VERSION (see $LOGS/windows.log)"; failed=1
+        echo "windows: the installer doesn't say it's $VERSION (see $LOGS/windows.log)"; failed=1
     fi
-    rm -rf "$CHECK"
 else
     echo "windows: build failed (see $LOGS/windows.log)"; failed=1
 fi

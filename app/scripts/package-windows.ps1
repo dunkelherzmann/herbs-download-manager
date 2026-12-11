@@ -1,8 +1,8 @@
 # Packages the egui app for Windows (SPECIFICATION.md section 1), on the Windows machine, from the repository root:
 #   powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1 [-Test]
-# Writes dist\: HerbsDownloadManager.exe and hdm.exe (the portable app: they stay side by side, hdm is the
-# browser's native host), Herbs-Download-Manager-<version>-Windows.zip (both, with install-windows.ps1 and its
-# caveats), and the installer Herbs-Download-Manager-<version>-Windows-Setup.exe (Inno Setup 6). -Test makes the
+# Writes the installer, dist\Herbs-Download-Manager-<version>-Windows-Setup.exe (Inno Setup 6), the only Windows
+# package: HerbsDownloadManager.exe and hdm.exe (the browser's native host, beside it) are left in dist\ only as what
+# the installer is made from. -Test makes the
 # installer a test copy's instead (...-Windows-Test-Setup.exe: its own id, name and folder), which installs beside the
 # real app and never updates it.
 # Plain ASCII on purpose: Windows PowerShell 5.1 misreads other characters in a file without a byte order mark.
@@ -34,10 +34,6 @@ Copy-Item target\release\herbs-download-manager.exe (Join-Path $out 'HerbsDownlo
 Copy-Item target\release\hdm.exe (Join-Path $out 'hdm.exe') -Force
 # The licences of the app and of the third-party code built into it go with every package.
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $out -Force
-# The portable zip.
-$zip = Join-Path $out "Herbs-Download-Manager-$version-Windows.zip"
-Remove-Item $zip -ErrorAction SilentlyContinue
-Compress-Archive -Path (Join-Path $out 'HerbsDownloadManager.exe'), (Join-Path $out 'hdm.exe'), 'app\packaging\windows\install-windows.ps1', 'LICENSE', 'THIRD-PARTY-NOTICES.md' -DestinationPath $zip
 # The installer.
 $iscc = @(
     (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,

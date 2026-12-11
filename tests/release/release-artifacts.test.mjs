@@ -105,7 +105,10 @@ test("release.sh checksums and publishes the same files, the portable Linux arch
     assert.match(text, /apksigner" verify --print-certs/);
     const cert = fs.readFileSync(path.join(root, "android/release-cert.sha256"), "utf8").trim();
     assert.match(cert, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
-    assert.ok(named.length >= 8, named.join(" "));
+    assert.ok(named.length >= 7, named.join(" "));
+    // Windows ships its installer only: no portable zip (Herbert, 2026-12-11).
+    assert.match(text, /^SETUP="Herbs-Download-Manager-\$VERSION-Windows-Setup\.exe"$/m);
+    assert.doesNotMatch(text, /-Windows\.zip/);
 });
 
 test("a glibc that can't be read writes no archive", posix, () => {
