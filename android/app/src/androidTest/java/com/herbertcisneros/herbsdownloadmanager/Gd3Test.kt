@@ -76,7 +76,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("category-chip").performClick()
         waitFor("All categories")
         rule.onNodeWithTag("category:all").assertExists()
-        picture("category-sheet", large = true)
+        picture("category-sheet")
         // Each choice says how many downloads it holds; Archives holds the zip, Other the .bin.
         rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:archives")), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:other")), useUnmergedTree = true).assertExists()
@@ -97,7 +97,7 @@ class Gd3Test : Base() {
         waitFor("Auto-categorize downloads")
         // On by default on Android too: finished files go into their category's folder.
         assertTrue(model.categories.value.moveFinished)
-        picture("categories", large = true)
+        picture("categories")
         rule.onNodeWithText("Auto-categorize downloads").performClick()
         waitUntil { !model.categories.value.moveFinished }
         rule.onNodeWithText("Auto-categorize downloads").performClick()
@@ -110,7 +110,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("cat-types").performTextInput("pdf mp4x")
         // pdf belongs to Documents: said in red and left out; mp4x is kept.
         waitFor("pdf is already in Documents")
-        picture("category-type-taken", large = true)
+        picture("category-type-taken")
         val own = model.categories.value.list.single { !it.builtin }
         assertEquals("TEST Lectures", own.name)
         assertEquals(listOf("mp4x"), own.types)
@@ -127,13 +127,13 @@ class Gd3Test : Base() {
     @Test fun aZipWithPartsGivesTheFilesPickedUnpacked() {
         newDownload("$L/album.zip")
         waitFor("files, as one zip")
-        picture("zip-row", large = true)
+        picture("zip-row")
         rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
         waitFor("hello.txt")
         // Every file starts ticked; untick run.sh and download only hello.txt.
         rule.onNodeWithContentDescription("Download run.sh").performClick()
         waitFor("1 of 2 files")
-        picture("zip-picker", large = true)
+        picture("zip-picker")
         rule.onNodeWithTag("zip-download").performClick()
         waitUntil(60) { model.rows.value.isNotEmpty() && model.rows.value.all { it.status.isFinished } }
         val files = dl.walkTopDown().filter { it.isFile }.map { it.name }.toList()
@@ -163,7 +163,7 @@ class Gd3Test : Base() {
         waitFor("Phone's proxy")
         rule.onNodeWithTag("proxy").performClick()
         waitFor("Proxy for this download")
-        picture("proxy-choices", large = true)
+        picture("proxy-choices")
         rule.onNodeWithTag("proxy:none", useUnmergedTree = true).performClick()
         waitFor("Reconnecting without a proxy…")
         assertEquals("none", model.core.detail(id)?.proxy)
@@ -177,7 +177,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextInput("70000")
         rule.onNodeWithTag("proxy-ok", useUnmergedTree = true).performClick()
         waitFor("A port is a number from 1 to 65535")
-        picture("proxy-manual-bad-port", large = true)
+        picture("proxy-manual-bad-port")
         assertEquals("", model.core.detail(id)?.proxy)
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextClearance()
         rule.onNodeWithTag("proxy-port", useUnmergedTree = true).performTextInput("3128")
