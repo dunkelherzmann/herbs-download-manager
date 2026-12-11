@@ -173,8 +173,14 @@ open class Base {
     fun setForTest(tool: String, namespace: String, key: String, value: String) {
         val id = "$tool $namespace $key"
         if (id !in putBack) {
+            // An unset one reads "null"; no answer at all is a failed read: then nothing is changed or put back, where
+            // a "delete" would lose Herbert's own value (Reviewer, #432).
             val was = deviceShell("$tool get $namespace $key").trim()
-            putBack[id] = if (was.isEmpty() || was == "null") "$tool delete $namespace $key" else "$tool put $namespace $key $was"
+            if (was.isEmpty()) return
+            // executeShellCommand runs no shell (it splits at spaces, and quotes would be kept as part of the value), so a
+            // value with a space can't be put back here: such a setting is left alone too.
+            if (was.any { it.isWhitespace() }) return
+            putBack[id] = if (was == "null") "$tool delete $namespace $key" else "$tool put $namespace $key $was"
         }
         deviceShell("$tool put $namespace $key $value")
     }

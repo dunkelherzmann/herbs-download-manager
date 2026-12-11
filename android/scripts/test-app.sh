@@ -41,14 +41,19 @@ put_back() {
     [ -f "$kept" ] || return 0
     while read -r tool ns key value; do
         if [ "$value" = null ]; then adb shell "$tool delete $ns $key" </dev/null >/dev/null 2>&1
-        else adb shell "$tool put $ns $key $value" </dev/null >/dev/null 2>&1; fi
+        # Quoted for the phone's shell: a value may hold spaces, quotes or ; (each ' closed, escaped and reopened).
+        else adb shell "$tool put $ns $key '$(printf '%s' "$value" | sed "s/'/'\\\\''/g")'" </dev/null >/dev/null 2>&1; fi
     done <"$kept"
     rm -f "$kept"
 }
 put_back
+# A read that fails (adb's error, or no answer) keeps no line: nothing is changed or put back for that key, where a
+# saved "null" would delete Herbert's own value at the run's end (Reviewer, #432).
 echo "$kept_list" | while read -r tool ns key; do
-    value="$(adb shell "$tool get $ns $key" </dev/null 2>/dev/null | tr -d '\r')"
-    echo "$tool $ns $key ${value:-null}"
+    value="$(adb shell "$tool get $ns $key" </dev/null 2>/dev/null)" || continue
+    value="$(printf '%s' "$value" | tr -d '\r')"
+    [ -n "$value" ] || continue
+    echo "$tool $ns $key $value"
 done >"$kept"
 # The test servers (hd-mock) on the Mac, reached from the device through adb reverse: P to P+2 the feature servers
 # ($L, $M1, $M2), P+10 a file without ranges that can't resume ($NR). P is 8480 on the emulator and 8580 on a phone
