@@ -280,6 +280,13 @@ fn a_part_that_finished_before_s31_was_on_doesnt_keep_the_set_waiting() {
     m.set_settings(st);
     let first = m.add(new(s.url("/big.7z.001"), &files));
     at(&m, first, &files.join("big.7z.001"));
+    // Its finish has run to the end (S31 was asked, then its unpack tried it alone) before S31 goes on: a switch in
+    // between moves it after all (the Mac's stand-in, loaded, did that for #425).
+    let until = Instant::now() + Duration::from_secs(30);
+    while !row(&m, first).unpack_failed || m.unpacking() {
+        assert!(Instant::now() < until, "part 1 alone: {:?}", row(&m, first).status_text);
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let mut st = m.settings();
     st.categories.move_finished = true;
     m.set_settings(st);
