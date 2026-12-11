@@ -3346,6 +3346,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_connection_closed_while_it_waits_out_a_speed_limit_leaves_within_a_tick() {
+        // Auto speed-up closing a connection that made it no faster (bugs.d/feat-a3-android-gd3.md): at 1 KB/s its
+        // first chunk owes seconds of waiting, and it stayed listed as Downloading until that wait was over.
+        let server = hd_mock::MockServer::start().await.unwrap();
+        server.put("/f.bin", hd_mock::MockFile::new(hd_mock::pattern(1 << 20, 7)));
+        let folder = scratch("leave-limited");
+        let job = job_limited(&folder, 32, vec![Arc::new(crate::limit::Limiter::new(Some(1_000)))]);
+        job.using.store(3, Ordering::SeqCst);
+        job.segs.lock().unwrap().take(2).unwrap();
+        let mut response = reqwest::get(server.url("/f.bin")).await.unwrap();
+        let streaming = {
+            let job = job.clone();
+            tokio::spawn(async move { job.stream(2, 1, &mut response, Vec::new()).await })
+        };
+        while job.conns[2].received.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let asked = Instant::now();
+        job.using.store(2, Ordering::SeqCst);
+        let left = tokio::time::timeout(Duration::from_secs(3), streaming).await;
+        assert!(matches!(left, Ok(Ok(Err(Problem::Moved)))), "still waiting out the limit after {:?}", asked.elapsed());
+        assert!(asked.elapsed() < job.tuning.tick * 5, "left after {:?}", asked.elapsed());
+        assert!(job.progress.downloaded.load(Ordering::SeqCst) > 0, "what it received is written before it leaves");
+        drop(job);
+    }
+
+    #[tokio::test]
     async fn what_a_connection_got_before_it_changed_source_counts_for_neither() {
         let folder = scratch("joined");
         let job = job(&folder, 32);
