@@ -671,7 +671,7 @@ def zip_states(c):
 
 # ---------------------------------------------------------------- proxy per download
 
-def options_tab(p, X, Y, proxy="None"):
+def options_tab(p, X, Y, proxy="Phone's proxy"):
     """The approved Options tab (../phone, detail-info) with Proxy under Connections."""
     c = p.c
     y = ph.detail_top(p, X, Y)
@@ -703,7 +703,8 @@ def options_tab(p, X, Y, proxy="None"):
     return py_, o["top"]
 
 
-PROXY_OPTS = [("None", "Straight to the server", True),     # Android's own Wi-Fi proxy words: None, Manual
+PROXY_OPTS = [("Phone's proxy", "The proxy the phone's Wi-Fi or VPN gives, or none", True),  # the core follows it (N1)
+              ("No proxy", "Straight to the server", False),              # the core's connections.proxy.none
               ("Manual…", "A proxy of your own, for this download only", False)]
 
 
@@ -807,7 +808,7 @@ def proxy(c):
 
     X = ph.px(3)
     ph.phone(p, X, Y, ph.cap(c, "4. Changed while it runs: it reconnects"))
-    py_, top = options_tab(p, X, Y, "Manual · HTTP · proxy.example.net:3128")
+    py_, top = options_tab(p, X, Y, "HTTP · proxy.example.net:3128")
     note2(p, X, top - 8, "Reconnecting through proxy.example.net:3128…", "Undo")
     pb(p, X + PW - 40, py_ + 26, "P21")
     ph.gesture_bar(p, X, Y)

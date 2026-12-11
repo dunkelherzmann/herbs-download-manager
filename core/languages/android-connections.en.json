@@ -31,7 +31,7 @@
   "gd3Ui.choose": "Choose…",
   "gd3Ui.zipReading": "Reading the zip's list of files…",
   "gd3Ui.zipWholeOnly": "Only the whole zip: this server can't send parts of it",
-  "gd3Ui.zipAll.one": "The {count} file, as one zip",
+  "gd3Ui.zipAll.one": "The file, as one zip",
   "gd3Ui.zipAll.other": "All {count} files, as one zip",
   "gd3Ui.zipPicked.one": "{chosen} of {count} file · {size}, unpacked",
   "gd3Ui.zipPicked.other": "{chosen} of {count} files · {size}, unpacked",
