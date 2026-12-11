@@ -35,7 +35,8 @@ pub trait Desktop {
     }
     /// Called when downloads start or stop running: the computer doesn't sleep on its own while they run (§10).
     fn keep_awake(&mut self, downloading: bool);
-    /// The language changed: menus the system draws (the Mac's menu bar) take its words.
+    /// The language changed: menus the system draws take its words (the Mac's menu bar, Linux's status-area menu;
+    /// Windows builds its notification-area menu each time it opens).
     fn language_changed(&mut self) {}
     /// A download just finished and Settings ▸ Show a notification (S9) is on.
     fn finished(&mut self, row: &Row);
