@@ -87,7 +87,7 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
         waitFor("hello.txt")
         // Every file starts ticked; untick run.sh and download only hello.txt.
-        rule.onNodeWithTag("file:run.sh").performClick()
+        rule.onNodeWithContentDescription("Download run.sh").performClick()
         waitFor("1 of 2 files")
         rule.onNodeWithTag("zip-download").performClick()
         waitUntil(60) { model.rows.value.isNotEmpty() && model.rows.value.all { it.status.isFinished } }

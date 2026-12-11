@@ -1864,7 +1864,10 @@ filters as a row of chips with their counts (no file-type groups), one row per d
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
 and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
 bar into the search field (← · the field with ✕; the chips count only what matches, and a line under the rows says
-how many of the downloads match). The chips scroll to the chosen one as the screen opens. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · 2 waiting"), without the desktop's "Queue running".
+how many of the downloads match). The chips scroll to the chosen one as the screen opens. The row's first chip is
+**Category ▾** (Part I §21; `design/android/gd3-features` categories): its sheet has All categories, the six, one's own
+A to Z and Other, each with its count (empty ones dimmed), and Edit categories…; the chip then reads the category
+picked, tinted, and the status chips count inside it. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · 2 waiting"), without the desktop's "Queue running".
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1892,6 +1895,12 @@ desktop's context menu (§4.1).
   player's token), and the page's files and videos are found there; several links open Add links. Paste on
   Downloads (☰ ▸ File ▸ Add from clipboard) opens Add links.
 - A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
+- **Files inside** (Part I §22; `design/android/gd3-features` zip-sheet, zip-states): for a zip on a server that
+  sends parts, a row under Name reads the zip's list ("Reading the zip's list of files…", then "All 12 files, as one
+  zip") with **Choose…**, which opens the zip's tree with a box on each file and folder, "3 of 12 files · 40 MB" and
+  Download; only those are downloaded, already unpacked, into a folder with the zip's name (the Name field drops
+  .zip). A server without parts says "Only the whole zip: this server can't send parts of it", with Choose… and the
+  connections dimmed.
 - The Link field wraps a long link a line at a time and grows; nothing is cut with "…".
 
 ### 5.1 Links other apps hand over
@@ -1944,6 +1953,13 @@ from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries
 archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
 dimmed while S27 is off).
 
+**Proxy** (Part I §6; `design/android/gd3-features` proxy) is a row on Options under Connections, its choice under
+the label: a tap opens "Proxy for this download" with **Phone's proxy** (the default, §9.2), **No proxy** and
+**Manual…**, which asks Type (HTTP, SOCKS5), Hostname and Port and checks only their form ("A port is a number from 1
+to 65535"). Changed while it runs, it reconnects and goes on, the core's words in a note with Undo ("Reconnecting
+through proxy.example.net:3128…", "Reconnecting through the phone's proxy…"). A download's Connections tab says how
+many connections auto speed-up uses and why it stopped adding (Part I §8).
+
 ## 7. Mirrors
 
 In the Mirrors tab a tap picks a source; Make main link, Remove (dimmed for the main link) and Add mirror… sit under
@@ -1960,8 +1976,13 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
   Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show thumbnails, and the Browser group (§16).
-- **Categories** (§21 of Part I): Android keeps S31 off, so its files stay where they were saved, until its own
-  Categories screen is built.
+- **Categories** (§21 of Part I; `design/android/gd3-features` settings-categories): Files ▸ Categories ("On · 7
+  categories, each with its own folder") opens the Categories screen: Auto-categorize downloads (S31, on), the six and
+  one's own A to Z with their folders, then Other, which stays in Save to's folder; New category at the foot. A
+  category's screen has Name (a built-in's follows the language), Folder (Android's folder picker; by default one
+  named after it in Save to's folder, or Download), File types and Websites, each saved as typed; a type another
+  category has is said in red ("pdf is already in Documents") and left out, a name in use too; until a new one has a
+  name the rest is dimmed. One's own has Delete category, asked first; its files stay where they are.
 - **Settings ▸ Language** (first, above the groups): Follow the phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
   and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own

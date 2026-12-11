@@ -790,7 +790,7 @@ def proxy(c):
     y = dy + 64
     ph.field(p, dx + 20, y, dw - 40, "Type", "HTTP", trailing="down")
     y += 70
-    for lab, val, fw in (("Hostname", "proxy.example.net", dw - 40), ("Port", "31280", 110)):
+    for lab, val, fw in (("Hostname", "proxy.example.net", dw - 40), ("Port", "70000", 110)):
         bad = lab == "Port"
         p.r(dx + 20, y, fw, 52, c["field"], c["red"] if bad else c["line"], rx=8, sw=2 if bad else 1)
         p.r(dx + 30, y - 7, tw(lab, 11.5) + 8, 12, c["sheet"])
