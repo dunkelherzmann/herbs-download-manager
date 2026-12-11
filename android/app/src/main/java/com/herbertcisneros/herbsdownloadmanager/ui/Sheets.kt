@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.foundation.layout.heightIn
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.material3.ListItemDefaults
@@ -512,3 +513,18 @@ private fun zipBase(name: String) = if (name.endsWith(".zip", ignoreCase = true)
 
 /** The zip's name again from the folder's (the Name field while files are picked). */
 private fun zipName(base: String) = if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"
+
+/**
+ * A label with its value under it and an optional icon at the end, flush with the fields around it (a ListItem adds
+ * 16 dp of its own inside a padded column: Designer, A3). The modifier carries its click and tag.
+ */
+@Composable
+internal fun ValueRow(label: String, value: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing?.invoke()
+    }
+}

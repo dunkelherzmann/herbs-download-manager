@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
@@ -592,12 +593,9 @@ fun CategoryScreen(ui: Ui, start: String?) {
                 modifier = Modifier.fillMaxWidth().testTag("cat-name"),
             )
             val named = key != null
-            ListItem(
-                headlineContent = { Text(t("gd3Ui.folder")) },
-                supportingContent = { Text(cat?.let { folderName(it.folderShown) } ?: "${folderName(model.categoryBase())}/${name.trim()}") },
-                trailingContent = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
-                modifier = Modifier.clickable(enabled = named) { folder.launch(null) }.alpha(if (named) 1f else 0.38f).testTag("cat-folder"),
-            )
+            ValueRow(t("gd3Ui.folder"), cat?.let { folderName(it.folderShown) } ?: "${folderName(model.categoryBase())}/${name.trim()}",
+                Modifier.clickable(enabled = named, role = Role.Button) { folder.launch(null) }.alpha(if (named) 1f else 0.38f).testTag("cat-folder"),
+            ) { Icon(Icons.Outlined.FolderOpen, contentDescription = null) }
             OutlinedTextField(
                 types, { types = it; save() }, label = { Text(t("gd3Ui.fileTypes")) }, enabled = named,
                 isError = taken != null, supportingText = { Text(taken ?: t("gd3Ui.fileTypesLine")) },

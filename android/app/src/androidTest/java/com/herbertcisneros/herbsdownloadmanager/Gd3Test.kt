@@ -124,10 +124,23 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("link").performTextInput(url)
     }
 
+    /** Puts the keyboard away through the window's own controller (as AutofillTest), so a picture shows the sheet. */
+    private fun hideKeyboard() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()?.window?.let {
+                    androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+                }
+        }
+        waitUntil(10) { !keyboardShown() }
+        Thread.sleep(700)
+    }
+
     @Test fun aZipWithPartsGivesTheFilesPickedUnpacked() {
         newDownload("$L/album.zip")
         waitFor("files, as one zip")
-        picture("zip-row")
+        if (shotsMode != null) hideKeyboard()
+        picture("zip-row") { rule.onNodeWithTag("zip-row").inSight() }
         rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
         waitFor("hello.txt")
         // Every file starts ticked; untick run.sh and download only hello.txt.
@@ -146,16 +159,40 @@ class Gd3Test : Base() {
         newDownload("$L/album-whole.zip")
         waitFor("Only the whole zip: this server can't send parts of it")
         rule.onNodeWithTag("zip-choose").assertIsNotEnabled()
-        picture("zip-whole-only", large = true)
+        if (shotsMode != null) hideKeyboard()
+        picture("zip-whole-only") { rule.onNodeWithTag("zip-row").inSight() }
+    }
+
+    /** At font scale 1.3 the zip's row and the proxy's choices are whole (set first: the change recreates the screen). */
+    @Test fun atLargerTextTheZipRowAndProxyChoicesAreWhole() {
+        val id = addDirect("$L/slow.bin", start = false)
+        fontScale(1.3f) {
+            newDownload("$L/album-whole.zip")
+            waitFor("Only the whole zip")
+            hideKeyboard()
+            rule.onNodeWithTag("zip-row").inSight()
+            rule.onNodeWithTag("zip-line", useUnmergedTree = true).assertExists()
+            picture("zip-whole-only-large")
+            button("Cancel").performClick()
+            rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+            rule.onNodeWithText("Options").performClick()
+            rule.onNodeWithTag("proxy").performClick()
+            waitFor("Proxy for this download")
+            rule.onNodeWithTag("proxy:manual", useUnmergedTree = true).assertExists()
+            picture("proxy-choices-large")
+        }
     }
 
     @Test fun aDownloadsProxyIsChosenAndAChangeWhileItRunsCanBeUndone() {
-        val id = addDirect("$L/slow.bin")
+        // Up to 32 connections: auto speed-up starts with 4 and adds more while each helps, and its line says so.
+        val id = model.core.add("$L/slow.bin", emptyList(), dl.path, null, null, 32u, true, null, false, false).id
+        model.refresh()
         waitUntil { model.rows.value.single().status.isRunning }
         rule.onNodeWithText("slow.bin").performClick()
-        // Auto speed-up's line on Connections.
         rule.onNodeWithText("Connections").performClick()
-        waitFor("connections")
+        waitUntil { model.core.detail(id)?.speedUp != null }
+        val line = model.core.detail(id)!!.speedUp!!
+        waitFor(line.substringBefore(":"))
         rule.onNodeWithTag("connections-line").assertExists()
         picture("connections-line")
         rule.onNodeWithText("Options").performClick()

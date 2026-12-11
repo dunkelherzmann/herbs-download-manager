@@ -459,12 +459,8 @@ private fun ProxyRow(ui: Ui, d: DownloadDetail) {
         model.refresh()
         if (d.row.status.isRunning || d.row.status is DownloadStatus.Waiting) model.showNote(reconnectText(proxy), t("common.undo")) { model.core.setProxy(id, before); model.refresh() }
     }
-    ListItem(
-        headlineContent = { Text(t("gd3Ui.proxy")) },
-        supportingContent = { Text(proxyText(d.proxy)) },
-        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        modifier = Modifier.clickable(enabled = !d.proxyFixed, role = Role.Button) { choosing = true }.alpha(if (d.proxyFixed) 0.38f else 1f).testTag("proxy"),
-    )
+    ValueRow(t("gd3Ui.proxy"), proxyText(d.proxy),
+        Modifier.clickable(enabled = !d.proxyFixed, role = Role.Button) { choosing = true }.alpha(if (d.proxyFixed) 0.38f else 1f).testTag("proxy"))
     if (choosing) TopAlertDialog(
         onDismissRequest = { choosing = false },
         title = { Text(t("gd3Ui.proxyTitle")) },
