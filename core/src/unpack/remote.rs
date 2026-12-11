@@ -951,4 +951,289 @@ mod tests {
         let Some(End::Found(d)) = end(&zip, tail_at) else { panic!() };
         assert_eq!(records(&zip[d.start as usize..(d.start + d.len - 1) as usize]), None);
     }
+
+    // Listing and fetching against a server of the test's own, which answers each request as told.
+
+    /// How the server answers one request for a range.
+    #[derive(Clone, Copy)]
+    enum Answer {
+        Part,
+        /// 200 and the whole file.
+        Whole,
+        Fail,
+        /// The part's headers, then only this many bytes of it.
+        Cut(usize),
+        /// The part, then this many bytes more.
+        Over(usize),
+    }
+
+    struct Served {
+        url: String,
+        requests: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Served {
+        fn requests(&self) -> usize {
+            self.requests.load(Ordering::SeqCst)
+        }
+    }
+
+    /// Serves `data` with ranges and an ETag; request `n` (counted from 0) is answered `answer(n)`.
+    fn serve(data: Vec<u8>, answer: impl Fn(usize) -> Answer + Send + Sync + 'static) -> Served {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.zip", l.local_addr().unwrap());
+        let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (count, data, answer) = (requests.clone(), Arc::new(data), Arc::new(answer));
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                let (count, data, answer) = (count.clone(), data.clone(), answer.clone());
+                std::thread::spawn(move || {
+                    let (mut head, mut b) = (Vec::new(), [0u8; 1]);
+                    while !head.ends_with(b"\r\n\r\n") {
+                        match s.read(&mut b) {
+                            Ok(1) => head.push(b[0]),
+                            _ => return,
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&head).to_lowercase();
+                    let range = head.lines().find_map(|l| l.strip_prefix("range: bytes=")).unwrap_or("0-").trim().to_string();
+                    let (a, z) = range.split_once('-').unwrap();
+                    let start: usize = a.parse().unwrap();
+                    let end = if z.is_empty() { data.len() } else { (z.parse::<usize>().unwrap() + 1).min(data.len()) };
+                    let part = &data[start..end];
+                    let ranged = |len: usize| format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\nETag: \"v\"\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n", end - 1, data.len());
+                    let (head, body): (String, Vec<u8>) = match answer(count.fetch_add(1, Ordering::SeqCst)) {
+                        Answer::Part => (ranged(part.len()), part.to_vec()),
+                        Answer::Whole => (format!("HTTP/1.1 200 OK\r\nETag: \"v\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len()), data.to_vec()),
+                        Answer::Fail => ("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), Vec::new()),
+                        Answer::Cut(n) => (ranged(part.len()), part[..n].to_vec()),
+                        Answer::Over(n) => (ranged(part.len() + n), [part, &vec![0xEE; n]].concat()),
+                    };
+                    let _ = s.write_all(head.as_bytes());
+                    let _ = s.write_all(&body);
+                });
+            }
+        });
+        Served { url, requests }
+    }
+
+    fn source(url: &str) -> Source {
+        Source { client: crate::http::client(), url: url.parse().unwrap(), vault: Arc::new(crate::vault::Vault::default()), dress: None }
+    }
+
+    async fn list_served(zip: &[u8], answer: impl Fn(usize) -> Answer + Send + Sync + 'static) -> (Result<Listing, Unlisted>, usize) {
+        let s = serve(zip.to_vec(), answer);
+        let listed = list(&source(&s.url), zip.len() as u64).await;
+        (listed, s.requests())
+    }
+
+    /// A zip of one empty record "a" at 0 whose end says it has `entries` (through zip64's records), and a comment
+    /// of `comment` bytes after its end record.
+    fn zip64_of(entries: u64, comment: u16) -> Vec<u8> {
+        let mut zip = vec![0u8; 31];
+        let cd = central(b"a", 0, 0, 0, 0, &[], &[]);
+        let at = (31 + cd.len()) as u64;
+        zip.extend(&cd);
+        zip.extend(end64_record(entries, cd.len() as u64, 31, 0, 0));
+        zip.extend(locator(at));
+        let mut end = end_record(0xFFFF, 0xFFFF_FFFF, 0xFFFF_FFFF, 0, 0);
+        end[20..22].copy_from_slice(&comment.to_le_bytes());
+        zip.extend(end);
+        zip.extend(vec![0u8; comment as usize]);
+        zip
+    }
+
+    /// A zip whose directory is `len` bytes: records of "a" at 0 made long by their comments.
+    fn zip_with_directory(len: u64) -> Vec<u8> {
+        let mut zip = vec![0u8; 31];
+        let mut left = len as usize;
+        while left > 0 {
+            // The last record takes what's left; the one before leaves it at least a record's 47 bytes.
+            let comment = if left - 47 <= 65_535 { left - 47 } else { (left - 94).min(65_535) };
+            let r = central(b"a", 0, 0, 0, 0, &[], &vec![0u8; comment]);
+            left -= r.len();
+            zip.extend(r);
+        }
+        zip.extend(end_record(1, len as u32, 31, 0, 0));
+        zip
+    }
+
+    #[tokio::test]
+    async fn a_directory_inside_the_tail_is_read_from_it() {
+        // Longer than the tail, so the tail starts after the zip's start.
+        let zip = zip_of(&["a.txt", "b.txt", "c.txt"], 40_000, false);
+        assert!(zip.len() as u64 > TAIL);
+        let (listed, requests) = list_served(&zip, |_| Answer::Part).await;
+        assert_eq!(listed.unwrap().files.len(), 3);
+        assert_eq!(requests, 1, "the directory came with the tail");
+    }
+
+    #[tokio::test]
+    async fn zip64s_end_record_before_the_tail_is_asked_for() {
+        // The longest comment puts zip64's end record before the tail.
+        let zip = zip64_of(1, 65_535);
+        let (listed, requests) = list_served(&zip, |_| Answer::Part).await;
+        let listed = listed.unwrap();
+        assert_eq!((listed.directory, listed.files.len()), ((31, 78), 1));
+        assert_eq!(requests, 3, "the tail, zip64's end record, the directory");
+        // A server that sends the whole file for it has no ranges after all.
+        let (listed, _) = list_served(&zip, |n| if n == 1 { Answer::Whole } else { Answer::Part }).await;
+        assert_eq!(listed.unwrap_err(), Unlisted::WholeOnly);
+        let (listed, _) = list_served(&zip, |n| if n == 2 { Answer::Whole } else { Answer::Part }).await;
+        assert_eq!(listed.unwrap_err(), Unlisted::WholeOnly);
+    }
+
+    #[tokio::test]
+    async fn a_zip_naming_too_many_or_no_entries_is_downloaded_whole() {
+        assert!(list_served(&zip64_of(ENTRIES_MOST, 0), |_| Answer::Part).await.0.is_ok());
+        assert_eq!(list_served(&zip64_of(ENTRIES_MOST + 1, 0), |_| Answer::Part).await.0.unwrap_err(), Unlisted::Unreadable);
+        // A record there, and the end saying none.
+        let mut zip = vec![0u8; 31];
+        zip.extend(central(b"a", 0, 0, 0, 0, &[], &[]));
+        zip.extend(end_record(0, 47, 31, 0, 0));
+        assert_eq!(list_served(&zip, |_| Answer::Part).await.0.unwrap_err(), Unlisted::Unreadable);
+    }
+
+    #[tokio::test]
+    async fn a_directory_longer_than_the_most_is_downloaded_whole() {
+        let zip = zip_with_directory(DIRECTORY_MOST);
+        let (listed, _) = list_served(&zip, |_| Answer::Part).await;
+        assert_eq!(listed.unwrap().directory, (31, 31 + DIRECTORY_MOST));
+        let zip = zip_with_directory(DIRECTORY_MOST + 1);
+        let (listed, requests) = list_served(&zip, |_| Answer::Part).await;
+        assert_eq!(listed.unwrap_err(), Unlisted::Unreadable);
+        assert_eq!(requests, 1, "the directory isn't fetched");
+    }
+
+    /// Three files of 1,000 bytes, the first and last stored, and the pick of those two.
+    async fn picked() -> (Vec<u8>, Pick) {
+        let zip = zip_of(&["a.txt", "b.txt", "c.txt"], 1000, false);
+        let listing = list_served(&zip, |_| Answer::Part).await.0.unwrap();
+        let pick = listing.pick(&[0, 2]);
+        assert_eq!(pick.ranges.len(), 2);
+        (zip, pick)
+    }
+
+    /// The smaller zip `pick` makes of `zip`.
+    fn made(zip: &[u8], pick: &Pick) -> Vec<u8> {
+        let mut out: Vec<u8> = pick.ranges.iter().flat_map(|&(s, e)| zip[s as usize..e as usize].to_vec()).collect();
+        out.extend(rebuild(&zip[pick.directory.0 as usize..pick.directory.1 as usize], &pick.ranges).unwrap());
+        out
+    }
+
+    struct Fetched {
+        outcome: Outcome,
+        file: Option<Vec<u8>>,
+        requests: usize,
+        downloaded: u64,
+        took: Duration,
+    }
+
+    /// Fetches `pick` of `zip` into a folder of its own, its part holding `part` first, from a server answering
+    /// request `n` (the directory is request 0) `answer(n)`.
+    async fn fetch_served(zip: &[u8], pick: &Pick, part: &[u8], retries: u32, limits: &[Arc<crate::limit::Limiter>], control: &Control, answer: impl Fn(usize) -> Answer + Send + Sync + 'static) -> Fetched {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("hd-remote-fetch-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("a.zip");
+        if !part.is_empty() {
+            std::fs::write(transfer::part_path(&dest), part).unwrap();
+        }
+        let s = serve(zip.to_vec(), answer);
+        let progress = Progress::new();
+        let began = std::time::Instant::now();
+        let outcome = tokio::time::timeout(Duration::from_secs(40), fetch(&source(&s.url), pick, &dest, limits, &progress, control, retries)).await.expect("the fetch gives up in time");
+        let took = began.elapsed();
+        let file = std::fs::read(&dest).ok();
+        let _ = std::fs::remove_dir_all(&dir);
+        Fetched { outcome, file, requests: s.requests(), downloaded: progress.downloaded.load(Ordering::SeqCst), took }
+    }
+
+    #[tokio::test]
+    async fn a_pick_is_fetched_after_a_failure_at_each_step() {
+        let (zip, pick) = picked().await;
+        let control = transfer::control();
+        // The directory fails, then the first record, then the second is cut short: one retry each is enough.
+        let f = fetch_served(&zip, &pick, &[], 1, &[], &control, |n| match n {
+            0 | 2 => Answer::Fail,
+            4 => Answer::Cut(300),
+            _ => Answer::Part,
+        })
+        .await;
+        assert!(matches!(f.outcome, Outcome::Finished(_)), "{:?}", f.outcome);
+        assert_eq!(f.file.unwrap(), made(&zip, &pick));
+        assert_eq!(f.requests, 6);
+        assert_eq!(f.downloaded, pick.bytes());
+        // With no retries, nothing fails and nothing is asked twice.
+        let f = fetch_served(&zip, &pick, &[], 0, &[], &control, |_| Answer::Part).await;
+        assert!(matches!(f.outcome, Outcome::Finished(_)), "{:?}", f.outcome);
+        assert_eq!(f.requests, 3);
+    }
+
+    #[tokio::test]
+    async fn a_pick_that_keeps_failing_fails_after_its_retries() {
+        let (zip, pick) = picked().await;
+        let control = transfer::control();
+        let f = fetch_served(&zip, &pick, &[], 1, &[], &control, |_| Answer::Fail).await;
+        assert!(matches!(f.outcome, Outcome::Failed(_)), "{:?}", f.outcome);
+        assert_eq!(f.requests, 2, "the directory, tried twice");
+        let f = fetch_served(&zip, &pick, &[], 1, &[], &control, |n| if n == 0 { Answer::Part } else { Answer::Fail }).await;
+        assert!(matches!(f.outcome, Outcome::Failed(_)), "{:?}", f.outcome);
+        assert_eq!(f.requests, 3, "the first record, tried twice");
+        let f = fetch_served(&zip, &pick, &[], 1, &[], &control, |n| if n == 0 { Answer::Part } else { Answer::Cut(100) }).await;
+        assert_eq!(f.outcome, Outcome::Failed(text("zip.cutShort")));
+        assert_eq!(f.requests, 3, "the first record, cut short twice");
+    }
+
+    #[tokio::test]
+    async fn a_paused_pick_goes_on_from_its_part() {
+        let (zip, pick) = picked().await;
+        let whole = made(&zip, &pick);
+        let control = transfer::control();
+        let first = (pick.ranges[0].1 - pick.ranges[0].0) as usize;
+        // Inside the first record, inside the second, and past both into the directory written once already.
+        for have in [first / 2, first + 400, pick.records() as usize + 10] {
+            let f = fetch_served(&zip, &pick, &whole[..have], 0, &[], &control, |_| Answer::Part).await;
+            assert!(matches!(f.outcome, Outcome::Finished(_)), "{have}: {:?}", f.outcome);
+            assert!(f.file.unwrap() == whole, "{have}: the zip made isn't the pick's");
+            assert_eq!(f.downloaded, pick.bytes(), "{have}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_sending_past_a_record_is_cut_where_it_ends() {
+        let (zip, pick) = picked().await;
+        let f = fetch_served(&zip, &pick, &[], 0, &[], &transfer::control(), |n| if n == 0 { Answer::Part } else { Answer::Over(500) }).await;
+        assert!(matches!(f.outcome, Outcome::Finished(_)), "{:?}", f.outcome);
+        assert!(f.file.unwrap() == made(&zip, &pick));
+    }
+
+    #[tokio::test]
+    async fn a_limited_pick_is_fetched_at_its_limit() {
+        let zip = zip_of(&["a.txt", "b.txt", "c.txt"], 20_000, false);
+        let pick = list_served(&zip, |_| Answer::Part).await.0.unwrap().pick(&[0, 2]);
+        let limit = Arc::new(crate::limit::Limiter::new(Some(20_000)));
+        let f = fetch_served(&zip, &pick, &[], 0, &[limit], &transfer::control(), |_| Answer::Part).await;
+        assert!(matches!(f.outcome, Outcome::Finished(_)), "{:?}", f.outcome);
+        assert!(f.took >= Duration::from_secs(1), "40 kB at 20 kB/s took {:?}", f.took);
+    }
+
+    #[tokio::test]
+    async fn retries_wait_longer_each_time_and_a_pause_ends_the_wait() {
+        let (zip, pick) = picked().await;
+        // 1 s, then 2 s.
+        let f = fetch_served(&zip, &pick, &[], 2, &[], &transfer::control(), |n| if n < 2 { Answer::Fail } else { Answer::Part }).await;
+        assert!(matches!(f.outcome, Outcome::Finished(_)), "{:?}", f.outcome);
+        assert!(f.took >= Duration::from_millis(2_900), "waited {:?}", f.took);
+        let control = transfer::control();
+        let pausing = control.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            pausing.pause();
+        });
+        let f = fetch_served(&zip, &pick, &[], 5, &[], &control, |_| Answer::Fail).await;
+        assert_eq!(f.outcome, Outcome::Paused);
+        assert_eq!(f.requests, 1, "paused in the first wait");
+    }
 }
