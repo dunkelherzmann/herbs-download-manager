@@ -1671,7 +1671,7 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
   from Downloads to install it over this copy.", "Move the checked 0.2.40 from Downloads to Applications, in place of
   this copy, and open it.", "Open the checked 0.2.40 installer from Downloads to install it, then use the installed
   copy in place of this one."), with **Show in Finder** (Show in Folder).
-- Windows has only the installer: no portable zip is published (his words, 2026-12-11: "Moving forward I want all
+- Windows has only the installer: no portable zip is published (his words, 2026-12-11: "Moving forward I want all <!-- humanize: ok -->
   Windows apps to be installable like HDM for windows and you can retire/delete the executable-only version from the
   repos").
 - Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
