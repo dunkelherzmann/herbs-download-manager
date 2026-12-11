@@ -97,6 +97,9 @@ class UnpackTest : Base() {
         rule.onNodeWithTag("then-archive").inSight().performClick()
         waitFor("Herb's DM's own trash")
         picture("settings-then-archive", large = true)
+        // A font scale change (the large picture) rebuilds the screen and closes the menu.
+        if (rule.onAllNodes(hasText("Goes to the trash") and hasClickAction()).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithTag("then-archive").inSight().performClick()
         button("Goes to the trash").performClick()
         waitUntil { model.settings.value.unpackTrash }
         rule.onNodeWithTag("then-archive").inSight()

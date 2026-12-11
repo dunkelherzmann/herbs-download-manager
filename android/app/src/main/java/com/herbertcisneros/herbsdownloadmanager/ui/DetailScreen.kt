@@ -215,6 +215,11 @@ private fun ArchiveField(ui: Ui, row: DownloadRow) {
     val kind = com.herbertcisneros.herbsdownloadmanager.core.archiveKind(row.name) ?: return
     val percent = row.unpackPercent
     val folder = row.unpacked?.let { File(it).name }
+    // Whether Unpack can run reads the disk (a torrent's folder may be big): asked off the main thread, again
+    // whenever the row's state changes, never while composing.
+    val canUnpack by androidx.compose.runtime.produceState(false, row.id, row.statusText, row.unpacked, row.unpackFailed, percent) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ui.model.core.canUnpack(row.id) }
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("archive-field"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Secondary(t("unpackUi.archive"))
@@ -231,7 +236,7 @@ private fun ArchiveField(ui: Ui, row: DownloadRow) {
                 else -> Text(t("unpackUi.notUnpacked", "kind" to kind), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (percent == null && (folder == null || !File(row.unpacked!!).exists()) && ui.model.core.canUnpack(row.id)) {
+        if (percent == null && (folder == null || !File(row.unpacked!!).exists()) && canUnpack) {
             androidx.compose.material3.FilledTonalButton(onClick = { ui.unpack(row.id) }, modifier = Modifier.padding(start = 12.dp).testTag("unpack-button")) {
                 Text(t("unpackUi.unpack"))
             }

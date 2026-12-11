@@ -38,6 +38,13 @@ import com.herbertcisneros.herbsdownloadmanager.tn
 @Composable
 fun ArchivePassword(ui: Ui) {
     val asks by ui.model.passwordAsks.collectAsState()
+    // Cancel belongs to the Unpack asked by hand: once that download is no longer finished (started again or
+    // removed), its next automatic ask says Skip again. Not on the ask going: a wrong password drops it before it
+    // is asked again.
+    val rows by ui.model.rows.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(rows) {
+        ui.unpackedByHand.removeAll { id -> rows.none { it.id == id && it.status.isFinished } }
+    }
     val ask = asks.firstOrNull() ?: return
     val byHand = ask.id in ui.unpackedByHand
     androidx.compose.runtime.key(ask.id, ask.triesLeft) {
