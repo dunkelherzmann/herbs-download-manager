@@ -444,7 +444,7 @@ fn websocket(mut reader: BufReader<TcpStream>, mut out: TcpStream, key: &str, ma
             *b ^= mask[i % 4];
         }
         match opcode {
-            0 | 1 | 2 => {
+            0..=2 => {
                 message.extend_from_slice(&payload);
                 if fin {
                     let token = manager.settings().aria2.token;
@@ -751,7 +751,7 @@ fn add_uri(manager: &Manager, downloads: &Path, params: &[Value]) -> Result<Valu
         }
     }
     let dress = (user_agent.is_some() || referer.is_some() || !headers.is_empty())
-        .then(|| crate::transfer::Dress { user_agent, referer, origin: None, headers });
+        .then_some(crate::transfer::Dress { user_agent, referer, origin: None, headers });
     let connections = option(options, "split")
         .and_then(|s| s.parse::<u32>().ok())
         .map(|n| n.clamp(*crate::settings::CONNECTIONS.start(), *crate::settings::CONNECTIONS.end()))
