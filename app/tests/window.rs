@@ -4,6 +4,7 @@
 mod common;
 
 use common::{Fake, noon, sample};
+use hd_core::categories::{Category, Id};
 use hd_core::manager::Status;
 use egui::accesskit::Role;
 use egui::{Key, Modifiers, Theme, vec2};
@@ -518,6 +519,98 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     assert!(h.state().layout.keep_on_top);
     assert!(h.query_by_label("Finished, 3").is_none());
     assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
+}
+
+/// A right-click near the bottom of a sidebar row: its menu opens at the pointer, as the systems' own do, so the row
+/// stays whole above it, as the mockup draws it (main-categories.png).
+fn right_click_low(h: &mut Harness<'_, App>, label: &str) {
+    let r = h.get_by_label(label).rect();
+    let pos = egui::pos2(r.center().x, r.bottom() - 2.0);
+    h.hover_at(pos);
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() });
+    }
+}
+
+/// The categories under All (§2.1, Part I §21): the six built in, then Other, each with its count; one chosen narrows
+/// the list, and its right-click menu offers Show in Finder (Show in Folder), Edit Category… and New Category….
+#[test]
+fn the_sidebar_groups_are_the_categories_with_their_menu() {
+    let mut results = both("sidebar_category", |h| {
+        h.get_by_label("All Videos, 1").click();
+        h.run_steps(3);
+    });
+    results.extend(both("menu_category", |h| {
+        right_click_low(h, "All Documents, 2");
+        h.run_steps(3);
+    }));
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    for group in ["All Music, 1", "All Videos, 1", "All Pictures, 0", "All Documents, 2", "All Programs, 2", "All Archives, 2", "All Other, 0"] {
+        h.get_by_label(group);
+    }
+    h.get_by_label("All Archives, 2").click();
+    h.run_steps(3);
+    row_named!(h, "photos-2026.zip");
+    assert!(h.query_by_label_contains("report.pdf").is_none(), "Archives shows only its own");
+    assert!(h.state().layout_text().contains("archives"), "the category chosen is remembered");
+    h.get_by_label("All Other, 0").click_secondary();
+    h.run_steps(3);
+    assert!(h.get_by_label(t::CATEGORY_EDIT()).accesskit_node().is_disabled(), "Other has nothing to edit");
+    h.get_by_label(t::CATEGORY_NEW());
+}
+
+/// One's own category in the sidebar (its tag icon) with its hover text; its menu with Edit Category…'s hover text;
+/// and with S31 off, Show in Finder dimmed, its hover text saying why.
+#[test]
+fn ones_own_category_and_the_category_menus_explain_themselves() {
+    let rows = || {
+        let mut rows = sample();
+        let report = rows.iter_mut().find(|r| r.name == "report.pdf").unwrap();
+        report.category = Id::Own("Courses".into());
+        rows
+    };
+    let mut results = SnapshotResults::new();
+    let mut shot = |name: &str, move_finished: bool, setup: &dyn Fn(&mut Harness<'_, App>)| {
+        for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+            let root = hd_core::scratch::Scratch::dir(&format!("hdm-app-window-{name}-{suffix}"));
+            let manager = hd_core::manager::Manager::open(&root.join("data")).unwrap();
+            let mut s = manager.settings();
+            s.save_to = Some("/Users/test/Downloads".into());
+            s.categories.move_finished = move_finished;
+            s.categories.list.push(Category { sites: vec!["learn.example.edu".into()], ..Category::own("Courses") });
+            manager.set_settings(s);
+            hdm_app::list::set_home_for_this_thread(Some("/Users/test".into()));
+            let mut h = harness_of(&Fake::with(rows()), theme, 0.25, |w| w.with_manager(manager));
+            setup(&mut h);
+            picture(&mut h, &format!("main_window/{name}_{}_{suffix}", common::SYSTEM), &mut results);
+        }
+    };
+    shot("hover_category_own", true, &|h| {
+        h.get_by_label("All Courses, 1").click();
+        h.run_steps(3);
+        h.get_by_label("All Courses, 1").hover();
+        h.run_steps(4);
+    });
+    shot("hover_category_edit", true, &|h| {
+        right_click_low(h, "All Courses, 1");
+        h.run_steps(3);
+        h.get_by_label(t::CATEGORY_EDIT()).hover();
+        h.run_steps(4);
+    });
+    let show = if S == System::Mac { t::SHOW_IN_FINDER() } else { t::SHOW_IN_FOLDER() };
+    shot("menu_category_off", false, &|h| {
+        right_click_low(h, "All Documents, 1");
+        h.run_steps(3);
+        h.get_by_label(show).hover();
+        h.run_steps(4);
+    });
+    drop(shot);
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    h.get_by_label("All Documents, 2").click_secondary();
+    h.run_steps(3);
+    assert!(!h.get_by_label(show).accesskit_node().is_disabled(), "with S31 on, Show in Finder acts");
+    drop(results);
 }
 
 #[test]

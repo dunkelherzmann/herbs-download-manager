@@ -122,7 +122,7 @@ fn same_as_ffmpeg(ours: &Path, video: &Path, audio: &Path) {
 fn a_fed_stream_is_joined_from_the_pieces_the_browser_sends() {
     let dir = common::Scratch::new("feed-joined");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let base = fixtures().join("dash-ondemand");
     let (video, audio) = (std::fs::read(base.join("video.mp4")).unwrap(), std::fs::read(base.join("audio.mp4")).unwrap());
     let size = (video.len() + audio.len()) as u64;
@@ -159,7 +159,7 @@ fn a_whole_file_from_a_page_is_kept_as_it_is() {
     // A video the page decrypted itself (WhatsApp Web): its bytes, in pieces, are the file; nothing is joined.
     let dir = common::Scratch::new("feed-whole");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let file: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
     let id = m.add(NewDownload { url: feed::link("file-test-1", Some(file.len() as u64)), folder: dir.join("files"), name: Some("Status.mp4".into()), stream: true, start: true, ..NewDownload::default() });
     for piece in file.chunks(1 << 20) {
@@ -181,7 +181,7 @@ fn a_whole_file_from_a_page_is_kept_as_it_is() {
 fn a_fed_stream_is_never_a_mirror_of_another_download() {
     let dir = common::Scratch::new("feed-own");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let new = |id: &str| NewDownload { url: feed::link(id, Some(10)), folder: dir.join("files"), name: Some("Same Name.mp4".into()), stream: true, ..NewDownload::default() };
     let first = m.add(new("feed-own-1"));
     match m.add_or_mirror(new("feed-own-2")) {
@@ -195,7 +195,7 @@ fn a_fed_stream_is_never_a_mirror_of_another_download() {
 fn a_fed_stream_fails_with_the_browsers_reason_and_stops_taking_pieces_when_paused() {
     let dir = common::Scratch::new("feed-stopped");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let failing = m.add(NewDownload { url: feed::link("feed-test-2", None), folder: dir.join("files"), name: Some("B.mp4".into()), stream: true, start: true, ..NewDownload::default() });
     put("feed-test-2", 0, false, b"not yet joined");
     feed::end("feed-test-2", Some("YouTube refused the stream (403).".into())).unwrap();
@@ -217,7 +217,7 @@ fn a_fed_mp3_sound_is_saved_as_mp3_beside_an_earlier_one() {
     let dir = common::Scratch::new("feed-mp3");
     std::fs::create_dir_all(dir.join("files")).unwrap();
     std::fs::write(dir.join("files/Tone.mp3"), b"an earlier file").unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let base = fixtures().join("mp3-fmp4");
     let id = m.add(NewDownload { url: feed::link("feed-mp3-1", None), folder: dir.join("files"), name: Some("Tone.m4a".into()), stream: true, start: true, ..NewDownload::default() });
     put("feed-mp3-1", 1, true, &std::fs::read(base.join("init.mp4")).unwrap());
@@ -239,7 +239,7 @@ fn a_fed_mp3_sound_is_saved_as_mp3_beside_an_earlier_one() {
 fn a_fed_aac_sound_with_mp3_chosen_is_made_an_mp3() {
     let dir = common::Scratch::new("feed-aac-mp3");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let audio = std::fs::read(fixtures().join("dash-ondemand/audio.mp4")).unwrap();
     let choice = hd_core::media::StreamChoice { mp3: true, ..Default::default() };
     let id = m.add(NewDownload { url: feed::link("feed-aac-mp3-1", None), folder: dir.join("files"), name: Some("Song.m4a".into()), stream: true, start: true, choice: Some(choice), ..NewDownload::default() });
@@ -278,7 +278,7 @@ async fn a_fed_stream_paused_before_it_begins_tells_the_browser_to_stop() {
 fn a_fed_stream_deleted_before_it_begins_tells_the_browser_to_stop() {
     let dir = common::Scratch::new("feed-deleted-early");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { url: feed::link("feed-early-2", None), folder: dir.join("files"), name: Some("D.mp4".into()), stream: true, ..NewDownload::default() });
     assert_eq!(feed::put("feed-early-2", 0, false, b"a piece"), Err(feed::WAITING.into()));
     m.remove(&[id], false);
@@ -291,7 +291,7 @@ fn a_fed_stream_deleted_before_it_begins_tells_the_browser_to_stop() {
 fn a_fed_stream_resumed_after_an_early_pause_takes_pieces_again() {
     let dir = common::Scratch::new("feed-resumed-early");
     std::fs::create_dir_all(dir.join("files")).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { url: feed::link("feed-early-3", None), folder: dir.join("files"), name: Some("E.mp4".into()), stream: true, ..NewDownload::default() });
     m.pause(&[id]);
     m.resume(&[id]);

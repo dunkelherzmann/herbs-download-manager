@@ -3,6 +3,7 @@
 pub mod addflow;
 pub mod names;
 pub mod browser;
+pub mod categories;
 pub mod checksum;
 pub mod cli;
 pub mod control;

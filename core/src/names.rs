@@ -158,3 +158,37 @@ mod tests {
         assert!(fitted.ends_with(".zip"));
     }
 }
+
+/// Moves the file `from` to `to`, never replacing a file at `to` (`AlreadyExists` then, both left as they were): a
+/// hard link and the old name removed, or on another drive (or one without hard links) a copy into a new file, its
+/// date and permissions kept, then the original removed once the copy is whole.
+pub fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => std::fs::remove_file(from).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => {
+            let meta = std::fs::metadata(from)?;
+            let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+            let copied = (|| {
+                let n = std::io::copy(&mut std::fs::File::open(from)?, &mut out)?;
+                if n != meta.len() {
+                    return Err(std::io::Error::other(crate::language::text("error.copyIncomplete")));
+                }
+                out.sync_all()?;
+                if let Ok(t) = meta.modified() {
+                    let _ = out.set_modified(t);
+                }
+                let _ = out.set_permissions(meta.permissions());
+                drop(out);
+                std::fs::remove_file(from)
+            })();
+            if copied.is_err() && from.exists() {
+                // The original is still there: drop the partial copy.
+                let _ = std::fs::remove_file(to);
+            }
+            copied
+        }
+    }
+}

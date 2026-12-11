@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use hd_core::cli;
 use hd_core::control::{self, Request};
-use hd_core::manager::Manager;
 use hd_mock::{MockFile, MockServer, pattern};
 use serde_json::{Value, json};
 
@@ -46,7 +45,7 @@ fn the_command_line_adds_lists_notes_pauses_resumes_and_removes() {
     s.put("/slow.bin", slow);
     s.put("/small.bin", MockFile::new(pattern(1000, 3)));
     let dir = folder("cli");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.use_trash_folder(&dir.join("Trash"));
     assert_eq!(control::send(&dir, &Request { command: "list".into(), ..Default::default() }).unwrap_err(), control::NOT_RUNNING);
     control::serve(&m, dir.join("files")).unwrap();
@@ -119,7 +118,7 @@ fn the_command_line_adds_lists_notes_pauses_resumes_and_removes() {
 #[test]
 fn the_mcp_server_lists_its_tools_and_calls_them() {
     let dir = folder("mcp");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let call = |message: Value| -> Value { serde_json::from_str(&cli::mcp_reply(&message.to_string(), &dir).unwrap()).unwrap() };
 
     let init = call(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -196,7 +195,7 @@ fn the_browser_extension_hands_over_a_download_with_its_cookies() {
     let s = rt.block_on(MockServer::start()).unwrap();
     s.put("/file.bin", MockFile::new(pattern(5000, 9)));
     let dir = folder("native");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let talk = |messages: &[Value]| {
         let mut out = Vec::new();
         assert_eq!(cli::native(&mut framed(messages).as_slice(), &mut out, &dir), 0);
@@ -259,7 +258,7 @@ fn the_in_app_browsers_messages_are_answered_by_the_list_itself() {
     guarded.requires = vec![("cookie".into(), "session=abc".into()), ("referer".into(), "http://127.0.0.1/page".into())];
     s.put("/guarded.bin", guarded);
     let dir = folder("in-app");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
 
     let bare = ask(json!({"command": "add", "urls": [s.url("/guarded.bin")], "check": true}));
@@ -336,7 +335,7 @@ fn a_master_playlist_only_the_browser_may_read_is_downloaded_from_its_text() {
         s.put(&format!("/dm/manifest/{name}"), MockFile::new(std::fs::read(media.join(name)).unwrap()));
     }
     let dir = folder("browser-master");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
     let master = s.url("/dm/manifest/master.m3u8");
     let refused = ask(json!({"command": "add", "urls": [master], "check": true, "stream": true, "name": "dm.mp4"}));
@@ -395,7 +394,7 @@ fn a_manifest_handed_over_with_its_address_keeps_the_browsers_cookies_for_that_s
         r#"<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT6.000S"><Period><AdaptationSet contentType="video" mimeType="video/mp4"><Representation id="video" bandwidth="60000" width="160" height="90"><BaseURL>{video}</BaseURL><SegmentBase indexRange="797-908"><Initialization range="0-796"/></SegmentBase></Representation></AdaptationSet><AdaptationSet contentType="audio" mimeType="audio/mp4"><Representation id="audio" bandwidth="32000"><BaseURL>{audio}</BaseURL><SegmentBase indexRange="728-803"><Initialization range="0-727"/></SegmentBase></Representation></AdaptationSet></Period></MPD>"#
     );
     let dir = folder("browser-tracks");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let ask = |message: Value| control::handle_browser(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
     let added = ask(json!({"command": "add", "urls": [video], "manifest": manifest, "check": true, "stream": true, "name": "tt.mp4",
                           "cookies": "tt_chain_token=secret", "referer": "https://www.tiktok.com/foryou"}));
@@ -423,7 +422,7 @@ fn previews_made_at_once_in_one_process_each_get_their_own() {
         }
     }
     let dir = folder("previews");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let preview = |folder: &str| {
         let r: Request = serde_json::from_value(json!({"command": "preview", "urls": [s.url(&format!("/{folder}/index.m3u8"))]})).unwrap();
         control::handle_browser(&m, &dir.join("files"), &r)
@@ -458,7 +457,7 @@ fn the_check_before_adding_asks_with_the_players_headers() {
         s.put(&format!("/m3u8/s{n}.ts"), token(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
     }
     let dir = folder("player-headers");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
     let bare = ask(json!({"command": "add", "urls": [s.url("/m3u8/abc")], "check": true, "stream": true, "name": "bare.mp4"}));
     assert!(bare.error.as_deref().is_some_and(|e| e.contains("can't download")), "{bare:?}");
@@ -484,7 +483,7 @@ fn the_extension_adds_a_stream_by_its_type_named_after_its_page() {
         s.put(&format!("/clip/s{n}.ts"), MockFile::new(std::fs::read(media.join(format!("s{n}.ts"))).unwrap()));
     }
     let dir = folder("page-stream");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let mut out = Vec::new();
     let message = json!({"command": "add", "urls": [s.url("/clip/play")], "check": true, "queue": true, "stream": true,
@@ -518,7 +517,7 @@ fn a_stream_whose_pieces_want_the_browser_downloads_as_the_browser_asked() {
         s.put(&format!("/guarded/s{n}.ts"), piece);
     }
     let dir = folder("dressed");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let add = |extra: Value| {
         let mut message = json!({"command": "add", "urls": [s.url("/guarded/index.m3u8")], "check": true, "stream": true});
@@ -564,7 +563,7 @@ fn a_stream_whose_player_sent_no_referer_goes_without_one() {
         s.put(&format!("/player/s{n}.ts"), piece);
     }
     let dir = folder("no-referer");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let add = |extra: Value| {
         let mut message = json!({"command": "add", "urls": [s.url("/player/index.m3u8")], "check": true, "stream": true});
@@ -609,7 +608,7 @@ fn a_stream_whose_pieces_want_the_players_fetch_headers_gets_them() {
         s.put(&format!("/cf/s{n}.ts"), piece);
     }
     let dir = folder("fetch-headers");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let add = |extra: Value| {
         let mut message = json!({"command": "add", "urls": [s.url("/cf/index.m3u8")], "check": true, "stream": true, "referer": "", "origin": ""});
@@ -647,7 +646,7 @@ fn a_naming_rules_subfolder_is_made_inside_the_save_folder() {
     let s = rt.block_on(MockServer::start()).unwrap();
     s.put("/song.mp3", MockFile::new(pattern(3000, 4)));
     let dir = folder("subfolder");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let mut out = Vec::new();
     let message = json!({"command": "add", "urls": [s.url("/song.mp3")], "check": true, "name": "Band - Song.mp3",
@@ -669,7 +668,7 @@ fn a_naming_rules_subfolder_is_made_inside_the_save_folder() {
 fn a_second_launch_asks_the_running_copy_to_show_its_window_with_its_files_and_token() {
     static SHOWN: std::sync::Mutex<Vec<(Vec<String>, Option<String>)>> = std::sync::Mutex::new(Vec::new());
     let dir = folder("show");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     control::serve(&m, dir.join("files")).unwrap();
     let show = Request { command: "show".into(), ..Default::default() };
     assert!(!control::send(&dir, &show).unwrap().ok, "a copy with no window to show says so");
@@ -696,7 +695,7 @@ fn the_browsers_own_download_is_refused_when_the_app_would_get_a_page() {
     s.put("/page.html", login);
     s.put("/file.bin", MockFile::new(pattern(5000, 3)));
     let dir = folder("takeover-page");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let ask = |message: Value| control::handle(&m, &dir.join("files"), &serde_json::from_value::<Request>(message).unwrap());
     let refused = ask(json!({"command": "add", "urls": [s.url("/statement")], "check": true, "takeover": true}));
     assert!(refused.error.as_deref().is_some_and(|e| e.contains("web page")), "{refused:?}");

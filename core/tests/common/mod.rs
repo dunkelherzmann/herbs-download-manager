@@ -40,3 +40,20 @@ impl Drop for Scratch {
         }
     }
 }
+
+/// A `Manager` on `dir` that leaves finished files where they were saved (S31 off), for tests about something other
+/// than categories: with the move on, a finished `.mp4` or `.zip` goes to Videos/ or Archives/ a moment after Finished.
+#[allow(dead_code)]
+pub fn unsorted(dir: &Path) -> hd_core::manager::Manager {
+    unsorted_with(dir, hd_core::transfer::Tuning::default())
+}
+
+/// `unsorted` with the engine's tuning set.
+#[allow(dead_code)]
+pub fn unsorted_with(dir: &Path, tuning: hd_core::transfer::Tuning) -> hd_core::manager::Manager {
+    let m = hd_core::manager::Manager::open_with(dir, tuning).unwrap();
+    let mut s = m.settings();
+    s.categories.move_finished = false;
+    m.set_settings(s);
+    m
+}

@@ -75,7 +75,7 @@ fn a_stream_link_downloads_its_pieces_and_joins_them() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve(&s, "h264-ts", None);
     let dir = folder("vod");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = add(&m, s.url("/h264-ts/index.m3u8"), &dir);
     let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
     assert_eq!(row.name, "h264-ts.mp4", "named after the playlist's folder, as MP4");
@@ -94,7 +94,7 @@ fn a_stream_chosen_as_mkv_is_joined_into_matroska() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve(&s, "h264-ts", None);
     let dir = folder("mkv");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let mkv = Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() });
     let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Rain.mp4".into()),
                                  connections: 4, start: true, choice: mkv, ..NewDownload::default() });
@@ -118,7 +118,7 @@ fn a_whole_mp4_file_chosen_as_mkv_or_its_sound_is_saved_so_once_downloaded() {
     serve(&s, "h264-ts", None);
     let dir = folder("whole");
     let files = dir.join("files");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let directly = |file: &str, mkv: bool, out: &str| {
         let mut j = Joiner::whole(&fixtures().join("progressive").join(file)).unwrap();
         if mkv { j.mkv() } else { j.sound_only() }
@@ -188,7 +188,7 @@ fn a_paused_stream_continues_with_the_pieces_it_has() {
     // Slow pieces: about a second each, so it's paused part way.
     serve(&s, "h264-ts", Some(60_000));
     let dir = folder("pause");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = add(&m, s.url("/h264-ts/index.m3u8"), &dir);
     let parts = dir.join("files/h264-ts.mp4.hdparts");
     let until = Instant::now() + Duration::from_secs(30);
@@ -242,7 +242,7 @@ fn a_live_stream_is_recorded_until_it_ends() {
     };
     s.put("/h264-ts/live.m3u8", playlist(1, false));
     let dir = folder("live");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = add(&m, s.url("/h264-ts/live.m3u8"), &dir);
     let parts = dir.join("files/live.mp4.hdparts");
     let pieces = |n: usize| pieces_in(&parts) >= n;
@@ -270,7 +270,7 @@ fn pausing_a_live_recording_saves_what_it_has() {
     serve(&s, "h264-ts", None);
     s.put("/h264-ts/live.m3u8", MockFile::new(b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\ns0.ts\n#EXTINF:2.0,\ns1.ts\n".to_vec()));
     let dir = folder("live-pause");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = add(&m, s.url("/h264-ts/live.m3u8"), &dir);
     let parts = dir.join("files/live.mp4.hdparts");
     let until = Instant::now() + Duration::from_secs(30);
@@ -293,7 +293,7 @@ fn pausing_a_live_recording_with_mp3_chosen_saves_an_mp3() {
     serve(&s, "h264-ts", None);
     s.put("/h264-ts/live.m3u8", MockFile::new(b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.0,\ns0.ts\n#EXTINF:2.0,\ns1.ts\n".to_vec()));
     let dir = folder("live-pause-mp3");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let choice = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
     let id = m.add(NewDownload { url: s.url("/h264-ts/live.m3u8"), folder: dir.join("files"), name: Some("TEST live.mp4".into()),
                                  connections: 4, start: true, choice, ..NewDownload::default() });
@@ -318,7 +318,7 @@ fn a_protected_stream_is_refused() {
         b"#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n".to_vec(),
     ));
     let dir = folder("drm");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = add(&m, s.url("/drm/index.m3u8"), &dir);
     wait_for(&m, id, "failed", |s| matches!(s, Status::Failed(_)));
     let Status::Failed(reason) = status(&m, id) else { unreachable!() };
@@ -342,7 +342,7 @@ fn a_stream_downloads_the_quality_chosen_for_it_or_in_settings() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve_master(&s);
     let dir = folder("quality");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     // Chosen for it (the extension's picker): the 360p version.
     let chosen = hd_core::media::StreamChoice { quality: Some(480), ..Default::default() };
     let id = m.add(NewDownload { url: s.url("/show/master.m3u8"), folder: dir.join("files"), name: Some("chosen.mp4".into()), connections: 4,
@@ -394,7 +394,7 @@ fn sound_only_downloads_just_the_sound_track() {
     }
     serve(&s, "mp3-ts", None);
     let dir = folder("sound-only");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let sound_only = Some(hd_core::media::StreamChoice { sound_only: true, ..Default::default() });
 
     // A separate sound track: only its pieces, saved as .aac under the stream's name.
@@ -424,7 +424,7 @@ fn mp3_chosen_converts_aac_sound_and_keeps_mp3_sound_as_it_came() {
     serve(&s, "h264-ts", None);
     serve(&s, "mp3-ts", None);
     let dir = folder("mp3-chosen");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let mp3 = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
 
     // AAC sound (§15.9): named .mp3 from the start, and an MP3 once it's finished; no .m4a left beside it.
@@ -472,7 +472,7 @@ fn quitting_while_a_stream_becomes_an_mp3_keeps_its_pieces_and_the_next_launch_f
     let dir = folder("mp3-quit");
     let files = dir.join("files");
     let (mp3, parts) = (files.join("TEST quit.mp3"), files.join("TEST quit.mp3.hdparts"));
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let choice = Some(hd_core::media::StreamChoice { sound_only: true, mp3: true, ..Default::default() });
     let id = m.add(NewDownload { url: s.url("/long/index.m3u8"), folder: files.clone(), name: Some("TEST quit.mp4".into()),
                                  connections: 4, start: true, choice, ..NewDownload::default() });
@@ -500,7 +500,7 @@ fn quitting_while_a_stream_becomes_an_mp3_keeps_its_pieces_and_the_next_launch_f
     drop(m);
 
     // The next launch finishes it, under its own name.
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     wait_for(&m, id, "finished", |s| *s == Status::Finished);
     assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().path.as_deref(), Some(mp3.as_path()));
     assert!(hd_core::media::mp3::is_mp3(&mp3));
@@ -530,7 +530,7 @@ fn a_stream_keeps_the_subtitles_chosen_for_it() {
     serve(&s, "split", None);
     serve(&s, "subs", None);
     let dir = folder("subtitles");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let add = |name: &str, subtitles: &[&str]| {
         let choice = hd_core::media::StreamChoice { subtitles: subtitles.iter().map(|l| l.to_string()).collect(), ..Default::default() };
         let id = m.add(NewDownload { url: s.url("/subs/master.m3u8"), folder: dir.join("files"), name: Some(name.into()), connections: 4,
@@ -552,7 +552,7 @@ fn a_section_downloads_only_the_pieces_that_cover_it() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve(&s, "h264-ts", None);
     let dir = folder("section");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     // Pieces of 2 s each: 0:02–0:04 is the second one alone.
     let choice = hd_core::media::StreamChoice { section: Some((2, 4)), ..Default::default() };
     let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), connections: 4, start: true, choice: Some(choice), ..NewDownload::default() });
@@ -586,7 +586,7 @@ fn a_stream_whose_link_fails_comes_from_its_mirror() {
         bad.update(&format!("/h264-ts/{piece}"), |f| f.requires = vec![("authorization".into(), "Basic nobody".into())]);
     }
     let dir = folder("stream-mirror");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let (link, mirror) = (bad.url("/h264-ts/index.m3u8"), good.url("/h264-ts/index.m3u8"));
     let id = m.add(NewDownload { url: link.clone(), mirrors: vec![mirror.clone()], folder: dir.join("files"), connections: 4, start: true, stream: true, ..NewDownload::default() });
     wait_for(&m, id, "finished", |s| *s == Status::Finished);
@@ -612,7 +612,7 @@ fn a_stream_never_replaces_a_file_under_the_name_it_ends_up_with() {
     for name in ["Rain.mkv", "Tone.mp3"] {
         std::fs::write(files.join(name), b"an earlier file").unwrap();
     }
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let add = |url: &str, name: &str, choice: hd_core::media::StreamChoice| {
         m.add(NewDownload { url: s.url(url), folder: files.clone(), name: Some(name.into()), connections: 4, start: true,
                             choice: Some(choice), ..NewDownload::default() })
@@ -641,7 +641,7 @@ fn two_streams_under_one_name_at_once_make_two_files() {
     serve(&s, "h264-ts", Some(40_000));
     serve(&s, "mp3-ts", Some(40_000));
     let dir = folder("twins");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let add = |url: &str| {
         m.add(NewDownload { url: s.url(url), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 4, start: true,
                             choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
@@ -700,7 +700,7 @@ fn a_restarted_streams_name_is_still_its_own() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve(&s, "h264-ts", Some(20_000));
     let dir = folder("restarted");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let add = || {
         m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), name: Some("Show.mp4".into()), connections: 1, start: true,
                             choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
@@ -726,7 +726,7 @@ fn a_restarted_streams_name_is_still_its_own() {
 fn a_whole_file_added_under_a_name_in_use_keeps_it_until_it_downloads() {
     let dir = folder("whole-name");
     std::fs::write(dir.join("files/f.bin"), b"an earlier file").unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { url: "http://127.0.0.1:9/f.bin".into(), folder: dir.join("files"), name: Some("f.bin".into()), start: false,
                                  ..NewDownload::default() });
     assert_eq!(m.rows().into_iter().find(|r| r.id == id).unwrap().name, "f.bin");
@@ -743,7 +743,7 @@ fn streams_whose_names_differ_only_in_case_get_names_of_their_own() {
     serve(&s, "h264-ts", Some(40_000));
     serve(&s, "mp3-ts", Some(40_000));
     let dir = folder("case-twins");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let add = |url: &str, folder: &str, name: &str, start: bool| {
         m.add(NewDownload { url: s.url(url), folder: dir.join(folder), name: Some(name.into()), connections: 4, start,
                             choice: Some(hd_core::media::StreamChoice { mkv: true, ..Default::default() }), ..NewDownload::default() })
@@ -772,7 +772,7 @@ fn lifting_a_stream_s_speed_limit_wakes_its_pieces() {
     let s = rt.block_on(MockServer::start()).unwrap();
     serve(&s, "h264-ts", None);
     let dir = folder("limit-lifted");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { url: s.url("/h264-ts/index.m3u8"), folder: dir.join("files"), connections: 4, start: false, ..NewDownload::default() });
     m.set_speed_limit(id, Some(1000));
     m.resume(&[id]);
