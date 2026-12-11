@@ -314,9 +314,21 @@ impl Manager {
         // Still in the engine (paused): carries on there.
         let held = self.inner.torrents.runs.lock().unwrap().get(&id).map(|r| r.torrent.clone());
         let mut torrent = match held {
-            Some(t) => {
-                if let Err(e) = engine.resume(&t).await {
-                    return Outcome::Failed(e);
+            Some(mut t) => {
+                match engine.resume(&mut t).await {
+                    // Taken out but not added back, it's dropped: the next start adds it from its `.torrent` file.
+                    Err(e) => {
+                        self.drop_torrent(id, false).await;
+                        return Outcome::Failed(e);
+                    }
+                    // Checked again, the engine counts what it sends anew.
+                    Ok(true) => {
+                        if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+                            run.base += run.last.take().map_or(0, |s| s.uploaded);
+                            run.torrent = t.clone();
+                        }
+                    }
+                    Ok(false) => {}
                 }
                 t
             }
