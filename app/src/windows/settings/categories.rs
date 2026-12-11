@@ -12,7 +12,8 @@ use crate::text::{fill, text};
 use crate::{theme, widgets};
 
 /// The list's box, and the details' label column.
-const LIST_WIDTH: f32 = 180.0;
+/// Wide enough for "Other: stays in ~/Downloads" on one line in Linux's and Windows' wider fonts.
+const LIST_WIDTH: f32 = 200.0;
 const LIST_HEIGHT: f32 = 236.0;
 const DETAIL_LABEL: f32 = 78.0;
 /// The details' fields run to the page's right edge (the mockup's), at least this wide.

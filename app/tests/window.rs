@@ -521,6 +521,18 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
 }
 
+/// A right-click near the bottom of a sidebar row: its menu opens at the pointer, as the systems' own do, so the row
+/// stays whole above it, as the mockup draws it (main-categories.png).
+fn right_click_low(h: &mut Harness<'_, App>, label: &str) {
+    let r = h.get_by_label(label).rect();
+    let pos = egui::pos2(r.center().x, r.bottom() - 2.0);
+    h.hover_at(pos);
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() });
+    }
+}
+
 /// The categories under All (§2.1, Part I §21): the six built in, then Other, each with its count; one chosen narrows
 /// the list, and its right-click menu offers Show in Finder (Show in Folder), Edit Category… and New Category….
 #[test]
@@ -530,7 +542,7 @@ fn the_sidebar_groups_are_the_categories_with_their_menu() {
         h.run_steps(3);
     });
     results.extend(both("menu_category", |h| {
-        h.get_by_label("All Documents, 2").click_secondary();
+        right_click_low(h, "All Documents, 2");
         h.run_steps(3);
     }));
     let mut h = harness(&Fake::with(sample()), Theme::Light);
@@ -581,14 +593,14 @@ fn ones_own_category_and_the_category_menus_explain_themselves() {
         h.run_steps(4);
     });
     shot("hover_category_edit", true, &|h| {
-        h.get_by_label("All Courses, 1").click_secondary();
+        right_click_low(h, "All Courses, 1");
         h.run_steps(3);
         h.get_by_label(t::CATEGORY_EDIT()).hover();
         h.run_steps(4);
     });
     let show = if S == System::Mac { t::SHOW_IN_FINDER() } else { t::SHOW_IN_FOLDER() };
     shot("menu_category_off", false, &|h| {
-        h.get_by_label("All Documents, 1").click_secondary();
+        right_click_low(h, "All Documents, 1");
         h.run_steps(3);
         h.get_by_label(show).hover();
         h.run_steps(4);

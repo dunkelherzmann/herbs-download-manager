@@ -330,6 +330,10 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(REMOVE_CATEGORY).hover();
         h.run_steps(4);
     });
+    both("hover_categories_remove_off", &mut results, Page::Categories, true, |h| {
+        h.get_by_label(REMOVE_CATEGORY).hover();
+        h.run_steps(4);
+    });
     both("hover_categories_sites", &mut results, Page::Categories, true, |h| {
         courses(h);
         h.get_by_label(SITES).hover();
