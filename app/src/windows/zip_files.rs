@@ -19,8 +19,9 @@ use crate::{theme, widgets};
 
 /// The most lines the tree shows before it scrolls, as the torrent's.
 const TREE_LINES: usize = 9;
-/// The height of the place the list comes into while it's read (zip-states.png).
-const READING: f32 = 200.0;
+/// The height of the place the list comes into while it's read (zip-states.png): it fills the window as the list
+/// would, so the buttons sit where they will.
+const READING: f32 = 272.0;
 
 pub struct ZipFiles {
     job: Option<Job<Result<Listing, Unlisted>>>,
@@ -141,7 +142,8 @@ impl ZipFiles {
         let height = files_tree::fitted_height(ui, nodes, folders, TREE_LINES);
         widgets::form_row(ui, &text("torrentWindow.files"), labels, |ui| {
             ui.allocate_ui_with_layout(vec2(width, height + line.y + gap), Layout::top_down(Align::Min), |ui| {
-                widgets::field(ui, egui::TextEdit::singleline(filter).hint_text(text("desktop.zip.filter")).desired_width(width), &text("desktop.zip.filter"))
+                // Half the tree's width, as Finder's and the mockup's search field.
+                widgets::search_field(ui, egui::TextEdit::singleline(filter).hint_text(text("desktop.zip.filter")).desired_width(width / 2.0), &text("desktop.zip.filter"))
                     .on_hover_text(text("desktop.zip.filter.hover"));
                 ui.add_space(gap);
                 changed = files_tree::show(ui, "zip files", nodes, chosen, folders, None, height);

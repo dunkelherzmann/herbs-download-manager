@@ -9,7 +9,7 @@
 {"role": "TextRun", "label": "photos-2026.zip", "x": 146.0, "y": 67.0, "w": 103.4, "h": 16.0},
 {"role": "Label", "label": "2.3 MB unpacked · 10 files", "x": 267.4, "y": 67.0, "w": 147.4, "h": 16.0},
 {"role": "TextRun", "label": "2.3 MB unpacked · 10 files", "x": 267.4, "y": 67.0, "w": 147.4, "h": 16.0},
-{"role": "TextInput", "label": "Filter by name", "x": 120.0, "y": 104.0, "w": 460.0, "h": 26.0},
+{"role": "TextInput", "label": "Filter by name", "x": 120.0, "y": 104.0, "w": 230.0, "h": 26.0},
 {"role": "Label", "label": "Files:", "x": 83.5, "y": 111.0, "w": 28.5, "h": 16.0},
 {"role": "TextRun", "label": "Files:", "x": 83.5, "y": 111.0, "w": 28.4, "h": 16.0},
 {"role": "Label", "label": "Name", "x": 129.0, "y": 150.0, "w": 33.8, "h": 16.0},

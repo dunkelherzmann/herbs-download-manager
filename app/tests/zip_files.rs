@@ -126,12 +126,14 @@ fn form(w: &World, link: &str, theme: Theme) -> Harness<'static, Form> {
     h
 }
 
-/// As the app does: a window whose contents run taller is made taller, once.
+/// As the app does: a window whose contents run taller is made taller.
 fn grow(h: &mut Harness<'_, Form>) {
     h.run_steps(3);
     let overflow = h.state().0.overflow();
     if overflow > 0.5 {
-        h.set_size(hdm_app::windows::new_download::SIZE + vec2(0.0, overflow.ceil()));
+        // From the size it has: it may have been made taller already.
+        let now = h.ctx.content_rect().size();
+        h.set_size(now + vec2(0.0, overflow.ceil()));
         h.run_steps(3);
     }
 }
@@ -268,7 +270,10 @@ fn pictures(results: &mut SnapshotResults, name: &str, w: &World, link: &str, se
             let name = format!("zip/{name}{words}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::check_controls(&h, &name);
-            common::assert_no_overlaps(&h, &name);
+            // A hover text lies over what's under it on purpose.
+            if !name.contains("_hover") {
+                common::assert_no_overlaps(&h, &name);
+            }
             results.extend(h.take_snapshot_results());
         }
     }
@@ -290,5 +295,71 @@ fn new_download_for_a_zip_is_pictured_picking_reading_and_whole() {
     });
     pictures(&mut results, "whole", &w, &w.server.url("/whole/photos-2026.zip"), |h| {
         wait(h, "the server's answer", |nd| nd.whole_zip());
+    });
+}
+
+/// Hovers `node` and waits for its hover text, `words`.
+fn hover_shows(h: &mut Harness<'_, Form>, role: Role, label: &str, words: &str) {
+    h.get_by_role_and_label(role, label).hover();
+    h.run_steps(8);
+    h.get_by_label_contains(words);
+}
+
+/// A hover text up to the key it names, "({return})", which the app fills in.
+fn before_key(words: &str) -> String {
+    words.split(" (").next().unwrap().to_string()
+}
+
+/// As the files-to-pick picture: january and raw closed, raw and the note unticked.
+fn as_pick(h: &mut Harness<'_, Form>) {
+    wait_list(h);
+    tick(h, "raw");
+    tick(h, "notes.txt");
+}
+
+#[test]
+fn new_download_for_a_zip_is_pictured_with_no_file_ticked() {
+    let w = world("pictures-none", true);
+    let mut results = SnapshotResults::new();
+    pictures(&mut results, "none", &w, &w.server.url("/files/photos-2026.zip"), |h| {
+        wait_list(h);
+        tick(h, "photos-2026");
+        h.get_by_label(&text("torrentWindow.noneChosenWhy"));
+    });
+}
+
+#[test]
+fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
+    let w = world("pictures-hover", true);
+    let mut results = SnapshotResults::new();
+    let link = w.server.url("/files/photos-2026.zip");
+    let slow = w.server.url("/slow/photos-2026.zip");
+    pictures(&mut results, "pick_download_hover", &w, &link, |h| {
+        as_pick(h);
+        hover_shows(h, Role::Button, &text("desktop.add.download"), &before_key(&text("desktop.zip.download.hover")));
+    });
+    pictures(&mut results, "pick_filter_hover", &w, &link, |h| {
+        as_pick(h);
+        let words = text("desktop.zip.filter.hover");
+        hover_shows(h, Role::TextInput, &text("desktop.zip.filter"), words.split(':').next_back().unwrap().trim());
+    });
+    pictures(&mut results, "pick_folder_hover", &w, &link, |h| {
+        as_pick(h);
+        let words = hdm_app::text::text_with("torrentWindow.folder.hover", &[("name", "february")]);
+        hover_shows(h, Role::CheckBox, "february", &words);
+    });
+    pictures(&mut results, "reading_download_hover", &w, &slow, |h| {
+        wait(h, "the list to be asked for", |nd| nd.zip_files().is_some_and(|z| z.reading()));
+        hover_shows(h, Role::Button, &text("desktop.add.download"), &before_key(&text("desktop.zip.downloadWhole.hover")));
+    });
+    pictures(&mut results, "reading_add_hover", &w, &slow, |h| {
+        wait(h, "the list to be asked for", |nd| nd.zip_files().is_some_and(|z| z.reading()));
+        hover_shows(h, Role::Button, &text("desktop.add.add"), &text("desktop.zip.addWhole.hover"));
+    });
+    pictures(&mut results, "whole_connections_hover", &w, &w.server.url("/whole/photos-2026.zip"), |h| {
+        wait(h, "the server's answer", |nd| nd.whole_zip());
+        h.get_by_role(Role::ComboBox).hover();
+        h.run_steps(8);
+        h.get_by_label(&text("desktop.zip.oneConnection.hover"));
     });
 }

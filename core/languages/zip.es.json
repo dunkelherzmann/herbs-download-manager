@@ -6,7 +6,7 @@
   "desktop.zip.filter": "Filtrar por nombre",
   "desktop.zip.filter.hover": "Filtrar por nombre: muestra solo los archivos cuyo nombre contiene este texto; las marcas se quedan como están",
   "desktop.zip.oneConnection.hover": "Conexiones: atenuado; este servidor envía un archivo solo de una pieza",
-  "desktop.zip.ownFolder": "Los archivos marcados, descomprimidos en una carpeta con el nombre del zip. Con todos marcados, se guarda el zip mismo.",
+  "desktop.zip.ownFolder": "Los archivos marcados, descomprimidos en una carpeta con el nombre del zip. Con todos marcados, se guarda el propio zip.",
   "desktop.zip.picked.one": "{chosen} de {n} archivo · {size} por descargar",
   "desktop.zip.picked.other": "{chosen} de {n} archivos · {size} por descargar",
   "desktop.zip.reading": "Leyendo la lista de archivos del zip…",

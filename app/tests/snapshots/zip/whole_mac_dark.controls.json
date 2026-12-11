@@ -22,12 +22,13 @@
 {"role": "TextRun", "label": "Size:", "x": 85.5, "y": 270.7, "w": 26.4, "h": 16.0},
 {"role": "Label", "label": "2.3 MB, can't resume", "x": 120.0, "y": 270.7, "w": 118.2, "h": 16.0},
 {"role": "TextRun", "label": "2.3 MB, can't resume", "x": 120.0, "y": 270.7, "w": 118.2, "h": 16.0},
-{"role": "Label", "label": "This server sends the zip only whole, so its files can't be picked: the whole zip is downloaded.", "x": 20.0, "y": 299.7, "w": 517.2, "h": 16.0},
-{"role": "TextRun", "label": "This server sends the zip only whole, so its files can't be picked: the whole zip is downloaded.", "x": 20.0, "y": 299.7, "w": 517.2, "h": 16.0},
-{"role": "CheckBox", "label": "Audio only", "x": 120.0, "y": 347.7, "w": 80.3, "h": 22.0},
-{"role": "Label", "label": "Stream:", "x": 68.5, "y": 350.7, "w": 43.5, "h": 16.0},
-{"role": "TextRun", "label": "Stream:", "x": 68.5, "y": 350.7, "w": 43.4, "h": 16.0},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 393.9, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 393.9, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 393.9, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "This server sends the zip only whole, so its files can't be picked: the whole zip is downloaded.", "x": 120.0, "y": 299.7, "w": 444.3, "h": 32.0},
+{"role": "TextRun", "label": "This server sends the zip only whole, so its files can't be picked: the whole zip is ", "x": 120.0, "y": 299.7, "w": 444.3, "h": 16.0},
+{"role": "TextRun", "label": "downloaded.", "x": 120.0, "y": 315.7, "w": 72.9, "h": 16.0},
+{"role": "CheckBox", "label": "Audio only", "x": 120.0, "y": 349.7, "w": 80.3, "h": 22.0},
+{"role": "Label", "label": "Stream:", "x": 68.5, "y": 352.7, "w": 43.5, "h": 16.0},
+{"role": "TextRun", "label": "Stream:", "x": 68.5, "y": 352.7, "w": 43.4, "h": 16.0},
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 395.9, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 395.9, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 395.9, "w": 84.0, "h": 28.0}
 ]

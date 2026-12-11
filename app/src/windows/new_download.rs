@@ -330,9 +330,11 @@ impl NewDownload {
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| widgets::dim(ui, &self.size_text));
         });
         if whole_zip {
+            // Under Size's value, wrapped at the form's right edge (a wrapping label in a row would start at its left).
             widgets::form_row(ui, "", LABELS, |ui| {
-                ui.set_max_width(width);
-                ui.add(egui::Label::new(egui::RichText::new(text("desktop.zip.wholeOnly")).color(crate::theme::of(ui).secondary)).wrap());
+                ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text("desktop.zip.wholeOnly")).color(crate::theme::of(ui).secondary)).wrap());
+                });
             });
         }
         ui.add_space(gap);
