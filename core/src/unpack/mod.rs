@@ -275,18 +275,25 @@ fn into(set: &Set, options: &Options, temp: &Path, progress: &mut dyn FnMut(u8))
     let shown = read.clone();
     let mut sink = safety::Sink::new(temp.to_path_buf(), size, &options.limits, options.origin, Box::new(move || (shown.get(), size)), progress);
     let src = BufReader::new(src);
-    let result = match set.format {
+    let result = caught(|| match set.format {
         Format::Zip => formats::zip(src, options.password, &mut sink),
         Format::SevenZip => formats::seven(src, options.password, &mut sink),
         Format::Tar(c) => formats::tar(src, c, &mut sink),
         Format::Rar => Err(Failure::Unsupported),
-    };
+    });
     match result {
         // A password that opens nothing shows as damaged data: it's the password when the archive has one.
         Err(Failure::Damaged) if options.password.is_some() && locked(set) => Err(Failure::WrongPassword),
         Err(f) => Err(f),
         Ok(()) => Ok(sink.finish()),
     }
+}
+
+/// A decoder that panics on a malformed archive gives damaged data, so the row doesn't stay "Unpacking" for good, a
+/// wrong password is still told apart and the hidden folder is removed. Caught as the AAC decoder's are: the app's panic
+/// hook writes no crash report for it.
+fn caught(decode: impl FnOnce() -> Result<(), Failure>) -> Result<(), Failure> {
+    crate::media::mp3::catching(decode).unwrap_or(Err(Failure::Damaged))
 }
 
 fn locked(set: &Set) -> bool {
@@ -338,4 +345,16 @@ fn free_name(folder: &Path, name: &str) -> std::io::Result<PathBuf> {
         }
     }
     Err(std::io::Error::other("no free name"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_decoder_that_panics_gives_damaged_data() {
+        assert_eq!(caught(|| panic!("a malformed archive")), Err(Failure::Damaged));
+        assert_eq!(caught(|| Err(Failure::NoSpace)), Err(Failure::NoSpace));
+        assert_eq!(caught(|| Ok(())), Ok(()));
+    }
 }

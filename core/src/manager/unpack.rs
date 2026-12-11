@@ -306,7 +306,7 @@ impl Manager {
                     progress.insert(*m, share);
                 }
             };
-            match unpack_caught(|| unpack::unpack(set, &options, &mut report)) {
+            match unpack::unpack(set, &options, &mut report) {
                 Ok(done) => {
                     // S28 is dimmed, and holds, only while S27 is on. Entries left out live only in the archive, so
                     // it stays then.
@@ -410,21 +410,4 @@ fn torrent_sets(folder: &Path) -> Vec<Set> {
         }
     }
     sets
-}
-
-/// An unpack whose decoder panics on a malformed archive fails as damaged, so its row doesn't stay "Unpacking" for good.
-/// Caught as the AAC decoder's are: the app's panic hook writes no crash report for it.
-fn unpack_caught(f: impl FnOnce() -> Result<unpack::Unpacked, Failure>) -> Result<unpack::Unpacked, Failure> {
-    crate::media::mp3::catching(f).unwrap_or(Err(Failure::Damaged))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_decoder_that_panics_fails_as_damaged() {
-        assert_eq!(unpack_caught(|| panic!("a malformed archive")).err(), Some(Failure::Damaged));
-        assert_eq!(unpack_caught(|| Err(Failure::NoSpace)).err(), Some(Failure::NoSpace));
-    }
 }
