@@ -495,7 +495,7 @@ fun Modifier.clickableRow(onClick: () -> Unit) = this.clickable(onClick = onClic
 
 /** A framed − N + stepper for connections, from 1 to 32 (New Download, the Download screen's tabs). */
 @Composable
-fun Stepper(value: UInt, onChange: (UInt) -> Unit, enabled: Boolean = true) {
+fun Stepper(value: UInt, enabled: Boolean = true, onChange: (UInt) -> Unit) {
     Row(
         Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,

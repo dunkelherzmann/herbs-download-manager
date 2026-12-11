@@ -1,0 +1,141 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import com.herbertcisneros.herbsdownloadmanager.ui.Screen
+import com.herbertcisneros.herbsdownloadmanager.ui.Ui
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The Android halves of three Ghost-Downloader-3 features (mockups design/android/gd3-features): Categories (the
+ * Category chip and its sheet, Settings ▸ Files ▸ Categories, P7–P13), files from inside a zip online (New download's
+ * Files inside, P14–P17) and a proxy per download (Options ▸ Proxy, P18–P21), and auto speed-up's line (P22).
+ * The files are hd-mock's: album.zip (two files, with ranges) and album-whole.zip (no ranges).
+ */
+class Gd3Test : Base() {
+    private fun finished(id: ULong) = waitUntil(60) { model.rows.value.any { it.id == id && it.status.isFinished } }
+    private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
+
+    @Test fun theCategoryChipCountsAndFiltersTheList() {
+        val zip = addDirect("$L/album.zip")
+        val bin = addDirect("$L/sum.bin")
+        finished(zip); finished(bin)
+        waitFor("album.zip"); waitFor("sum.bin")
+        rule.onNodeWithTag("category-chip").performClick()
+        waitFor("All categories")
+        rule.onNodeWithTag("category:all").assertExists()
+        // Each choice says how many downloads it holds; Archives holds the zip, Other the .bin.
+        rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:archives")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("1") and hasAnyAncestor(androidx.compose.ui.test.hasTestTag("category:other")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("category:archives").performClick()
+        waitGone("sum.bin")
+        rule.onNodeWithText("album.zip").assertExists()
+        assertEquals("archives", model.category.value)
+        // The chip reads the category picked; All categories brings the list back.
+        rule.onNodeWithContentDescription("Category: Archives").performClick()
+        rule.onNodeWithTag("category:all").performClick()
+        waitFor("sum.bin")
+        assertEquals(null, model.category.value)
+    }
+
+    @Test fun categoriesInSettingsAddCheckAndDeleteOnesOwn() {
+        rule.runOnUiThread { Ui.last!!.go(Screen.Categories) }
+        waitFor("Auto-categorize downloads")
+        // On by default on Android too: finished files go into their category's folder.
+        assertTrue(model.categories.value.moveFinished)
+        rule.onNodeWithText("Auto-categorize downloads").performClick()
+        waitUntil { !model.categories.value.moveFinished }
+        rule.onNodeWithText("Auto-categorize downloads").performClick()
+        waitUntil { model.categories.value.moveFinished }
+        rule.onNodeWithText("New category").performClick()
+        // Until it has a name nothing else can be filled in.
+        rule.onNodeWithTag("cat-types").assertIsNotEnabled()
+        rule.onNodeWithTag("cat-name").performTextInput("TEST Lectures")
+        rule.onNodeWithTag("cat-types").assertIsEnabled()
+        rule.onNodeWithTag("cat-types").performTextInput("pdf mp4x")
+        // pdf belongs to Documents: said in red and left out; mp4x is kept.
+        waitFor("pdf is already in Documents")
+        val own = model.categories.value.list.single { !it.builtin }
+        assertEquals("TEST Lectures", own.name)
+        assertEquals(listOf("mp4x"), own.types)
+        rule.onNodeWithText("Delete category").performClick()
+        button("Delete").performClick()
+        waitUntil { model.categories.value.list.none { !it.builtin } }
+    }
+
+    private fun newDownload(url: String) {
+        rule.onNodeWithContentDescription("New download").performClick()
+        rule.onNodeWithTag("link").performTextInput(url)
+    }
+
+    @Test fun aZipWithPartsGivesTheFilesPickedUnpacked() {
+        newDownload("$L/album.zip")
+        waitFor("files, as one zip")
+        rule.onNodeWithTag("zip-choose").assertIsEnabled().performClick()
+        waitFor("hello.txt")
+        // Every file starts ticked; untick run.sh and download only hello.txt.
+        rule.onNodeWithTag("file:run.sh").performClick()
+        waitFor("1 of 2 files")
+        rule.onNodeWithTag("zip-download").performClick()
+        waitUntil(60) { model.rows.value.isNotEmpty() && model.rows.value.all { it.status.isFinished } }
+        val files = dl.walkTopDown().filter { it.isFile }.map { it.name }.toList()
+        assertTrue("hello.txt was saved: $files", "hello.txt" in files)
+        assertFalse("run.sh was left out: $files", "run.sh" in files)
+        assertFalse("the zip itself wasn't saved: $files", files.any { it.endsWith(".zip") })
+    }
+
+    @Test fun aZipFromAServerWithoutPartsIsWholeOnly() {
+        newDownload("$L/album-whole.zip")
+        waitFor("Only the whole zip: this server can't send parts of it")
+        rule.onNodeWithTag("zip-choose").assertIsNotEnabled()
+    }
+
+    @Test fun aDownloadsProxyIsChosenAndAChangeWhileItRunsCanBeUndone() {
+        val id = addDirect("$L/slow.bin")
+        waitUntil { model.rows.value.single().status.isRunning }
+        rule.onNodeWithText("slow.bin").performClick()
+        // Auto speed-up's line on Connections.
+        rule.onNodeWithText("Connections").performClick()
+        waitFor("connections")
+        rule.onNodeWithTag("connections-line").assertExists()
+        rule.onNodeWithText("Options").performClick()
+        rule.onNodeWithTag("proxy").assertExists()
+        waitFor("Phone's proxy")
+        rule.onNodeWithTag("proxy").performClick()
+        waitFor("Proxy for this download")
+        rule.onNodeWithTag("proxy:none").performClick()
+        waitFor("Reconnecting without a proxy…")
+        assertEquals("none", model.core.detail(id)?.proxy)
+        button("Undo").performClick()
+        waitUntil { model.core.detail(id)?.proxy == "" }
+        // Manual…: a port out of range is refused in red, nothing is tried.
+        rule.onNodeWithTag("proxy").performClick()
+        rule.onNodeWithTag("proxy:manual").performClick()
+        waitFor("Manual proxy")
+        rule.onNodeWithTag("proxy-host").performTextInput("proxy.example.net")
+        rule.onNodeWithTag("proxy-port").performTextInput("70000")
+        rule.onNodeWithTag("proxy-ok").performClick()
+        waitFor("A port is a number from 1 to 65535")
+        assertEquals("", model.core.detail(id)?.proxy)
+        rule.onNodeWithTag("proxy-port").performTextClearance()
+        rule.onNodeWithTag("proxy-port").performTextInput("3128")
+        rule.onNodeWithTag("proxy-ok").performClick()
+        waitFor("Reconnecting through proxy.example.net:3128…")
+        waitFor("HTTP · proxy.example.net:3128")
+        assertTrue(model.core.detail(id)?.proxy.orEmpty().contains("proxy.example.net:3128"))
+        rule.onNode(hasText("Manual proxy") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+    }
+}

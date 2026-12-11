@@ -508,6 +508,10 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         server.put("/dated.bin", dated);
         // Archives to unpack (§20; Android's UnpackTest): a plain zip, and one whose password is "secret".
         server.put("/album.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip").to_vec()));
+        // The same zip from a server that sends no parts: New download offers only the whole zip (Part I §22).
+        let mut whole = MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip").to_vec());
+        whole.ranges = false;
+        server.put("/album-whole.zip", whole);
         server.put("/locked-aes.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/locked-aes.zip").to_vec()));
         // A zip cut short after its first bytes: its unpack fails (the row's red line).
         server.put("/broken.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip")[..60].to_vec()));
