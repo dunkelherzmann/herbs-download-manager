@@ -565,7 +565,7 @@ impl DownloadWindow {
             ui.end_row();
             ui.label("");
             if self.proxy_bad {
-                ui.label(RichText::new(text("connections.proxy.notAddress")).color(theme::of(ui).danger));
+                ui.add(egui::Label::new(RichText::new(text("connections.proxy.notAddress")).color(theme::of(ui).danger)).wrap());
             } else {
                 widgets::dim(ui, &text("connections.proxy.note"));
             }
