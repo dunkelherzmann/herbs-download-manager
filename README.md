@@ -100,7 +100,8 @@
 - **Delete goes to the Trash,** so a deleted download's files can come back.
 - **A command line and an MCP server**, `hdm`, so scripts and AI assistants can list, add, pause, resume and remove
   downloads while the app runs.
-- **English and Spanish** in the Android app, and a language file anyone can translate and import.
+- **English and Spanish** on every system, and a language file anyone can translate and import (Settings ▸ General
+  on the desktop, Settings ▸ Language on Android).
 
 How each part works is in [SPECIFICATION.md](SPECIFICATION.md); the guide is [HELP.md](HELP.md).
 
@@ -291,8 +292,7 @@ cd android/app && ./gradlew assembleDebug
 > [!IMPORTANT]
 > - **Works today:** the desktop app on macOS, Linux and Windows, with many connections, mirrors, resume, the queue
 >   and scheduler, streams, page scans, the browser extension and `hdm`; the Android app on arm64 phones.
-> - **Partly there:** Keep on Top on Linux needs GNOME; the language files cover the Android app, and the desktop
->   app's texts join them next.
+> - **Partly there:** Keep on Top on Linux needs GNOME.
 > - **Not yet:** Google Play, Safari, and the Firefox extension signed by Mozilla.
 
 Herb's Download Manager is a testing app, shared publicly so others can benefit from it. It is provided as is: no

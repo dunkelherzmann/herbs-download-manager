@@ -78,9 +78,9 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   when a key is used in code but missing from `en.json` or listed there but unused. A built-in language may also have
   area files, `<area>.<code>.json` (`settings.es.json`), which the build adds to its main file, so each window's texts
   can live in a file of their own; Export still saves one whole English file, and a key in two files of a language
-  fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). Today the Android app and
-  the core use it; the desktop app takes its texts through `text(key)` and follows the system's language once every
-  window has moved (until then it stays in English). The browser extension speaks the app's language: `hdm`'s `words`
+  fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). The core, the Android app
+  and the desktop app use it: every desktop text comes from the language files (`desktop-*.<code>.json`), and the
+  desktop speaks the language Settings ▸ General picked, else the system's (Part II §9). The browser extension speaks the app's language: `hdm`'s `words`
   answer gives it every `extension.*` text (the page's button and its pop-up, the right-click menu, the list and the
   Naming Rules page, `extension-*.<code>.json`), and each shows the words the app last gave at once, then the app's
   own, English until it answers; a page's texts carry their key (`data-word`, `data-word-title`, `data-word-label`,
@@ -1302,6 +1302,16 @@ has no Site Logins window: a server's login is asked for when a download needs i
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
   under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
+  Then **Language** (`design/desktop/gd3-features/settings-general-language*.png`): a pop-up of Follow the System
+  (with the language it gives: "Follow the System (English)"), English, Español, then each imported language by its
+  own name, "Imported" at the menu's right; the whole app changes at once, the Mac's menu bar too, and the choice is
+  kept in the data folder's `language` file for the next start. **Remove** beside it is live only for an imported
+  language and asks first ("Remove Deutsch?", Cancel · Remove), then goes back to Follow the System. A line under it
+  says what the choice gives (the system's language; Built in; "Imported · 312 of 340 texts translated, the rest in
+  English"), then how to translate, then **Export English Language File…** (saves the whole English file as
+  "Herb's DM - English.json") and **Import Language File…**, which checks the file (Part I, Languages), picks its
+  language and says in an alert what it did: refused, with the reason, or imported, with the count and, in a box
+  that scrolls, the texts left out since their placeholders differ from English's and the keys the app doesn't have.
 - **Downloads**: S1, S7, S12 and S8, then Archives: S27 and S28, S28 dimmed while S27 is off.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
