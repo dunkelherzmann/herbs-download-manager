@@ -20,6 +20,47 @@ use crate::names;
 /// How many times a password is asked for before the archive stays packed. The caller counts.
 pub const PASSWORD_TRIES: u32 = 3;
 
+/// S27 and S28, kept in `settings.json` under `unpack`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// S27: a finished archive is unpacked into a folder beside it (off by default).
+    pub on: bool,
+    /// S28: what happens to the archive once it was unpacked.
+    pub then: Then,
+}
+
+/// S28: the archive once unpacked. A failed unpack always keeps it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Then {
+    #[default]
+    Stays,
+    /// To the Trash (the system's on the desktop, the app's own on Android), so it can be put back.
+    Trash,
+}
+
+/// Whether a file of this name is an archive Herb's DM knows (a part of a split one too), by its ending.
+pub fn is_archive(name: &str) -> bool {
+    split::kind(name) != split::Kind::NotArchive
+}
+
+/// Removes the hidden folders an unpack of `set` left beside it when the app stopped midway.
+pub fn clear_leftovers(set: &Set) {
+    let folder = set.parts[0].parent().unwrap_or(Path::new("."));
+    let start = format!(".{}.unpacking", names::fit(folder, &set.stem));
+    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rest = name.strip_prefix(&start);
+        // Only the names `temp_folder` makes: ".Photos.unpacking" and ".Photos.unpacking-N".
+        let ours = rest.is_some_and(|r| r.is_empty() || r.strip_prefix('-').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())));
+        if ours && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compression {
     None,

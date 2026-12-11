@@ -66,6 +66,8 @@ pub struct Settings {
     pub torrents: crate::torrent::Settings,
     /// S24: who looks names up (Part I §9.3).
     pub dns: crate::dns::SecureDns,
+    /// S27 and S28: unpacking finished archives (Part I §20).
+    pub unpack: crate::unpack::Settings,
 }
 
 /// S17 and S21: whether a list (sites, file types) names what is left out or the only ones taken over.
@@ -200,6 +202,7 @@ impl Default for Settings {
             updates: Updates::default(),
             torrents: crate::torrent::Settings::default(),
             dns: crate::dns::SecureDns::Off,
+            unpack: crate::unpack::Settings::default(),
         }
     }
 }
