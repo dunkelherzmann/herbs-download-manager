@@ -19,7 +19,7 @@
 {"role": "CheckBox", "label": "Show the download speed", "x": 204.0, "y": 174.0, "w": 190.1, "h": 22.0},
 {"role": "Label", "label": "Status area:", "x": 120.0, "y": 176.8, "w": 76.0, "h": 16.5},
 {"role": "TextRun", "label": "Status area:", "x": 120.0, "y": 176.8, "w": 75.9, "h": 16.5},
-{"role": "Label", "label": "Show the download speed: while anything downloads, the total speed shows beside the status icon (GNOME), or in place of its picture as 2.1, in MB/s (KDE); its hover text gives ↓ 2.1 MB/s in full", "x": 211.0, "y": 207.0, "w": 298.3, "h": 82.5},
+{"role": "Label", "label": "Show the download speed: while anything downloads, the total speed shows beside the status icon (GNOME) or as the icon itself (KDE), as 2.1 MB/s", "x": 211.0, "y": 207.0, "w": 291.8, "h": 66.0},
 {"role": "Button", "label": "Check Now", "x": 354.6, "y": 208.0, "w": 93.7, "h": 28.0},
 {"role": "CheckBox", "label": "Check for updates", "x": 204.0, "y": 210.0, "w": 138.6, "h": 22.0},
 {"role": "Label", "label": "Updates:", "x": 138.5, "y": 212.8, "w": 57.5, "h": 16.5},

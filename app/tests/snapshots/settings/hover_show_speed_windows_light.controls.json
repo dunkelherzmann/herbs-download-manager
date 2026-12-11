@@ -19,7 +19,7 @@
 {"role": "CheckBox", "label": "Show the download speed", "x": 204.0, "y": 174.0, "w": 190.1, "h": 22.0},
 {"role": "Label", "label": "Notification area:", "x": 87.0, "y": 176.8, "w": 109.0, "h": 16.5},
 {"role": "TextRun", "label": "Notification area:", "x": 87.0, "y": 176.8, "w": 108.9, "h": 16.5},
-{"role": "Label", "label": "Show the download speed: while anything downloads, the notification area icon shows the total speed in place of its picture as 2.1, in MB/s; its hover text gives ↓ 2.1 MB/s in full", "x": 211.0, "y": 207.0, "w": 293.8, "h": 66.0},
+{"role": "Label", "label": "Show the download speed: while anything downloads, the notification area icon shows the total speed in MB/s, as 2.1", "x": 211.0, "y": 207.0, "w": 284.3, "h": 49.5},
 {"role": "Button", "label": "Check Now", "x": 354.6, "y": 208.0, "w": 93.7, "h": 28.0},
 {"role": "CheckBox", "label": "Check for updates", "x": 204.0, "y": 210.0, "w": 138.6, "h": 22.0},
 {"role": "Label", "label": "Updates:", "x": 138.5, "y": 212.8, "w": 57.5, "h": 16.5},
