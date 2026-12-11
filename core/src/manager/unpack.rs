@@ -49,6 +49,18 @@ pub(super) struct Unpacks {
     passwords: Mutex<HashMap<u64, String>>,
     /// Wrong passwords given, by download, since Unpack was last asked for.
     wrong: Mutex<HashMap<u64, u32>>,
+    /// Whether a finished torrent's folder holds an archive, by download: its menu asks every time it draws, and a
+    /// torrent can hold thousands of files. Asked again once its folder or finish time differs, or after Unpack.
+    torrent_offers: Mutex<HashMap<u64, (FolderStamp, bool)>>,
+}
+
+/// What a torrent's folder looked like when it was walked: its path, when the download finished and when the folder
+/// itself last changed (a file added, removed or renamed at its top).
+#[derive(Clone, PartialEq, Eq)]
+struct FolderStamp {
+    folder: PathBuf,
+    finished: Option<u64>,
+    changed: Option<std::time::SystemTime>,
 }
 
 /// What one run unpacks.
@@ -83,7 +95,9 @@ impl Manager {
     }
 
     /// Forgets a download's password, its wrong tries and its ask: Unpack, Skip, a success and Restart start afresh.
+    /// Its menu looks at its folder afresh too: what Unpack found there isn't offered from memory.
     pub(super) fn forget_password(&self, id: u64) {
+        self.inner.unpacks.torrent_offers.lock().unwrap().remove(&id);
         self.inner.unpacks.wrong.lock().unwrap().remove(&id);
         self.inner.unpacks.passwords.lock().unwrap().remove(&id);
         self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
@@ -94,13 +108,31 @@ impl Manager {
         if self.inner.unpacks.progress.lock().unwrap().contains_key(&id) {
             return false;
         }
-        let slots = self.inner.slots.lock().unwrap();
-        slots.iter().find(|s| s.entry.id == id).is_some_and(|s| {
+        let (dest, torrent, finished) = {
+            let slots = self.inner.slots.lock().unwrap();
+            let Some(s) = slots.iter().find(|s| s.entry.id == id) else { return false };
             let e = &s.entry;
-            s.running.is_none()
-                && e.status == Status::Finished
-                && e.dest.as_ref().is_some_and(|d| if d.is_dir() { e.torrent.is_some() && !torrent_sets(d).is_empty() } else { d.is_file() && d.file_name().is_some_and(|n| unpack::is_archive(&n.to_string_lossy())) })
-        })
+            if s.running.is_some() || e.status != Status::Finished {
+                return false;
+            }
+            let Some(dest) = e.dest.clone() else { return false };
+            (dest, e.torrent.is_some(), e.finished)
+        };
+        if !dest.is_dir() {
+            return dest.is_file() && dest.file_name().is_some_and(|n| unpack::is_archive(&n.to_string_lossy()));
+        }
+        if !torrent {
+            return false;
+        }
+        let stamp = FolderStamp { changed: std::fs::metadata(&dest).and_then(|m| m.modified()).ok(), folder: dest, finished };
+        if let Some((seen, offer)) = self.inner.unpacks.torrent_offers.lock().unwrap().get(&id)
+            && *seen == stamp
+        {
+            return *offer;
+        }
+        let offer = !torrent_sets(&stamp.folder).is_empty();
+        self.inner.unpacks.torrent_offers.lock().unwrap().insert(id, (stamp, offer));
+        offer
     }
 
     /// Whether an archive is being unpacked (for tests and quitting).
