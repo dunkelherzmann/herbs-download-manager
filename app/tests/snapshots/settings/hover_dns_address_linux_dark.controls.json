@@ -1,11 +1,12 @@
 [
 {"role": "Tab", "label": "General", "x": 22.4, "y": 18.0, "w": 73.7, "h": 26.0},
 {"role": "Tab", "label": "Downloads", "x": 98.1, "y": 18.0, "w": 96.8, "h": 26.0},
-{"role": "Tab", "label": "Connections", "x": 196.9, "y": 18.0, "w": 106.8, "h": 26.0},
-{"role": "Tab", "label": "Queue", "x": 305.7, "y": 18.0, "w": 65.4, "h": 26.0},
-{"role": "Tab", "label": "Streamed Video", "x": 373.1, "y": 18.0, "w": 130.2, "h": 26.0},
-{"role": "Tab", "label": "Browser", "x": 505.3, "y": 18.0, "w": 76.9, "h": 26.0},
-{"role": "Tab", "label": "Torrents", "x": 584.2, "y": 18.0, "w": 77.4, "h": 26.0},
+{"role": "Tab", "label": "Categories", "x": 196.9, "y": 18.0, "w": 95.0, "h": 26.0},
+{"role": "Tab", "label": "Connections", "x": 293.9, "y": 18.0, "w": 106.8, "h": 26.0},
+{"role": "Tab", "label": "Queue", "x": 402.7, "y": 18.0, "w": 65.4, "h": 26.0},
+{"role": "Tab", "label": "Streamed Video", "x": 470.1, "y": 18.0, "w": 130.2, "h": 26.0},
+{"role": "Tab", "label": "Browser", "x": 602.3, "y": 18.0, "w": 76.9, "h": 26.0},
+{"role": "Tab", "label": "Torrents", "x": 681.2, "y": 18.0, "w": 77.4, "h": 26.0},
 {"role": "ComboBox", "label": "Connections per download", "x": 204.0, "y": 76.0, "w": 60.0, "h": 26.0},
 {"role": "Label", "label": "Connections per download:", "x": 20.5, "y": 80.8, "w": 175.5, "h": 16.5},
 {"role": "TextRun", "label": "Connections per download:", "x": 20.5, "y": 80.8, "w": 175.4, "h": 16.5},
@@ -26,9 +27,9 @@
 {"role": "TextRun", "label": "Server limits:", "x": 113.0, "y": 209.2, "w": 82.9, "h": 16.5},
 {"role": "Label", "label": "No server has limited connections", "x": 204.0, "y": 209.2, "w": 217.0, "h": 16.5},
 {"role": "TextRun", "label": "No server has limited connections", "x": 204.0, "y": 209.2, "w": 217.0, "h": 16.5},
-{"role": "Label", "label": "The provider's DNS over HTTPS address; it is checked with one lookup (Enter)", "x": 527.0, "y": 223.5, "w": 128.8, "h": 82.5},
 {"role": "ComboBox", "label": "Secure DNS", "x": 204.0, "y": 238.5, "w": 190.0, "h": 26.0},
 {"role": "Label", "label": "Secure DNS:", "x": 115.0, "y": 243.2, "w": 81.0, "h": 16.5},
 {"role": "TextRun", "label": "Secure DNS:", "x": 115.0, "y": 243.2, "w": 80.9, "h": 16.5},
+{"role": "Label", "label": "The provider's DNS over HTTPS address; it is checked with one lookup (Enter)", "x": 527.0, "y": 256.5, "w": 208.8, "h": 49.5},
 {"role": "TextInput", "label": "Secure DNS address", "x": 204.0, "y": 270.5, "w": 312.0, "h": 26.5}
 ]
