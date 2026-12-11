@@ -9,6 +9,7 @@ pub mod download;
 pub mod settings;
 pub mod new_download;
 pub mod torrent;
+pub mod zip_files;
 
 use std::path::PathBuf;
 

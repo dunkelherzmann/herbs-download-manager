@@ -234,7 +234,19 @@ fn alert_placed(
 
 /// A text field with its border, and the accent ring while it has the keys (egui draws none in light mode).
 pub fn field(ui: &mut Ui, edit: egui::TextEdit<'_>, name: &str) -> Response {
-    let r = ui.add(edit.margin(vec2(6.0, 5.0)));
+    field_in(ui, edit.margin(vec2(6.0, 5.0)), name)
+}
+
+/// A search field: `field` with a magnifier at its right end, its text kept clear of it.
+pub fn search_field(ui: &mut Ui, edit: egui::TextEdit<'_>, name: &str) -> Response {
+    let r = field_in(ui, edit.margin(egui::Margin { left: 6, right: 26, top: 5, bottom: 5 }), name);
+    let glyph = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 14.0, r.rect.center().y), vec2(16.0, 16.0));
+    crate::icons::paint(ui.painter(), glyph, 14.0, crate::icons::Icon::Search, theme::of(ui).secondary);
+    r
+}
+
+fn field_in(ui: &mut Ui, edit: egui::TextEdit<'_>, name: &str) -> Response {
+    let r = ui.add(edit);
     // Its accessible name, read out by VoiceOver, Orca and Narrator.
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name.trim_end_matches(':')));
     let (color, width) = if r.has_focus() { (ui.visuals().selection.bg_fill, 2.0) } else { (theme::of(ui).separator, 1.0) };

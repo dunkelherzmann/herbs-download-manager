@@ -43,6 +43,7 @@ was drawn from, with sources.
 | §15 Streams and page scans | all of it | the extension's list, pages out of sight | Found on this page, pages out of sight |
 | §16 The Android app | | | in-app browser, tabs, History, Favorites, Incognito |
 | §20 Unpacking archives | the readers, split sets, passwords, safety | | |
+| §22 Files from inside a zip online | the list read by range, the pick, fetching and unpacking it | New Download's picker (§5.1) | |
 | §14 Reference apps | the appendix, after Part III | | |
 
 # Part I: Shared core
@@ -1005,6 +1006,26 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   the password and space messages above.
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
+## 22. Files from inside a zip online
+
+- When New Download's link names a `.zip` and its server sends byte ranges, the core reads the zip's end by range
+  (`core/src/unpack/remote.rs`): its end record (zip64 too, a comment after it allowed), then its central directory.
+  The files are its entries that aren't folders; names that would leave the folder, and `__MACOSX`, are left out as
+  §20 leaves them out. The desktop shows them to pick (Part II §5.1). A zip with data before it (a
+  self-extracting one), more than 100,000 entries or a directory over 64 MB can't be listed, and a server that sends
+  the zip only whole can't either: New Download is then as for any file.
+- With every file ticked the zip itself is downloaded, as for any file. With some ticked, the download carries the
+  pick (`Pick`, saved with it): the byte range of each picked file's record (up to the next record, so a data
+  descriptor comes along), the directory's range, and the zip's size and validator. The row reads "photos-2026.zip
+  (4 files)". It fetches the directory again (If-Range: a zip changed since it was listed fails "The zip changed on the
+  server since its files were listed: pick them again"), then the records, into `photos-2026.zip.hdpart`; a pause or a
+  restart goes on from the part's length. Once all are in it writes a smaller zip, the picked records under a
+  directory naming only them, and unpacks it as §20 does, whatever S27 says: the same password question, safety and
+  space rules, "Unpacking 45%" and "Finished · unpacked into photos-2026", into a folder named after the zip (one top
+  folder holding everything is that folder, as in §20). The smaller zip is the app's own and is removed once unpacked.
+- The picked files are unpacked together once all their parts are in, not each as it arrives: one unpack keeps §20's
+  password question, safety rules, resume at launch and the folder settled at the end.
+
 # Part II: Desktop only (Mac, Linux, Windows)
 
 The desktop app's window, toolbar and icons follow AB Download Manager's layout; its menus are in one Main Menu (☰),
@@ -1219,6 +1240,19 @@ dimmed while no file is ticked ("Tick at least one file"), and while a file of t
 named in red under the form (§19 of Part I: a new torrent never writes over a file). When the details can't be had
 ("No peer sent the torrent's details: try again later", "The torrent file is damaged") the panel says so in red under
 the magnet glyph, and only Cancel is left, as the default button.
+
+**A zip** (`design/desktop/gd3-features/zip-pick.svg`, `zip-states.svg`; §22 of Part I): once the server's answer
+names a `.zip` and it sends ranges, the window shows the zip's files in place of Mirrors, Name, Connections and Size.
+While their list is read a framed panel says "Reading the zip's list of files…" over "Only the end of the zip is
+fetched for it", under a spinner; Add and Download stay live and take the whole zip (Download's hover text "Download:
+download the whole zip now, without waiting for its list"). Then: Zip: an archive glyph, its name and "2.3 MB
+unpacked · 10 files"; Files: a **Filter by name** field (it shows only the files whose path holds its text, ignoring
+case; ticks stay as they are) over the torrent's tree, all ticked; "6 of 10 files · 1.1 MB to download"; Save to, the
+folder named after the zip in the chosen folder, with "The ticked files, unpacked into a folder named after the zip.
+With every file ticked, the zip itself is saved." Download and Add are dimmed while no file is ticked ("Tick at least
+one file"). A server that sends the zip only whole shows the usual form with the line "This server sends the zip only
+whole, so its files can't be picked: the whole zip is downloaded." under Size, and Connections dimmed at 1 (hover
+text: "Connections: dimmed; this server sends a file in one piece only"). Proven by `app/tests/zip_files.rs`.
 
 ### 5.2 Add from Clipboard (⇧⌘V, or ⌘V in the main window)
 
