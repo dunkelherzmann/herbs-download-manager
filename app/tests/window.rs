@@ -520,6 +520,33 @@ fn the_sidebar_filters_the_list_and_can_be_hidden() {
     assert!(h.state().layout_text().contains("filter"), "the layout is remembered");
 }
 
+/// The categories under All (§2.1, Part I §21): the six built in, then Other, each with its count; one chosen narrows
+/// the list, and its right-click menu offers Show in Finder (Show in Folder), Edit Category… and New Category….
+#[test]
+fn the_sidebar_groups_are_the_categories_with_their_menu() {
+    let mut results = both("sidebar_category", |h| {
+        h.get_by_label("All Videos, 1").click();
+        h.run_steps(3);
+    });
+    results.extend(both("menu_category", |h| {
+        h.get_by_label("All Documents, 2").click_secondary();
+        h.run_steps(3);
+    }));
+    let mut h = harness(&Fake::with(sample()), Theme::Light);
+    for group in ["All Music, 1", "All Videos, 1", "All Pictures, 0", "All Documents, 2", "All Programs, 2", "All Archives, 2", "All Other, 0"] {
+        h.get_by_label(group);
+    }
+    h.get_by_label("All Archives, 2").click();
+    h.run_steps(3);
+    row_named!(h, "photos-2026.zip");
+    assert!(h.query_by_label_contains("report.pdf").is_none(), "Archives shows only its own");
+    assert!(h.state().layout_text().contains("archives"), "the category chosen is remembered");
+    h.get_by_label("All Other, 0").click_secondary();
+    h.run_steps(3);
+    assert!(h.get_by_label(t::CATEGORY_EDIT()).accesskit_node().is_disabled(), "Other has nothing to edit");
+    h.get_by_label(t::CATEGORY_NEW());
+}
+
 #[test]
 fn every_control_explains_itself_on_hover() {
     let mut results = both("hover_keep_on_top", |h| {

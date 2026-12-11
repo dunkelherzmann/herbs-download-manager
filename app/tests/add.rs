@@ -68,6 +68,8 @@ fn world(name: &str) -> World {
     manager.use_trash_folder(&root.join("Trash"));
     let mut s = manager.settings();
     s.save_to = Some(downloads.display().to_string());
+    // Finished files stay where they were saved: these tests are about adding, not Categories (S31).
+    s.categories.move_finished = false;
     manager.set_settings(s);
     World { _rt: rt, server, manager, downloads, _root: root }
 }

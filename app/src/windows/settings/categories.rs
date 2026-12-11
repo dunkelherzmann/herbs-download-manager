@@ -95,7 +95,21 @@ impl SettingsWindow {
             });
         });
         heading(ui, &text("desktop.settings.categories.heading"));
-        // The chosen one: what was chosen if it's still there, else the first.
+        let chosen = self.settle_chosen().0;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| self.category_list(ui, &chosen, &save_to));
+            ui.add_space(14.0);
+            // Again after the list: its + and − change the list and the choice in this frame.
+            let index = self.settle_chosen().1;
+            ui.vertical(|ui| self.category_details(ui, index, &save_to));
+        });
+        ui.add_space(6.0);
+        ui.add(egui::Label::new(RichText::new(text("desktop.settings.categories.order")).size(11.0).color(p.secondary)).wrap());
+    }
+
+    /// The chosen one, what was chosen if it's still there, else the first, with its place in the list; its fields
+    /// as typed start from it when it changed.
+    fn settle_chosen(&mut self) -> (Id, usize) {
         let ids = self.s.categories.ids();
         let chosen = self.categories.chosen.clone().filter(|c| ids.contains(c) && *c != Id::Other).unwrap_or_else(|| ids[0].clone());
         self.categories.chosen = Some(chosen.clone());
@@ -103,13 +117,7 @@ impl SettingsWindow {
         if self.categories.fields.as_ref().is_none_or(|f| f.id != chosen) {
             self.categories.fields = Some(Fields::of(&self.s.categories.list[index]));
         }
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| self.category_list(ui, &chosen, &save_to));
-            ui.add_space(14.0);
-            ui.vertical(|ui| self.category_details(ui, index, &save_to));
-        });
-        ui.add_space(6.0);
-        ui.add(egui::Label::new(RichText::new(text("desktop.settings.categories.order")).size(11.0).color(p.secondary)).wrap());
+        (chosen, index)
     }
 
     /// The list in the sidebar's order, a new one named in place, "Other: stays in ~/Downloads" at its foot; + and −
@@ -294,7 +302,9 @@ impl SettingsWindow {
             field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, text("desktop.settings.categories.types").trim_end_matches(':')));
             if problem.is_some() {
                 ui.painter().rect_stroke(field.rect, 4.0, egui::Stroke::new(1.5, p.danger), egui::StrokeKind::Inside);
-            } else if field.changed() {
+            }
+            // Judged as typed now: the keystroke that fixes a red field is kept too.
+            if field.changed() && types_problem(&categories, index, &fields.types).is_none() {
                 types = Some(hd_core::settings::file_types(&fields.types));
             }
         });
@@ -325,8 +335,9 @@ impl SettingsWindow {
             field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, text("desktop.settings.categories.sites").trim_end_matches(':')));
             if sites.is_none() {
                 ui.painter().rect_stroke(field.rect, 4.0, egui::Stroke::new(1.5, p.danger), egui::StrokeKind::Inside);
-            } else if field.changed() {
-                kept_sites = sites.clone();
+            }
+            if field.changed() {
+                kept_sites = sites_of(&fields.sites);
             }
         });
         match sites {

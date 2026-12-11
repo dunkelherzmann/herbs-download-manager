@@ -15,6 +15,16 @@ use hdm_app::text::settings as t;
 use hdm_app::windows::settings::{Login, Page, SettingsWindow};
 use hdm_app::system::System;
 use hdm_app::text::fill;
+use hdm_app::text::text;
+use hd_core::categories::{Category, Id};
+
+/// Settings ▸ Categories' labels (§21), as the page names them.
+const MOVE: &str = "Move finished files into their category's folder";
+const TYPES: &str = "File types";
+const SITES: &str = "Websites";
+const ADD_CATEGORY: &str = "Add a category";
+const REMOVE_CATEGORY: &str = "Remove the category";
+const NEW_NAME: &str = "New category's name";
 
 /// The window on its own, as its viewport draws it.
 struct Alone {
@@ -122,6 +132,16 @@ fn both(name: &str, results: &mut SnapshotResults, page: Page, allowed: bool, se
     }
 }
 
+/// Clicks a field, selects what it holds and types `words` over it.
+fn retype(h: &mut Harness<'_, Alone>, label: &str, words: &str) {
+    h.get_by_label(label).click();
+    h.run_steps(2);
+    h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
+    h.run_steps(1);
+    h.get_by_label(label).type_text(words);
+    h.run_steps(2);
+}
+
 fn click(h: &mut Harness<'_, Alone>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(2);
@@ -138,6 +158,7 @@ fn every_page_is_pictured_in_light_and_dark() {
     for (name, p) in [
         ("general", Page::General),
         ("downloads", Page::Downloads),
+        ("categories", Page::Categories),
         ("connections", Page::Connections),
         ("queue", Page::Queue),
         ("streams", Page::Streams),
@@ -270,6 +291,25 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.key_press(egui::Key::Enter);
         h.run_steps(2);
     });
+    // Settings ▸ Categories (§21): one's own category of websites chosen, a type another category has typed (red), a
+    // new one being named in the list, and S31 off with Choose… dimmed.
+    both("categories_own", &mut results, Page::Categories, true, |h| {
+        let w = &mut h.state_mut().window;
+        w.s.categories.list.push(Category { sites: vec!["learn.example.edu".into(), "courses.example.org".into()], ..Category::own("Courses") });
+        w.choose_category(&Id::Own("Courses".into()));
+        h.run_steps(2);
+    });
+    both("categories_taken", &mut results, Page::Categories, true, |h| {
+        h.get_by_label("Videos").click();
+        h.run_steps(2);
+        retype(h, TYPES, "mp4 mkv mov mp3 m4a");
+    });
+    both("categories_naming", &mut results, Page::Categories, true, |h| {
+        click(h, ADD_CATEGORY);
+        h.get_by_label(NEW_NAME).type_text("Podcasts");
+        h.run_steps(2);
+    });
+    both("categories_off", &mut results, Page::Categories, true, |h| click(h, MOVE));
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD()).hover();
         h.run_steps(4);
@@ -359,12 +399,13 @@ fn every_new_control_explains_itself_in_its_hover() {
 }
 
 #[test]
-fn the_seven_pages_are_in_their_row_and_each_shows_its_rows() {
+fn the_eight_pages_are_in_their_row_and_each_shows_its_rows() {
     let m = manager("rows");
     let mut h = alone(&m, Theme::Light);
     let pages: Vec<(Page, Vec<&str>)> = vec![
         (Page::General, vec![t::START(), t::NOTIFICATIONS(), t::CLIPBOARD(), t::UPDATES(), t::NOT_CHECKED()]),
         (Page::Downloads, vec![t::SAVE_TO(), t::WHEN_EXISTS(), t::SERVER_DATE(), t::CHECKSUM_FILES(), "~/Downloads"]),
+        (Page::Categories, vec![t::CATEGORIES_FOLDERS(), MOVE, "Music", "Archives", TYPES, SITES]),
         (Page::Connections, vec![t::PER_DOWNLOAD(), t::PER_SERVER(), t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS()]),
         (Page::Queue, vec![t::AT_ONCE(), t::SCHEDULER(), t::ON(), t::WHEN_DONE(), t::FAILED(), t::RETRY_FAILED(), t::RETRY_UP_TO(), t::RETRY_WAIT()]),
         (Page::Streams, vec![t::QUALITY(), t::SOUND(), t::SUBTITLES()]),
@@ -410,6 +451,33 @@ fn a_tick_is_saved_at_once() {
     assert!(m.settings().watch_clipboard);
     click(&mut h, t::CHECK_UPDATES());
     assert!(!m.settings().updates.check, "on by default, off once clicked");
+}
+
+#[test]
+fn a_category_is_named_in_place_kept_at_once_and_removed_with_minus() {
+    let m = manager("categories");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Categories);
+    assert!(h.get_by_label(REMOVE_CATEGORY).accesskit_node().is_disabled(), "Music is built in");
+    click(&mut h, ADD_CATEGORY);
+    h.get_by_label(NEW_NAME).type_text("Courses");
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(m.settings().categories.list.iter().any(|c| c.name == "Courses"), "kept once named");
+    // A type Music has is refused and turns the field red; one of its own is kept as it's typed.
+    retype(&mut h, TYPES, "mp3");
+    h.get_by_label(&fill(&text("desktop.settings.categories.taken.one"), &[("types", "mp3"), ("other", "Music")]));
+    let courses = |m: &Manager| m.settings().categories.list.into_iter().find(|c| c.name == "Courses").unwrap();
+    assert!(courses(&m).types.is_empty(), "a taken type isn't kept");
+    retype(&mut h, TYPES, "stl gcode");
+    assert_eq!(courses(&m).types, ["stl", "gcode"]);
+    retype(&mut h, SITES, "www.learn.example.edu");
+    assert_eq!(courses(&m).sites, ["learn.example.edu"], "kept as its site");
+    assert!(!h.get_by_label(REMOVE_CATEGORY).accesskit_node().is_disabled(), "one's own can go");
+    click(&mut h, REMOVE_CATEGORY);
+    assert!(!m.settings().categories.list.iter().any(|c| c.name == "Courses"));
+    click(&mut h, MOVE);
+    assert!(!m.settings().categories.move_finished, "S31 is kept at once");
 }
 
 #[test]
