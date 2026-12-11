@@ -101,6 +101,7 @@ async fn a_magnet_link_gets_its_details_from_a_peer_and_finishes() {
     wait_for(&engine, &torrent, "the download to finish", |s| s.finished).await;
     let status = engine.status(&torrent);
     assert_eq!((status.have, status.pieces_have, status.pieces), (505_000, 31, 31));
+    assert_eq!(status.piece_map, vec![true; 31], "the bar has each piece");
     assert!(!engine.set_limit(&mut torrent, None).await.unwrap(), "0 was already no limit");
     for (path, len, s) in FILES {
         assert_file(&into, path, len, s);

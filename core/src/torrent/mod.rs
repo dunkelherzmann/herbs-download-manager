@@ -258,8 +258,23 @@ pub struct Status {
     pub sending: u32,
     pub pieces_have: u32,
     pub pieces: u32,
+    /// Which parts of the torrent it has, for the Download window's bar (`piece_map`); empty when librqbit can't tell.
+    pub piece_map: Vec<bool>,
     /// Per file, in the torrent's order: bytes it has.
     pub file_progress: Vec<u64>,
+}
+
+/// The most parts the Download window's bar is drawn in: one per piece up to this, else runs of pieces.
+pub const MAP_PARTS: usize = 400;
+
+/// The bar's parts: one per piece when there are `parts` or fewer, otherwise `parts` runs of pieces (the last one
+/// shorter), each set once it has every piece in it.
+pub fn piece_map(pieces: usize, parts: usize, has: impl Fn(usize) -> bool) -> Vec<bool> {
+    if pieces == 0 || parts == 0 {
+        return Vec::new();
+    }
+    let run = pieces.div_ceil(parts);
+    (0..pieces.div_ceil(run)).map(|i| (i * run..((i + 1) * run).min(pieces)).all(&has)).collect()
 }
 
 /// One peer of the Peers tab.
@@ -620,6 +635,11 @@ impl Engine {
         let mut chosen: Vec<usize> = torrent.places.chosen().into_iter().collect();
         chosen.sort_unstable();
         let have = stats.file_progress.iter().enumerate().filter(|(i, _)| chosen.contains(i)).map(|(_, b)| b).sum();
+        let api = librqbit::Api::new(self.session.clone(), None);
+        let piece_map = match api.api_dump_haves(torrent.handle.id().into()) {
+            Ok((haves, total)) => piece_map(total as usize, MAP_PARTS, |i| haves.get(i).is_some_and(|b| *b)),
+            Err(_) => Vec::new(),
+        };
         Status {
             state,
             have,
@@ -632,6 +652,7 @@ impl Engine {
             sending,
             pieces_have,
             pieces: torrent.pieces,
+            piece_map,
             file_progress: stats.file_progress,
         }
     }
@@ -850,6 +871,17 @@ mod tests {
     }
 
     #[test]
+    fn the_piece_map_is_one_part_per_piece_or_runs_of_pieces() {
+        assert_eq!(piece_map(3, 400, |i| i != 1), vec![true, false, true]);
+        // 10 pieces in 4 parts: runs of 3, the last of 1; a run counts once it has all of its pieces.
+        assert_eq!(piece_map(10, 4, |i| i < 3 || i == 4 || i == 9), vec![true, false, false, true]);
+        let many = piece_map(3_120, MAP_PARTS, |i| i < 1_204);
+        assert!(many.len() <= MAP_PARTS && many.len() > MAP_PARTS / 2, "{}", many.len());
+        assert_eq!(many.iter().filter(|b| **b).count(), 1_204 / 3_120usize.div_ceil(MAP_PARTS));
+        assert!(piece_map(0, 400, |_| true).is_empty());
+    }
+
+    #[test]
     fn the_status_line_reads_like_the_spec() {
         let s = Status {
             state: State::Running,
@@ -863,6 +895,7 @@ mod tests {
             sending: 3,
             pieces_have: 0,
             pieces: 0,
+            piece_map: vec![],
             file_progress: vec![],
         };
         assert!(status_line(&s).ends_with("14 peers (3 sending)"), "{}", status_line(&s));

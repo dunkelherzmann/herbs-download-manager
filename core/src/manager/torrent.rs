@@ -61,6 +61,9 @@ pub struct TorrentView {
     pub files: Vec<TorrentFile>,
     pub pieces_have: u32,
     pub pieces: u32,
+    /// Which parts of the torrent it has, in order, for the Download window's bar (`torrent::piece_map`); empty
+    /// while it isn't in the engine.
+    pub piece_map: Vec<bool>,
     /// Bytes sent to others over every run.
     pub uploaded: u64,
     /// Uploaded over the chosen files' size.
@@ -679,6 +682,7 @@ impl Manager {
             files,
             pieces_have: status.as_ref().map_or(if finished { details.pieces } else { 0 }, |s| s.pieces_have),
             pieces: details.pieces,
+            piece_map: status.as_ref().map(|s| s.piece_map.clone()).unwrap_or_default(),
             uploaded,
             ratio: if size > 0 { uploaded as f64 / size as f64 } else { 0.0 },
             line: status.as_ref().map(crate::torrent::status_line).unwrap_or_default(),
