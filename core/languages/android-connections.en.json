@@ -46,7 +46,7 @@
   "gd3Ui.proxyTitle": "Proxy for this download",
   "gd3Ui.proxyPhone": "Phone's proxy",
   "gd3Ui.proxyPhoneLine": "The proxy the phone's Wi-Fi or VPN gives, or none",
-  "gd3Ui.proxyNone": "None",
+  "gd3Ui.proxyNone": "No proxy",
   "gd3Ui.proxyNoneLine": "Straight to the server",
   "gd3Ui.proxyManual": "Manual…",
   "gd3Ui.proxyManualLine": "A proxy of your own, for this download only",
