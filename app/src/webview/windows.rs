@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use hd_core::media::played;
@@ -27,6 +27,8 @@ use super::{Backend, Command, Event, Input};
 
 /// How long a closing page keeps its window, so a last line of script sent just before (an ack) still reaches it.
 const FLUSH: Duration = Duration::from_millis(200);
+/// How long the thread sleeps between looks at its windows' messages while no page is open.
+const IDLE: Duration = Duration::from_secs(1);
 
 pub struct Pages {
     commands: Sender<Command>,
@@ -70,10 +72,26 @@ fn run(inbox: Receiver<Command>, events: &Sender<Input>, data: &Path) {
     let mut pages: HashMap<u64, Page> = HashMap::new();
     let mut closing: Vec<(Instant, Page)> = Vec::new();
     let mut msg = MSG::default();
+    sweep(data);
     'run: loop {
+        // With no page open nothing needs its messages dispatched: wait for the driver's next command.
+        let mut next = if pages.is_empty() && closing.is_empty() {
+            match inbox.recv_timeout(IDLE) {
+                Ok(c) => Some(c),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break 'run,
+            }
+        } else {
+            None
+        };
         loop {
-            match inbox.try_recv() {
-                Ok(Command::Open { id, url, scripts, all_frames }) => match open(id, &url, &scripts, all_frames, events, data) {
+            let command = match next.take().map(Ok).unwrap_or_else(|| inbox.try_recv()) {
+                Ok(c) => c,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => break 'run,
+            };
+            match command {
+                Command::Open { id, url, scripts, all_frames } => match open(id, &url, &scripts, all_frames, events, data) {
                     Ok(page) => {
                         pages.insert(id, page);
                     }
@@ -82,20 +100,18 @@ fn run(inbox: Receiver<Command>, events: &Sender<Input>, data: &Path) {
                         let _ = events.send(Input::Event(Event::Closed(id)));
                     }
                 },
-                Ok(Command::Eval { id, js }) => {
+                Command::Eval { id, js } => {
                     if let Some(page) = pages.get(&id) {
                         unsafe {
                             let _ = page.view.ExecuteScript(&HSTRING::from(js), &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))));
                         }
                     }
                 }
-                Ok(Command::Close { id }) => {
+                Command::Close { id } => {
                     if let Some(page) = pages.remove(&id) {
                         closing.push((Instant::now() + FLUSH, page));
                     }
                 }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => break 'run,
             }
         }
         unsafe {
@@ -357,6 +373,19 @@ unsafe fn controller(parent: HWND, folder: &Path) -> windows::core::Result<ICore
         let _ = controller.SetIsVisible(true);
     }
     Ok(controller)
+}
+
+/// Removes the data folders pages of earlier runs left (the app quit or crashed before a closed page's folder went):
+/// each is named after the process that made it, and the data folder is this copy's alone.
+fn sweep(data: &Path) {
+    let mine = format!("page-{}-", std::process::id());
+    let Ok(entries) = std::fs::read_dir(data) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("page-") && !name.starts_with(&mine) && entry.path().is_dir() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn remove_folder(folder: PathBuf) {
