@@ -55,11 +55,12 @@ class UnpackTest : Base() {
         rule.runOnUiThread { Ui.last!!.go(Screen.Settings) }
         waitFor("Unpack archives when they finish")
         // Then the archive is dimmed while unpacking is off.
-        rule.onNodeWithTag("then-archive").performClick()
+        // Settings is taller than the screen: a tap on a row out of sight does nothing, so each is brought into sight.
+        rule.onNodeWithTag("then-archive").inSight().performClick()
         assertTrue(rule.onAllNodes(hasText("Goes to the trash")).fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Unpack archives when they finish").performClick()
+        rule.onNodeWithText("Unpack archives when they finish").inSight().performClick()
         waitUntil { model.settings.value.unpackOn }
-        rule.onNodeWithTag("then-archive").performClick()
+        rule.onNodeWithTag("then-archive").inSight().performClick()
         waitFor("Herb's DM's own trash")
         button("Goes to the trash").performClick()
         waitUntil { model.settings.value.unpackTrash }

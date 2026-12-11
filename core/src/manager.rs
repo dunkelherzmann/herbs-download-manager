@@ -2336,7 +2336,9 @@ impl Manager {
     pub fn detail(&self, id: u64) -> Option<Detail> {
         let slots = self.inner.slots.lock().unwrap();
         let slot = slots.iter().find(|s| s.entry.id == id)?;
-        let row = row(slot);
+        let mut row = row(slot);
+        // As in the list: "Unpacking 45%", or the folder it was unpacked into (§20; Android's Info shows it).
+        self.unpack_row(&mut row, &slot.entry);
         if let Some(r) = &slot.running {
             let p = &r.progress;
             let mut sources = p.sources();

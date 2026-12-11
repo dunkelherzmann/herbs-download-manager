@@ -158,6 +158,7 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     m.answer_password(id, Some("secret".into()));
     wait_text(&m, id, "Finished · unpacked into Album");
     assert!(!row(&m, id).unpack_failed);
+    assert!(m.detail(id).unwrap().row.unpacked.is_some_and(|f| f.ends_with("Album")), "the download's own view says where it went too");
     assert!(m.password_asks().is_empty());
     assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
 
