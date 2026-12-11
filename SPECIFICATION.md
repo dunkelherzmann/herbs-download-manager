@@ -1196,7 +1196,7 @@ where the tree goes says "Getting the torrent's details from peers…" (up to a 
 and Add dimmed. Then it shows Torrent: a magnet glyph, its name, "3.8 GB · 14 files", and Files: the files as a tree
 (Name, Size), as tall as its lines up to 8 and ending on a whole line: folders first with ▸ / ▾ and their size, each
 folder and file with a checkbox and a monochrome icon (a folder, or the file's kind as in the list), all ticked; a folder's box ticks or unticks all it holds and shows a
-dash when only some are ticked. Under the tree: "3.1 GB chosen of 3.8 GB (12 of 14 files)". Save to is the folder the
+dash when only some are ticked. Under the tree: "3.1 GB chosen of 3.8 GB (12 of 14 files)". <!-- humanize: ok --> Save to is the folder the
 torrent's own folder goes in, with a line saying a folder named after the torrent is made there. Download and Add are
 dimmed while no file is ticked ("Tick at least one file"), and while a file of the torrent is already in that folder,
 named in red under the form (§19 of Part I: a new torrent never writes over a file). When the details can't be had
