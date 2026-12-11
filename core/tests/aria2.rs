@@ -266,6 +266,26 @@ fn apps_made_for_aria2_add_and_follow_downloads_with_the_token_only_while_it_is_
         std::thread::sleep(Duration::from_millis(100));
     }
 
+    // Wrong tokens cost one wait per request, not per call: a batch of a thousand is answered at once, every call
+    // refused; more than a thousand calls in one request, or in one multicall, are refused whole.
+    let unauthorized: Vec<Value> = (0..1000).map(|i| json!({"jsonrpc": "2.0", "id": i, "method": "aria2.getVersion"})).collect();
+    let started = Instant::now();
+    let (_, body) = http(port, "localhost", "POST", &Value::Array(unauthorized.clone()).to_string());
+    assert!(started.elapsed() < Duration::from_secs(2), "a refused batch took {:?}", started.elapsed());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v.as_array().map(Vec::len), Some(1000));
+    assert!(v.as_array().unwrap().iter().all(|c| c["error"]["message"] == "Unauthorized"), "{}", &body[..200]);
+    let mut too_many = unauthorized;
+    too_many.push(json!({"jsonrpc": "2.0", "id": "x", "method": "aria2.getVersion"}));
+    let (_, body) = http(port, "localhost", "POST", &Value::Array(too_many).to_string());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["error"]["code"], -32600, "{v}");
+    let calls: Vec<Value> = (0..1001).map(|_| json!({"methodName": "aria2.getVersion", "params": [format!("token:{TOKEN}")]})).collect();
+    let multicall = json!({"jsonrpc": "2.0", "id": "m", "method": "system.multicall", "params": [calls]});
+    let (_, body) = http(port, "localhost", "POST", &multicall.to_string());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["error"]["code"], 1, "{v}");
+
     // A new token: the old one is refused at once.
     s.aria2.token = "OtherToken123456".into();
     m.set_settings(s.clone());

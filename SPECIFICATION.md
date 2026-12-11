@@ -1076,8 +1076,9 @@ Browser add-ons and tools made for aria2 can send their downloads to Herb's DM a
   path, one call or a batch. It listens on 127.0.0.1 and ::1 only, never the network; a request naming another host
   (a web page's name pointed here) is refused, and at most 32 connections are answered at once. Every call carries
   `token:SECRET` first, as aria2's `--rpc-secret` asks, compared in constant time, or it gets aria2's "Unauthorized"
-  error after a short wait; the token is never logged or sent back. `system.listMethods` and
-  `system.listNotifications` need none (as in aria2), and each of `system.multicall`'s calls carries its own.
+  error after a short wait (one per request, however many of its calls fail); the token is never logged or sent
+  back. `system.listMethods` and `system.listNotifications` need none (as in aria2), and each of
+  `system.multicall`'s calls carries its own. A request holds at most 1,000 calls, as a batch or in one multicall.
   Answers allow any page's script to read them (AriaNg runs in one): they need the token anyway.
 - Calls: `aria2.addUri` (several links of one file become one download with mirrors; options `dir`, a full path,
   made if need be, else S1; `out`, the name, made safe; `header`, one line or a list, where a Cookie is the site's

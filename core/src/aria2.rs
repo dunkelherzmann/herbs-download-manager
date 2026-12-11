@@ -8,6 +8,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::cell::Cell;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,6 +33,8 @@ const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_HEAD: usize = 32 * 1024;
 /// Connections answered at once; more are closed at once (a flood can't take the app's threads).
 const MAX_CONNECTIONS: usize = 32;
+/// The most calls one request holds, in a batch or a system.multicall: far more than any app made for aria2 sends.
+const MAX_CALLS: usize = 1000;
 
 /// One open connection's place among MAX_CONNECTIONS, given back when dropped.
 struct Place(Arc<AtomicUsize>);
@@ -292,8 +295,11 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Request, u16> {
     if length > MAX_BODY {
         return Err(413);
     }
-    r.body = vec![0; length];
-    reader.read_exact(&mut r.body).map_err(|_| 400u16)?;
+    // Memory follows the bytes that arrive, not the length a request claims.
+    reader.by_ref().take(length as u64).read_to_end(&mut r.body).map_err(|_| 400u16)?;
+    if r.body.len() < length {
+        return Err(400);
+    }
     Ok(r)
 }
 
@@ -478,12 +484,18 @@ fn fault(message: impl Into<String>) -> Fault {
 
 /// Answers a request's body: one call or a batch (a JSON array), as JSON-RPC 2.0. `token` is S35.
 pub fn answer(manager: &Manager, downloads: &Path, token: &str, body: &[u8]) -> Vec<u8> {
+    let refused = Cell::new(false);
     let reply = match serde_json::from_slice::<Value>(body) {
         Err(_) => error_reply(Value::Null, (-32700, "Parse error.".into())),
-        Ok(Value::Array(calls)) if calls.is_empty() => error_reply(Value::Null, (-32600, "Invalid Request.".into())),
-        Ok(Value::Array(calls)) => Value::Array(calls.iter().map(|c| one(manager, downloads, token, c)).collect()),
-        Ok(call) => one(manager, downloads, token, &call),
+        Ok(Value::Array(calls)) if calls.is_empty() || calls.len() > MAX_CALLS => error_reply(Value::Null, (-32600, "Invalid Request.".into())),
+        Ok(Value::Array(calls)) => Value::Array(calls.iter().map(|c| one(manager, downloads, token, c, &refused)).collect()),
+        Ok(call) => one(manager, downloads, token, &call, &refused),
     };
+    // A wrong guess costs time, so trying many takes long; once per request, so a batch of them can't hold a
+    // connection for hours.
+    if refused.get() {
+        std::thread::sleep(Duration::from_millis(100));
+    }
     serde_json::to_vec(&reply).unwrap_or_default()
 }
 
@@ -491,7 +503,7 @@ fn error_reply(id: Value, (code, message): Fault) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-fn one(manager: &Manager, downloads: &Path, token: &str, call: &Value) -> Value {
+fn one(manager: &Manager, downloads: &Path, token: &str, call: &Value, refused: &Cell<bool>) -> Value {
     let id = call.get("id").cloned().unwrap_or(Value::Null);
     let Some(method) = call.get("method").and_then(Value::as_str) else { return error_reply(id, (-32600, "Invalid Request.".into())) };
     let params = match call.get("params") {
@@ -499,7 +511,7 @@ fn one(manager: &Manager, downloads: &Path, token: &str, call: &Value) -> Value 
         Some(Value::Array(p)) => p.clone(),
         Some(_) => return error_reply(id, (-32602, "Invalid params.".into())),
     };
-    match call_method(manager, downloads, token, method, params) {
+    match call_method(manager, downloads, token, method, params, refused) {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
         Err(f) => error_reply(id, f),
     }
@@ -510,13 +522,16 @@ fn same_token(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-fn call_method(manager: &Manager, downloads: &Path, token: &str, method: &str, mut params: Vec<Value>) -> Result<Value, Fault> {
+fn call_method(manager: &Manager, downloads: &Path, token: &str, method: &str, mut params: Vec<Value>, refused: &Cell<bool>) -> Result<Value, Fault> {
     match method {
         // As aria2: these two need no token (they say nothing about the downloads), and multicall's calls carry their own.
         "system.listMethods" => return Ok(json!(METHODS)),
         "system.listNotifications" => return Ok(json!([])),
         "system.multicall" => {
             let Some(Value::Array(calls)) = params.first() else { return Err(fault("system.multicall takes a list of calls.")) };
+            if calls.len() > MAX_CALLS {
+                return Err(fault(format!("At most {MAX_CALLS} calls in one system.multicall.")));
+            }
             let results = calls
                 .iter()
                 .map(|c| {
@@ -528,7 +543,7 @@ fn call_method(manager: &Manager, downloads: &Path, token: &str, method: &str, m
                     let result = if name == "system.multicall" {
                         Err(fault("Recursive system.multicall forbidden."))
                     } else {
-                        call_method(manager, downloads, token, name, inner)
+                        call_method(manager, downloads, token, name, inner, refused)
                     };
                     match result {
                         Ok(v) => json!([v]),
@@ -542,8 +557,7 @@ fn call_method(manager: &Manager, downloads: &Path, token: &str, method: &str, m
     }
     let given = params.first().and_then(Value::as_str).and_then(|t| t.strip_prefix("token:"));
     if token.is_empty() || !given.is_some_and(|g| same_token(g, token)) {
-        // A wrong guess costs time, so trying many takes long.
-        std::thread::sleep(Duration::from_millis(100));
+        refused.set(true);
         return Err(fault("Unauthorized"));
     }
     params.remove(0);
