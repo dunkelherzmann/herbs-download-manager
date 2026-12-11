@@ -1,1 +1,0 @@
-- [x] 2026-12-11: **Torrents: the core's tests didn't check how many peers are sending, or the pieces held when librqbit gives no map.** *Found in testing* (cargo-mutants after #391: 7 missed in `Engine::status`). Both now sit in small functions (`sending`, `pieces_held`) with tests of their own; no fault in what they do.
