@@ -13,6 +13,8 @@ use hd_core::torrent::AfterFinish;
 use hd_core::settings::{TakeoverMode, WhenFileExists};
 use hdm_app::text::settings as t;
 use hdm_app::windows::settings::{Login, Page, SettingsWindow};
+use hdm_app::system::System;
+use hdm_app::text::fill;
 
 /// The window on its own, as its viewport draws it.
 struct Alone {
@@ -145,6 +147,14 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_role_and_label(Role::ComboBox, "After a torrent finishes").click();
         h.run_steps(2);
         h.get_by_label(t::AFTER_UNTIL_STOPPED).hover();
+        h.run_steps(4);
+    });
+    // S27 on and the Then the archive menu open (S28), the Trash's hover text beside it; off, it is dimmed (downloads).
+    both("hover_archive_menu", &mut results, Page::Downloads, true, |h| {
+        click(h, t::UNPACK_ARCHIVES);
+        h.get_by_role_and_label(Role::ComboBox, "Then the archive").click();
+        h.run_steps(2);
+        h.get_by_label(&fill(t::ARCHIVE_TRASH, &[("trash", System::CURRENT.trash())])).hover();
         h.run_steps(4);
     });
     both("general_test_copy", &mut results, Page::General, false, |_| {});
@@ -702,4 +712,18 @@ fn secure_dns_is_saved_at_once_and_custom_only_once_its_address_answers() {
     let h = alone_with(&m, Theme::Light, true, Page::Connections);
     h.get_by_label(t::DNS_ADDRESS);
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Secure DNS").accesskit_node().value().as_deref(), Some(t::DNS_CUSTOM));
+}
+
+#[test]
+fn unpack_archives_saves_and_dims_then_the_archive_while_off() {
+    let m = manager("unpack");
+    let mut h = alone_with(&m, Theme::Light, true, Page::Downloads);
+    assert!(h.get_by_role_and_label(Role::ComboBox, "Then the archive").accesskit_node().is_disabled(), "off by default");
+    click(&mut h, t::UNPACK_ARCHIVES);
+    assert!(m.settings().unpack.on);
+    h.get_by_role_and_label(Role::ComboBox, "Then the archive").click();
+    h.run_steps(2);
+    h.get_by_label(&fill(t::ARCHIVE_TRASH, &[("trash", System::CURRENT.trash())])).click();
+    h.run_steps(2);
+    assert_eq!(m.settings().unpack.then, hd_core::unpack::Then::Trash);
 }
