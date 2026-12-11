@@ -31,6 +31,10 @@ try {
     $sum = ((Select-String -Path $mockOut -Pattern '^sha256').Line -split ' ')[2]
     if (-not $sum) { Write-Error "features.ps1: hd-mock's sha256 line has no checksum" -ErrorAction Continue; exit 2 }
     $env:HD_DATA_DIR = Join-Path $work 'data'
+    # The scenario's steps read the app's English words: the test copy speaks English whatever the system's language
+    # (Settings' pick, kept in its data folder; this Spanish Windows failed 9 features, 2026-12-11).
+    New-Item -ItemType Directory -Force $env:HD_DATA_DIR | Out-Null
+    Set-Content -Path (Join-Path $env:HD_DATA_DIR 'language') -Value 'en' -NoNewline
     $env:HD_DOWNLOADS_DIR = Join-Path $work 'dl'
     $report = Join-Path $work 'report.txt'
     $exe = if ($env:APP) { $env:APP } else { Join-Path $target 'debug\herbs-download-manager.exe' }
