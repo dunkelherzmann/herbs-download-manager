@@ -1,0 +1,20 @@
+[
+{"role": "Tab", "label": "General", "x": 22.3, "y": 18.0, "w": 73.7, "h": 26.0},
+{"role": "Tab", "label": "Descargas", "x": 98.0, "y": 18.0, "w": 93.4, "h": 26.0},
+{"role": "Tab", "label": "Conexiones", "x": 193.5, "y": 18.0, "w": 101.2, "h": 26.0},
+{"role": "Tab", "label": "Cola", "x": 296.7, "y": 18.0, "w": 51.1, "h": 26.0},
+{"role": "Tab", "label": "Video en transmisión", "x": 349.8, "y": 18.0, "w": 164.7, "h": 26.0},
+{"role": "Tab", "label": "Navegador", "x": 516.6, "y": 18.0, "w": 95.7, "h": 26.0},
+{"role": "Tab", "label": "Torrents", "x": 614.2, "y": 18.0, "w": 77.4, "h": 26.0},
+{"role": "ComboBox", "label": "Cuando un torrent termina", "x": 240.0, "y": 76.0, "w": 235.0, "h": 26.0},
+{"role": "Label", "label": "Cuando un torrent termina:", "x": 60.0, "y": 80.8, "w": 172.0, "h": 16.5},
+{"role": "TextRun", "label": "Cuando un torrent termina:", "x": 60.0, "y": 80.8, "w": 171.9, "h": 16.5},
+{"role": "TextInput", "label": "Límite de velocidad de subida", "x": 323.5, "y": 108.0, "w": 60.0, "h": 26.5},
+{"role": "ComboBox", "label": "Unidad del límite de velocidad de subida", "x": 391.5, "y": 108.2, "w": 70.0, "h": 26.0},
+{"role": "CheckBox", "label": "Limitar a", "x": 240.0, "y": 110.0, "w": 75.5, "h": 22.0},
+{"role": "Label", "label": "Límite de velocidad de subida:", "x": 38.5, "y": 112.8, "w": 193.5, "h": 16.5},
+{"role": "TextRun", "label": "Límite de velocidad de subida:", "x": 38.5, "y": 112.8, "w": 193.4, "h": 16.5},
+{"role": "TextRun", "label": "500", "x": 329.5, "y": 113.0, "w": 25.0, "h": 16.5},
+{"role": "Label", "label": "Los torrents se descargan dentro del límite de velocidad de la página Conexiones.", "x": 240.0, "y": 146.8, "w": 425.5, "h": 13.5},
+{"role": "TextRun", "label": "Los torrents se descargan dentro del límite de velocidad de la página Conexiones.", "x": 240.0, "y": 146.8, "w": 425.5, "h": 13.5}
+]
