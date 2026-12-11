@@ -35,8 +35,7 @@ echo $$ > "$lock/pid"
 # The phone settings tests change for a test (Base.setForTest; the phone is Herbert's own): each test puts its own back,
 # and the values from before the run are kept in a file on the Mac until the run ends. A run killed before its end left
 # its file, and the next run puts those values back first. Each line: tool, namespace, key, value ("null": unset).
-kept_list="settings secure immersive_mode_confirmations
-device_config device_idle min_time_to_alarm"
+kept_list="settings secure immersive_mode_confirmations"
 kept="$HDM_CACHE/test-app-kept-$(adb get-serialno 2>/dev/null | tr -d '\r')"
 put_back() {
     [ -f "$kept" ] || return 0
@@ -139,6 +138,9 @@ tests = fails = 0
 for f in glob.glob(sys.argv[1] + "/**/*.xml", recursive=True):
     for case in ET.parse(f).getroot().iter("testcase"):
         tests += 1
+        # A skipped test (an assumption, such as the doze test's alarm clock due) is named, so a pass isn't read as it.
+        if case.find("skipped") is not None:
+            print(f"SKIP {case.get('classname').split('.')[-1]}.{case.get('name')}")
         for bad in list(case.iter("failure")) + list(case.iter("error")):
             fails += 1
             print(f"FAIL {case.get('classname').split('.')[-1]}.{case.get('name')}")

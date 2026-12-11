@@ -128,7 +128,25 @@ class ScheduleAlarmTest : Base() {
         waitUntil(10) { alarmLine() == null }
     }
 
+    /**
+     * The next alarm clock (any app's: `dumpsys alarm`'s "Next wake from idle") when it is within min_time_to_alarm
+     * (an hour on the Pixel), as "com.google.android.deskclock in 42 min"; null otherwise. Android won't doze deeply
+     * that close to one, and on Android 16 the shell can't lower the constant (device_config's allowlist).
+     */
+    private fun alarmClockTooSoon(): String? {
+        val next = Regex("""Next wake from idle: Alarm\{\S+ type \d+ origWhen -?\d+ whenElapsed (\d+) ([^}\s]+)\}""")
+            .find(shell("dumpsys alarm")) ?: return null
+        val min = Regex("""min_time_to_alarm=\+?(\S+)""").find(shell("dumpsys deviceidle"))?.groupValues?.get(1) ?: return null
+        val unit = mapOf("d" to 86_400_000L, "h" to 3_600_000L, "m" to 60_000L, "s" to 1_000L, "ms" to 1L)
+        val minMs = Regex("""(\d+)(ms|d|h|m|s)""").findAll(min).sumOf { it.groupValues[1].toLong() * unit.getValue(it.groupValues[2]) }
+        val left = next.groupValues[1].toLong() - android.os.SystemClock.elapsedRealtime()
+        return if (left < minMs) "${next.groupValues[2]} in ${left / 60_000} min" else null
+    }
+
     @Test fun eTheQueueStartsAtItsMinuteWhileThePhoneDozes() {
+        // The phone's own Clock alarm, due within the hour, kept it from dozing (the main guard at 4b0976b, 2026-12-11):
+        // no test can doze then, so it is skipped and says why.
+        alarmClockTooSoon()?.let { org.junit.Assume.assumeTrue("Android won't doze deeply this close to an alarm clock: $it", false) }
         allowExact()
         ScheduleAlarms.follow(model)
         val now = System.currentTimeMillis()
@@ -139,21 +157,11 @@ class ScheduleAlarmTest : Base() {
         model.setSettings(model.settings.value.copy(scheduleStart = start.toUInt(), scheduleStop = null))
         waitUntil(10) { alarmLine()?.let(::exact) == true }
         assertFalse(model.core.queueRunning())
-        // Android won't doze deeply within min_time_to_alarm (an hour on the Pixel) of the next alarm clock, so the
-        // phone's own Clock alarm, due soon, kept it at INACTIVE (the main guard at 4b0976b, 2026-12-11): it is 0 here.
-        // An alarm clock of the test's own, half an hour on, stands in for one: the step meets it on every run.
-        setForTest("device_config", "device_idle", "min_time_to_alarm", "0")
-        waitUntil(10) { Regex("""min_time_to_alarm=(\S+)""").find(shell("dumpsys deviceidle"))?.groupValues?.get(1) == "0" }
-        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
-        val clock = android.app.PendingIntent.getBroadcast(ctx, 7, Intent("hdm.test.alarm-clock").setPackage(ctx.packageName),
-            android.app.PendingIntent.FLAG_IMMUTABLE)
         try {
-            am.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 30 * 60_000, null), clock)
             shell("dumpsys battery unplug")
             assertTrue(shell("dumpsys deviceidle force-idle"), shell("dumpsys deviceidle get deep").trim() == "IDLE")
             waitUntil(150) { ScheduleAlarms.firedAt >= target }
         } finally {
-            am.cancel(clock)
             shell("dumpsys deviceidle unforce")
             shell("dumpsys battery reset")
         }
