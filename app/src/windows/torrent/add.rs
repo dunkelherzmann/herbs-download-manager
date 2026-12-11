@@ -158,6 +158,8 @@ impl TorrentAdd {
                     }
                 });
             });
+            // Free space between the note and the buttons, as torrent-add.png has, so Add's hover text covers none of it.
+            ui.add_space(24.0);
             return;
         }
         // Waiting for the details, or none came: a framed panel where the tree goes says so (torrent-add-magnet.png).

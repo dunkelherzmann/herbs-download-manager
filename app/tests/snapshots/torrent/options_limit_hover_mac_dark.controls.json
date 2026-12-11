@@ -19,6 +19,6 @@
 {"role": "TextRun", "label": "Speed limit:", "x": 77.5, "y": 158.0, "w": 65.4, "h": 16.0},
 {"role": "TextRun", "label": "500", "x": 229.3, "y": 158.0, "w": 24.3, "h": 16.0},
 {"role": "Label", "label": "Speed limit: the most this torrent downloads at; the speed limit on Settings' Connections page still holds for all downloads together", "x": 160.0, "y": 188.0, "w": 294.8, "h": 48.0},
-{"role": "Label", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 194.0, "w": 454.9, "h": 16.0},
-{"role": "TextRun", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 194.0, "w": 454.9, "h": 16.0}
+{"role": "Label", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 254.0, "w": 454.9, "h": 16.0},
+{"role": "TextRun", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 254.0, "w": 454.9, "h": 16.0}
 ]

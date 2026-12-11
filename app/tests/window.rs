@@ -1179,6 +1179,10 @@ fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
         let (fake, _sintel) = torrent_fake();
         let mut h = harness(&fake, theme);
+        // Tall enough for the whole menu under the row, as main-torrent.png draws it (a short window pushes it up over
+        // the row, as any system's menu does).
+        h.set_size(vec2(hdm_app::FIRST_SIZE[0], hdm_app::FIRST_SIZE[1] + 160.0));
+        h.run_steps(3);
         row_named!(h, "Sintel.mkv").click_secondary();
         h.run_steps(4);
         h.get_by_label(t::STOP_SHARING).hover();

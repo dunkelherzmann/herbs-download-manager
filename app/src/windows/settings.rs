@@ -732,7 +732,9 @@ impl SettingsWindow {
 
     /// S25 and S26: what a finished torrent does, and the most torrents send.
     fn torrents(&mut self, ui: &mut Ui) {
+        let mut menu_top = ui.cursor().top();
         row(ui, t::AFTER_FINISH, |ui| {
+            menu_top = ui.cursor().top();
             let mut index = AFTER.iter().position(|a| a.2 == self.s.torrents.after_finish).unwrap_or(1);
             let before = index;
             egui::ComboBox::from_id_salt("after-finish")
@@ -765,6 +767,12 @@ impl SettingsWindow {
             let color = theme::of(ui).secondary;
             ui.label(RichText::new(t::UPLOAD_LIMIT_HELP).size(11.0).color(color));
         });
+        // The page is short, and the window as tall as its page: room under the field for its open menu and a choice's
+        // hover text, so the menu opens below the field and the hover covers none of it (as the mockup draws them).
+        let room = menu_top + ui.spacing().interact_size.y + AFTER.len() as f32 * 24.0 + 90.0;
+        if ui.cursor().top() < room {
+            ui.add_space(room - ui.cursor().top());
+        }
     }
 
     fn browser(&mut self, ui: &mut Ui) {

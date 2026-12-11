@@ -18,6 +18,6 @@
 {"role": "Label", "label": "Límite:", "x": 106.0, "y": 158.0, "w": 37.0, "h": 16.0},
 {"role": "TextRun", "label": "Límite:", "x": 106.0, "y": 158.0, "w": 36.9, "h": 16.0},
 {"role": "TextRun", "label": "500", "x": 235.9, "y": 158.0, "w": 24.3, "h": 16.0},
-{"role": "Label", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 194.0, "w": 455.6, "h": 16.0},
-{"role": "TextRun", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 194.0, "w": 455.6, "h": 16.0}
+{"role": "Label", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 254.0, "w": 455.6, "h": 16.0},
+{"role": "TextRun", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 254.0, "w": 455.6, "h": 16.0}
 ]

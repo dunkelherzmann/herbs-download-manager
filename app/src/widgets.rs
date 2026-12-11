@@ -337,7 +337,8 @@ pub fn sort_mark(ui: &mut Ui, ascending: bool, color: Color32) {
 /// A list's frame, filling `height`, with no lines down the list inside it (each title gets its own, `title_lines`).
 pub fn framed(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     let p = theme::of(ui);
-    egui::Frame::new().stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
+    // On the list colour, as the main list is, so the rows' stripes show against it on every system.
+    egui::Frame::new().fill(p.content).stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
         ui.set_min_size(vec2(ui.available_width(), height - 2.0));
         ui.set_max_height(height - 2.0);
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;

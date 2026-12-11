@@ -719,7 +719,7 @@ impl Manager {
             }
             _ if te.uploaded > 0 => {
                 let size = row.size.unwrap_or(0).max(1);
-                let ratio = format!("{:.1}", te.uploaded as f64 / size as f64);
+                let ratio = format!("{:.1}", te.uploaded as f64 / size as f64).replace('.', &crate::language::text("number.decimal"));
                 row.status_text = crate::language::text_with("torrent.shared", &[("ratio", &ratio)]);
             }
             _ => {}

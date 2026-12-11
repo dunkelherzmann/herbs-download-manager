@@ -177,6 +177,16 @@ fn close_folder(h: &mut Harness<'_, Alone>, folder: &str) {
     h.run_steps(2);
 }
 
+/// A torrent's folder under the home folder reads with / between its folders on every system, as "~/Downloads"
+/// does (Windows once showed "~/Downloads\\Blender Open Movies").
+#[test]
+fn a_folder_under_home_reads_with_one_separator() {
+    let home = PathBuf::from("/Users/test");
+    let folder = home.join("Downloads").join("Blender Open Movies");
+    assert_eq!(hdm_app::list::tilde(&folder, Some(&home)), "~/Downloads/Blender Open Movies");
+    assert_eq!(hdm_app::list::tilde(&home, Some(&home)), "~");
+}
+
 #[test]
 fn each_torrent_tab_is_pictured_in_light_and_dark() {
     let mut results = SnapshotResults::new();

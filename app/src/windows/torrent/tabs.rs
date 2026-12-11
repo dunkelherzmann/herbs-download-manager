@@ -45,7 +45,7 @@ pub fn info(ui: &mut Ui, d: &Detail, view: &TorrentView, now: i64) {
     let count = plural("torrentWindow.chosenOf", files.len() as u64, &[("chosen", &chosen.len().to_string())]);
     let size = text_with("torrentWindow.sizeChosen", &[("size", &format::bytes(picked)), ("total", &format::bytes(total)), ("count", &count)]);
     let pieces = text_with("torrentWindow.piecesOf", &[("have", &grouped(view.pieces_have as u64)), ("total", &grouped(view.pieces as u64))]);
-    let shared = text_with("torrentWindow.sharedRatio", &[("bytes", &format::bytes(view.uploaded)), ("ratio", &format!("{:.2}", view.ratio))]);
+    let shared = text_with("torrentWindow.sharedRatio", &[("bytes", &format::bytes(view.uploaded)), ("ratio", &decimal(format!("{:.2}", view.ratio)))]);
     let secondary = theme::of(ui).secondary;
     egui::Grid::new("torrent info").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         let plain = |ui: &mut Ui, label: &str, value: &str, dim: bool| {
@@ -76,7 +76,7 @@ pub fn info(ui: &mut Ui, d: &Detail, view: &TorrentView, now: i64) {
 
 /// Stop Sharing's hover text, with what the row will read.
 pub fn stop_hover(view: &TorrentView) -> String {
-    text_with("torrentWindow.stopSharing.hover", &[("ratio", &format!("{:.1}", view.ratio))])
+    text_with("torrentWindow.stopSharing.hover", &[("ratio", &decimal(format!("{:.1}", view.ratio)))])
 }
 
 /// Files: the tree with each line's progress; ticking or unticking applies at once. Returns the files chosen when
@@ -160,7 +160,13 @@ fn table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f3
     let left = ui.cursor().left();
     let mut band = egui::Rect::NOTHING;
     let mut drawn = Vec::new();
-    let mut t = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false);
+    // The stripes reach the frame's line, never over it (`widgets::framed`'s margin is 4 by 1), and the table
+    // scrolls (with room for its bar) only when its rows don't all fit, so the stripes run to the frame.
+    let spacing = ui.spacing().item_spacing.y;
+    let scrolls = (rows.len() + 1) as f32 * (24.0 + spacing) - spacing > ui.available_height() + 0.5;
+    ui.set_clip_rect(ui.max_rect().expand2(egui::vec2(4.0, 1.0)).intersect(ui.clip_rect()));
+    ui.spacing_mut().scroll.fade.strength = 0.0;
+    let mut t = TableBuilder::new(ui).id_salt(id).striped(true).auto_shrink(false).vscroll(scrolls);
     for i in 0..N {
         t = t.column(if i + 1 == N { Column::remainder() } else { Column::exact(width * widths[i]) });
     }
@@ -189,6 +195,11 @@ fn table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths: &[f3
         }
     });
     widgets::title_lines(ui, left, &drawn, band, 1);
+}
+
+/// A number with the language's decimal mark ("0,32" in Spanish), as sizes have it.
+fn decimal(n: String) -> String {
+    n.replace('.', &text("number.decimal"))
 }
 
 /// Stop Sharing in place of Pause while a finished torrent shares.

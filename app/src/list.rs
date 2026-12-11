@@ -142,11 +142,12 @@ fn month(m: u32) -> String {
     }
 }
 
-/// A folder as the Mac shows it: the home folder as ~.
+/// A folder as the Mac shows it: the home folder as ~, and / between the folders under it on every system (never
+/// "~/Downloads\\Movies" on Windows).
 pub fn tilde(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => format!("~/{}", rest.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join("/")),
         None => path.display().to_string(),
     }
 }

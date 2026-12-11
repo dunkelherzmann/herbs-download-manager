@@ -83,6 +83,8 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
         child.set_clip_rect(ui.max_rect().expand2(vec2(4.0, 1.0)).intersect(ui.clip_rect()));
         // Scrolling (and room for its bar) only when the lines don't all fit, so the stripes run to the frame.
         let scrolls = shown.len() as f32 * pitch - spacing > whole - pitch + 0.5;
+        // No fade at the bottom: the last whole line shows in full, as a list's lines do in the system's own lists.
+        child.spacing_mut().scroll.fade.strength = 0.0;
         let mut table = TableBuilder::new(&mut child).id_salt(id).striped(true).auto_shrink(false).vscroll(scrolls).cell_layout(Layout::left_to_right(Align::Center));
         let size_width = 84.0;
         let bar_width = if progress.is_some() { 170.0 } else { 0.0 };
@@ -113,6 +115,8 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                     let n = line.node;
                     let all = n.files.iter().all(|i| set.contains(i));
                     let some = n.files.iter().any(|i| set.contains(i));
+                    // Nothing of it chosen: its name and size in grey, as the mockups draw a skipped file.
+                    let ink = (!some).then_some(p.secondary);
                     body.row(LINE, |mut row| {
                         row.col(|ui| {
                             ui.add_space(4.0 + line.depth as f32 * INDENT);
@@ -148,10 +152,10 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                             let icon = if n.file.is_none() { Icon::Folder } else { Icon::of_kind(FileKind::of(&n.name)) };
                             let (glyph, _) = ui.allocate_exact_size(vec2(18.0, LINE), Sense::hover());
                             icons::paint(ui.painter(), glyph, 15.0, icon, p.secondary);
-                            ui.add(egui::Label::new(&label).truncate().selectable(false)).on_hover_text(&label);
+                            ui.add(egui::Label::new(inked(&label, ink)).truncate().selectable(false)).on_hover_text(&label);
                         });
                         row.col(|ui| {
-                            ui.add(egui::Label::new(format::bytes(n.size)).selectable(false));
+                            ui.add(egui::Label::new(inked(&format::bytes(n.size), ink)).selectable(false));
                         });
                         if let Some(have) = progress {
                             row.col(|ui| progress_cell(ui, n, &set, have));
@@ -167,6 +171,12 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
         folders.closed.insert(path);
     }
     changed
+}
+
+/// A line's words, in `ink` when given (a skipped file's grey), else in the text's own colour.
+fn inked(words: &str, ink: Option<egui::Color32>) -> RichText {
+    let t = RichText::new(words);
+    if let Some(c) = ink { t.color(c) } else { t }
 }
 
 /// ▸ or ▾ before a folder: closes or opens it.

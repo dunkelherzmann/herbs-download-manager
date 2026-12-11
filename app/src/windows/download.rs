@@ -486,6 +486,10 @@ impl DownloadWindow {
             if torrent {
                 self.speed_limit_row(ui, finished, label_color, &text("torrentWindow.speedLimit.hover"));
                 ui.end_row();
+                // The note well under the row (86 below it in torrent-options.png), clear of the limit's hover text.
+                ui.label("");
+                ui.allocate_space(vec2(0.0, 50.0));
+                ui.end_row();
                 ui.label("");
                 super::torrent::tabs::no_checksum(ui);
                 ui.end_row();
