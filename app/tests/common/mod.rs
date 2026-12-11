@@ -151,6 +151,8 @@ pub struct State {
     pub queue_done: Option<hd_core::schedule::WhenDone>,
     /// Settings ▸ Show a notification when a download finishes (S9) turned off.
     pub quiet: bool,
+    /// Settings ▸ Show the download speed (S30) off.
+    pub no_speed: bool,
     /// The round of retries the queue waits for (§11.2), and each waiting download's status hover.
     pub retry: Option<hd_core::manager::RetryRound>,
     pub retry_hovers: std::collections::HashMap<u64, String>,
@@ -219,6 +221,9 @@ impl Engine for Fake {
     }
     fn notify_when_finished(&self) -> bool {
         !self.0.lock().unwrap().quiet
+    }
+    fn show_speed(&self) -> bool {
+        !self.0.lock().unwrap().no_speed
     }
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         self.0.lock().unwrap().queue_done.take()

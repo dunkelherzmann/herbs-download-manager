@@ -46,6 +46,10 @@ pub trait Desktop {
     /// Downloads started together all stopped, and S9 is on: one notice for them, `title` and `body` from
     /// `Batches`; a click brings the window back.
     fn summary(&mut self, _title: &str, _body: &str) {}
+    /// The total download speed where the app lives while its window is away (S30, Part II §2): on the Dock icon,
+    /// on the status area's or notification area's icon. `None` puts the app's own icon back. Asked once a second
+    /// while anything downloads and S30 is on.
+    fn speed(&mut self, _speed: Option<&Speed>) {}
     /// True where a window can't be hidden, only closed (Wayland): closing it closes it for real, the app runs on
     /// without one (`away`), and Show opens a new one.
     fn closes_for_real(&self) -> bool {
@@ -68,6 +72,121 @@ impl Desktop for Plain {
     fn keep_awake(&mut self, _: bool) {}
     fn finished(&mut self, _: &Row) {}
     fn failed(&mut self, _: &Row, _: &str) {}
+}
+
+/// What the speed shows (S30): the total of every running download, and how many run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Speed {
+    pub bytes_per_second: u64,
+    pub downloading: usize,
+}
+
+impl Speed {
+    /// What `rows` give, none when nothing runs.
+    pub fn of(rows: &[Row]) -> Option<Speed> {
+        let running: Vec<&Row> = rows.iter().filter(|r| r.status.is_running()).collect();
+        (!running.is_empty()).then(|| Speed { bytes_per_second: running.iter().map(|r| r.speed).sum(), downloading: running.len() })
+    }
+
+    /// The Dock's label: "↓ 2.1 MB/s".
+    pub fn label(&self) -> String {
+        format!("↓ {}/s", hd_core::format::bytes(self.bytes_per_second))
+    }
+
+    /// The status icon's label on GNOME: "2.1 MB/s".
+    pub fn short_label(&self) -> String {
+        format!("{}/s", hd_core::format::bytes(self.bytes_per_second))
+    }
+
+    /// The icon's hover text: "Herb's Download Manager · ↓ 2.1 MB/s · 2 downloading".
+    pub fn tip(&self) -> String {
+        hd_core::language::plural("desktop.main.speedTip", self.downloading as u64, &[("app", crate::APP_NAME), ("speed", &self.short_label())])
+    }
+
+    /// The number the icon is drawn as, in MB/s: one decimal under 10 ("2.1"), whole from 10 ("12"), 999 at most.
+    pub fn number(&self) -> String {
+        let tenths = (self.bytes_per_second as f64 / 100_000.0).round() as u64;
+        if tenths < 100 {
+            format!("{}{}{}", tenths / 10, hd_core::language::text("number.decimal"), tenths % 10)
+        } else {
+            ((self.bytes_per_second as f64 / 1_000_000.0).round() as u64).min(999).to_string()
+        }
+    }
+}
+
+/// The app icon's blue, behind the icon's number.
+const SPEED_BLUE: [u8; 3] = [0x2f, 0x6f, 0xd6];
+
+/// A 4×7 pixel font made for a 16 px icon (design/desktop/gd3-features P7): each digit 4 pixels wide, the decimal
+/// point 1, the decimal comma 2.
+fn pixel_glyph(c: char) -> &'static [&'static str; 7] {
+    match c {
+        '0' => &["0110", "1001", "1011", "1101", "1001", "1001", "0110"],
+        '1' => &["0010", "0110", "0010", "0010", "0010", "0010", "0111"],
+        '2' => &["0110", "1001", "0001", "0010", "0100", "1000", "1111"],
+        '3' => &["1110", "0001", "0001", "0110", "0001", "0001", "1110"],
+        '4' => &["0010", "0110", "1010", "1010", "1111", "0010", "0010"],
+        '5' => &["1111", "1000", "1110", "0001", "0001", "1001", "0110"],
+        '6' => &["0110", "1000", "1000", "1110", "1001", "1001", "0110"],
+        '7' => &["1111", "0001", "0010", "0010", "0100", "0100", "0100"],
+        '8' => &["0110", "1001", "1001", "0110", "1001", "1001", "0110"],
+        '9' => &["0110", "1001", "1001", "0111", "0001", "0001", "0110"],
+        ',' => &["00", "00", "00", "00", "00", "01", "10"],
+        _ => &["0", "0", "0", "0", "0", "0", "1"],
+    }
+}
+
+/// The icon drawn as `number` (`Speed::number`), `size` pixels square, RGBA row by row: white pixel digits on the
+/// app icon's blue, in a square with rounded corners. The digits are centred; from 32 px on, each of their pixels
+/// is drawn 2×2 (3×3 from 48), so they keep their share of the icon at 200% and above.
+pub fn speed_picture(number: &str, size: u32) -> Vec<u8> {
+    let n = size as i64;
+    let mut out = vec![0u8; (n * n * 4) as usize];
+    let radius = n as f64 * 0.2;
+    for y in 0..n {
+        for x in 0..n {
+            // Coverage of the rounded square at this pixel, sampled 4×4, so its corners are smooth.
+            let mut inside = 0;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let (px, py) = (x as f64 + (sx as f64 + 0.5) / 4.0, y as f64 + (sy as f64 + 0.5) / 4.0);
+                    let cx = px.clamp(radius, n as f64 - radius);
+                    let cy = py.clamp(radius, n as f64 - radius);
+                    if (px - cx).powi(2) + (py - cy).powi(2) <= radius * radius {
+                        inside += 1;
+                    }
+                }
+            }
+            let at = ((y * n + x) * 4) as usize;
+            out[at..at + 3].copy_from_slice(&SPEED_BLUE);
+            out[at + 3] = (inside * 255 / 16) as u8;
+        }
+    }
+    let scale = (n / 16).max(1);
+    let glyphs: Vec<&[&str; 7]> = number.chars().map(pixel_glyph).collect();
+    let width = glyphs.iter().map(|g| g[0].len() as i64).sum::<i64>() + glyphs.len().saturating_sub(1) as i64;
+    let mut left = (n - width * scale) / 2;
+    let top = (n - 7 * scale) / 2;
+    for glyph in glyphs {
+        for (row, bits) in glyph.iter().enumerate() {
+            for (col, bit) in bits.bytes().enumerate() {
+                if bit != b'1' {
+                    continue;
+                }
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let (x, y) = (left + col as i64 * scale + dx, top + row as i64 * scale + dy);
+                        if (0..n).contains(&x) && (0..n).contains(&y) {
+                            let at = ((y * n + x) * 4) as usize;
+                            out[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
+                        }
+                    }
+                }
+            }
+        }
+        left += (glyph[0].len() as i64 + 1) * scale;
+    }
+    out
 }
 
 /// What a look at the list announces (S9).

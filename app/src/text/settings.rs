@@ -39,6 +39,12 @@ crate::texts! {
     OPEN_AT_LOGIN_FAILED = "desktop.settings.openAtLoginFailed";
     NOTIFICATIONS = "desktop.settings.notifications";
     CLIPBOARD = "desktop.settings.clipboard";
+    #[cfg(target_os = "macos")]
+    SPEED_PLACE = "desktop.settings.speedPlace.mac";
+    #[cfg(target_os = "windows")]
+    SPEED_PLACE = "desktop.settings.speedPlace.windows";
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    SPEED_PLACE = "desktop.settings.speedPlace.linux";
     UPDATES = "desktop.settings.updates";
     CHECK_UPDATES = "desktop.settings.checkUpdates";
     CHECK_UPDATES_HOVER = "desktop.settings.checkUpdates.hover";
@@ -120,6 +126,13 @@ crate::texts! {
     CHECKSUM_FILES_HOVER = "desktop.settings.checksumFiles.hover";
     WATCH_CLIPBOARD = "desktop.settings.watchClipboard";
     WATCH_CLIPBOARD_HOVER = "desktop.settings.watchClipboard.hover";
+    SHOW_SPEED = "desktop.settings.showSpeed";
+    #[cfg(target_os = "macos")]
+    SHOW_SPEED_HOVER = "desktop.settings.showSpeed.hover.mac";
+    #[cfg(target_os = "windows")]
+    SHOW_SPEED_HOVER = "desktop.settings.showSpeed.hover.windows";
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    SHOW_SPEED_HOVER = "desktop.settings.showSpeed.hover.linux";
 
     PER_DOWNLOAD = "desktop.settings.perDownload";
     PER_DOWNLOAD_HOVER = "desktop.settings.perDownload.hover";

@@ -110,6 +110,9 @@ impl Desktop for Native {
     fn language_changed(&mut self) {
         mac::app_menu();
     }
+    fn speed(&mut self, speed: Option<&crate::desktop::Speed>) {
+        mac::dock_speed(speed.map(|s| s.label()).as_deref());
+    }
     fn keep_awake(&mut self, downloading: bool) {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
         let info = NSProcessInfo::processInfo();
@@ -241,6 +244,56 @@ mod mac {
                 types.as_ptr(),
             );
         }
+    }
+
+    /// The speed as a dark label across the Dock icon's lower edge, the Dock tile's own drawing (not the red badge,
+    /// which means "look at me"); `None` gives the tile back its icon.
+    pub fn dock_speed(label: Option<&str>) {
+        use objc2_app_kit::{NSBox, NSBoxType, NSColor, NSFont, NSImageView, NSTextAlignment, NSTextField, NSTitlePosition, NSView};
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let app = NSApplication::sharedApplication(mtm);
+        let tile = app.dockTile();
+        let (Some(label), Some(icon)) = (label, app.applicationIconImage()) else {
+            tile.setContentView(None);
+            tile.display();
+            return;
+        };
+        let size = tile.size();
+        let (w, h) = (size.width, size.height);
+        let whole = NSRect::new(NSPoint::new(0.0, 0.0), size);
+        let view = NSView::initWithFrame(mtm.alloc(), whole);
+        let picture = NSImageView::imageViewWithImage(&icon, mtm);
+        picture.setFrame(whole);
+        view.addSubview(&picture);
+        let text = NSTextField::labelWithString(&NSString::from_str(label), mtm);
+        text.setTextColor(Some(&NSColor::whiteColor()));
+        text.setAlignment(NSTextAlignment::Center);
+        let (pad, mut font) = (h * 0.07, h * 0.17);
+        loop {
+            text.setFont(Some(&NSFont::boldSystemFontOfSize(font)));
+            text.sizeToFit();
+            if text.frame().size.width + 2.0 * pad <= w || font <= h * 0.1 {
+                break;
+            }
+            font -= 1.0;
+        }
+        let fits = text.frame().size;
+        let (bw, bh) = ((fits.width + 2.0 * pad).min(w), fits.height + h * 0.04);
+        let pill = NSBox::initWithFrame(mtm.alloc(), NSRect::new(NSPoint::new((w - bw) / 2.0, h * 0.03), NSSize::new(bw, bh)));
+        pill.setBoxType(NSBoxType::Custom);
+        pill.setTitlePosition(NSTitlePosition::NoTitle);
+        pill.setBorderWidth(0.0);
+        pill.setCornerRadius(bh / 2.0);
+        pill.setFillColor(&NSColor::colorWithWhite_alpha(0.12, 0.87));
+        pill.setContentViewMargins(NSSize::new(0.0, 0.0));
+        let inside = NSView::initWithFrame(mtm.alloc(), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(bw, bh)));
+        text.setFrame(NSRect::new(NSPoint::new((bw - fits.width) / 2.0, (bh - fits.height) / 2.0), fits));
+        inside.addSubview(&text);
+        pill.setContentView(Some(&inside));
+        view.addSubview(&pill);
+        tile.setContentView(Some(&view));
+        tile.display();
     }
 
     pub fn float_over_full_screen(on: bool) {
@@ -390,6 +443,9 @@ impl Desktop for Native {
     fn language_changed(&mut self) {
         self.linux.relabel();
     }
+    fn speed(&mut self, speed: Option<&crate::desktop::Speed>) {
+        self.linux.speed(speed.copied());
+    }
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
     }
@@ -439,6 +495,8 @@ mod linux {
     #[derive(Default)]
     pub struct State {
         icon: Option<ksni::blocking::Handle<Icon>>,
+        /// What the icon shows while anything downloads (S30), kept for an icon made later.
+        speed: Option<crate::desktop::Speed>,
         /// The desktop's promise not to suspend, and the connection that holds it (closing it lets go too).
         inhibited: Option<(Connection, OwnedObjectPath)>,
         /// How the last Keep on Top went, set by its thread.
@@ -457,7 +515,8 @@ mod linux {
         pub fn icon(&mut self, on: bool) {
             if on && self.icon.is_none() {
                 // The Flatpak may not own the item's usual bus name: the item goes by its connection's own name.
-                match (Icon { pictures: pictures() }).disable_dbus_name(true).spawn() {
+                let icon = Icon { pictures: pictures(), speed: self.speed, gnome: gnome() };
+                match icon.disable_dbus_name(true).spawn() {
                     Ok(handle) => self.icon = Some(handle),
                     Err(e) => eprintln!("No status-area icon: {e}"),
                 }
@@ -470,6 +529,14 @@ mod linux {
         pub fn relabel(&self) {
             if let Some(handle) = &self.icon {
                 handle.update(|_| {});
+            }
+        }
+
+        /// The speed on the icon, or the app's picture again (S30).
+        pub fn speed(&mut self, speed: Option<crate::desktop::Speed>) {
+            self.speed = speed;
+            if let Some(handle) = &self.icon {
+                handle.update(|icon| icon.speed = speed);
             }
         }
 
@@ -547,6 +614,28 @@ mod linux {
 
     pub struct Icon {
         pictures: Vec<ksni::Icon>,
+        speed: Option<crate::desktop::Speed>,
+        /// GNOME's top bar shows a status icon's label: the speed goes there and the picture stays the app's. KDE
+        /// shows no label, so there the picture is drawn as the number, as on Windows (Part II §2).
+        gnome: bool,
+    }
+
+    /// The desktop is GNOME (XDG_CURRENT_DESKTOP, a list such as "ubuntu:GNOME").
+    fn gnome() -> bool {
+        std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|name| name.eq_ignore_ascii_case("gnome")))
+    }
+
+    /// The icon drawn as the speed's number, at the sizes panels ask for.
+    fn speed_pictures(speed: &crate::desktop::Speed) -> Vec<ksni::Icon> {
+        let number = speed.number();
+        [16, 22, 24, 32, 48]
+            .into_iter()
+            .map(|size| {
+                let rgba = crate::desktop::speed_picture(&number, size);
+                let data = rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+                ksni::Icon { width: size as i32, height: size as i32, data }
+            })
+            .collect()
     }
 
     impl ksni::Tray for Icon {
@@ -557,10 +646,21 @@ mod linux {
             crate::APP_NAME.into()
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-            self.pictures.clone()
+            match &self.speed {
+                Some(speed) if !self.gnome => speed_pictures(speed),
+                _ => self.pictures.clone(),
+            }
+        }
+        fn x_ayatana_label(&self) -> String {
+            self.speed.map(|s| s.short_label()).unwrap_or_default()
+        }
+        fn x_ayatana_label_guide(&self) -> String {
+            // The widest label it gives, so the top bar keeps its place as the number changes.
+            "999.9 MB/s".into()
         }
         fn tool_tip(&self) -> ksni::ToolTip {
-            ksni::ToolTip { title: crate::APP_NAME.into(), ..Default::default() }
+            let title = self.speed.map_or_else(|| crate::APP_NAME.to_string(), |s| s.tip());
+            ksni::ToolTip { title, ..Default::default() }
         }
         fn activate(&mut self, _x: i32, _y: i32) {
             crate::desktop::ask(crate::desktop::Asked::Show);
@@ -662,6 +762,9 @@ impl Desktop for Native {
     fn keep_awake(&mut self, downloading: bool) {
         win::keep_awake(downloading);
     }
+    fn speed(&mut self, speed: Option<&crate::desktop::Speed>) {
+        win::speed(speed.copied());
+    }
     fn finished(&mut self, row: &Row) {
         if notifies() {
             win::toast(row.id, &row.name);
@@ -690,7 +793,7 @@ mod win {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
     use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegSetValueExW};
-    use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
+    use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
     use windows::Win32::UI::WindowsAndMessaging::*;
     use windows_core::{HSTRING, IInspectable, Interface, PCWSTR, w};
 
@@ -700,11 +803,17 @@ mod win {
     const APP_USER_MODEL_ID: &str = "dunkelherzmann.HerbsDownloadManager";
     const WM_TRAY: u32 = WM_APP + 21;
     const WM_TRAY_GONE: u32 = WM_APP + 22;
+    /// The speed changed (S30): the icon is drawn again.
+    const WM_TRAY_SPEED: u32 = WM_APP + 23;
     const SHOW: usize = 1;
     const EXIT: usize = 2;
 
     /// The hidden window of the icon's thread, while the icon shows.
     static TRAY: AtomicIsize = AtomicIsize::new(0);
+    /// What the icon shows while anything downloads (S30), kept for an icon made later.
+    static SPEED: std::sync::Mutex<Option<crate::desktop::Speed>> = std::sync::Mutex::new(None);
+    /// The icon drawn as the speed now shown, destroyed once another replaces it.
+    static DRAWN: AtomicIsize = AtomicIsize::new(0);
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -735,6 +844,72 @@ mod win {
         unsafe {
             SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
         }
+    }
+
+    /// The speed on the icon, or the app's picture again.
+    pub fn speed(speed: Option<crate::desktop::Speed>) {
+        *SPEED.lock().unwrap_or_else(|e| e.into_inner()) = speed;
+        let tray = TRAY.load(Ordering::SeqCst);
+        if tray != 0 {
+            unsafe {
+                let _ = PostMessageW(Some(HWND(tray as *mut _)), WM_TRAY_SPEED, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+
+    /// The icon drawn as `number`, `size` pixels square, from `desktop::speed_picture`.
+    fn speed_icon(number: &str, size: i32) -> Option<HICON> {
+        use windows::Win32::Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS, DeleteObject, GetDC, ReleaseDC};
+        let rgba = crate::desktop::speed_picture(number, size as u32);
+        unsafe {
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: size,
+                    // Rows from the top, as the picture has them.
+                    biHeight: -size,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+            let screen = GetDC(None);
+            let color = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0);
+            ReleaseDC(None, screen);
+            let color = color.ok()?;
+            if bits.is_null() {
+                let _ = DeleteObject(color.into());
+                return None;
+            }
+            let out = std::slice::from_raw_parts_mut(bits as *mut u8, rgba.len());
+            for (to, from) in out.chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
+                to.copy_from_slice(&[from[2], from[1], from[0], from[3]]);
+            }
+            let mask = CreateBitmap(size, size, 1, 1, None);
+            let icon = CreateIconIndirect(&ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color });
+            let _ = DeleteObject(color.into());
+            let _ = DeleteObject(mask.into());
+            icon.ok()
+        }
+    }
+
+    /// The icon as `SPEED` has it, with its hover text: "Herb's Download Manager · ↓ 2.1 MB/s · 2 downloading".
+    /// Returns the icon drawn before, to destroy once the shell has the new one.
+    unsafe fn draw(data: &mut NOTIFYICONDATAW, app_icon: HICON) -> Option<HICON> {
+        let speed = *SPEED.lock().unwrap_or_else(|e| e.into_inner());
+        let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+        let drawn = speed.and_then(|s| speed_icon(&s.number(), size));
+        data.hIcon = drawn.unwrap_or(app_icon);
+        let tip = speed.map_or_else(|| crate::APP_NAME.to_string(), |s| s.tip());
+        data.szTip = [0; 128];
+        for (slot, c) in data.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
+            *slot = c;
+        }
+        let old = DRAWN.swap(drawn.map_or(0, |h| h.0 as isize), Ordering::SeqCst);
+        (old != 0).then(|| HICON(old as *mut _))
     }
 
     /// The notification area's icon, on a thread of its own with a hidden window for its clicks.
@@ -770,16 +945,26 @@ mod win {
                 hIcon: icon,
                 ..Default::default()
             };
-            for (slot, c) in data.szTip.iter_mut().zip(crate::APP_NAME.encode_utf16().take(127)) {
-                *slot = c;
-            }
+            let _ = draw(&mut data, icon);
             let _ = Shell_NotifyIconW(NIM_ADD, &data);
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                if msg.message == WM_TRAY_SPEED {
+                    let old = draw(&mut data, icon);
+                    let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+                    if let Some(old) = old {
+                        let _ = DestroyIcon(old);
+                    }
+                    continue;
+                }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
             let _ = Shell_NotifyIconW(NIM_DELETE, &data);
+            let drawn = DRAWN.swap(0, Ordering::SeqCst);
+            if drawn != 0 {
+                let _ = DestroyIcon(HICON(drawn as *mut _));
+            }
             let _ = DestroyWindow(hwnd);
             TRAY.store(0, Ordering::SeqCst);
         }

@@ -33,7 +33,7 @@ const SITES_HEIGHT: f32 = 100.0;
 /// Every row's label on every page, for the one label column.
 fn labels() -> Vec<&'static str> {
     vec![
-        t::START(), t::NOTIFICATIONS(), t::CLIPBOARD(), t::UPDATES(), t::SAVE_TO(), t::WHEN_EXISTS(), t::PER_DOWNLOAD(), t::PER_SERVER(),
+        t::START(), t::NOTIFICATIONS(), t::CLIPBOARD(), t::SPEED_PLACE(), t::UPDATES(), t::SAVE_TO(), t::WHEN_EXISTS(), t::PER_DOWNLOAD(), t::PER_SERVER(),
         t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS(), t::AT_ONCE(), t::ON(), t::WHEN_DONE(), t::RETRY_UP_TO(), t::RETRY_WAIT(),
         t::QUALITY(), t::SOUND(), t::SUBTITLES(), t::TAKE_OVER(), t::FILE_TYPES(), t::FROM_BROWSERS(), t::EXTENSION(), t::AFTER_FINISH(), t::UPLOAD_LIMIT(),
         interned("desktop.language.label"),
@@ -438,6 +438,9 @@ impl SettingsWindow {
         });
         row(ui, t::CLIPBOARD(), |ui| {
             ui.add(widgets::Tick::new(&mut self.s.watch_clipboard, t::WATCH_CLIPBOARD())).on_hover_text(t::WATCH_CLIPBOARD_HOVER());
+        });
+        row(ui, t::SPEED_PLACE(), |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.show_speed, t::SHOW_SPEED())).on_hover_text(t::SHOW_SPEED_HOVER());
         });
         ui.add_space(4.0);
         row(ui, t::UPDATES(), |ui| {

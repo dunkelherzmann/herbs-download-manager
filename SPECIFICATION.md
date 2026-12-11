@@ -1125,6 +1125,24 @@ instead, so the dock still shows the app. Anything that needs the window meanwhi
 name-in-use question, a sign-in prompt) brings it back first. Opening the app again while it runs brings its window back; only one copy runs at a
 time (on Windows, one per data folder, so a test copy can run beside it). The window's size and place, the sidebar's
 width and the list's columns and sort are remembered.
+
+While anything downloads and S30 is on, the total download speed shows where the app lives while its window is away,
+with no hover needed, updated once a second (`design/desktop/gd3-features/speed-systems.png`); when nothing downloads
+the icon is the app's again:
+
+- **Mac:** on the Dock icon, a dark label across the icon's lower edge, "↓ 2.1 MB/s" (the Dock tile's own drawing,
+  not the red badge, which means "look at me"), whether the window shows or not.
+- **Windows and KDE Plasma:** the notification area icon and the status icon are drawn as the speed in place of the
+  app's picture: the number alone in MB/s ("2.1"; one decimal under 10, whole from 10, "999" at most; a decimal comma
+  where the language has one), white in a 4×7 pixel font made for 16 px, on the app icon's blue, in a square with
+  rounded corners. At 20 and 24 px the same font is centred; from 32 px each of its pixels is drawn 2×2. The hover
+  text gives the rest: "Herb's Download Manager · ↓ 2.1 MB/s · 2 downloading".
+- **GNOME:** its top bar shows a status icon's label (the AppIndicator extension), so the icon keeps the app's
+  picture and the speed is its label beside it, "2.1 MB/s", with the same hover text. Which one is told apart by
+  `XDG_CURRENT_DESKTOP`.
+
+Windows' taskbar button isn't used: it is gone while the window is closed, and the notification area icon is where
+the app lives then, as the Dock icon is on the Mac.
 Dropping links, text or `.txt`/`.html` files on the window adds every link found (§5.4); while dragging, the
 window dims and shows "Drop links here" ("Drop links to add them" while Add Links is open, whose list they join).
 Dropped on an unfinished download in the list (the row is highlighted),
@@ -1368,9 +1386,11 @@ of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folde
 has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has eight pages, chosen in a centred row at its top, and is as tall as the page shown, and wider than usual only when a language's words need it
 (`design/desktop/pelican-features/settings-*.png`):
 
-- **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
-  under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
-  Then **Language** (`design/desktop/gd3-features/settings-general-language*.png`): a pop-up of Follow the System
+- **General**: Open at login (S19, §1.1), S9, S16, **S30 Show the download speed** (on; §2), and Check for updates
+  (S20) with **Check Now** beside it and a line
+  under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18). S30's
+  row is labelled with the system's place for it: **Dock:** (Mac), **Status area:** (Linux), **Notification area:**
+  (Windows). Then **Language** (`design/desktop/gd3-features/settings-general-language*.png`): a pop-up of Follow the System
   (with the language it gives: "Follow the System (English)"), English, Español, then each imported language by its
   own name, "Imported" at the menu's right; the whole app changes at once, the Mac's menu bar and the tray's menu too,
   and the choice is kept in the data folder's `language` file for the next start. With Follow the System, a change of
