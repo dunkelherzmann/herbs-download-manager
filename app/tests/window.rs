@@ -1084,7 +1084,7 @@ fn check_for_updates_in_help_asks_at_once() {
 }
 
 /// A downloading torrent of three files (id 20) and a sharing one of one file (id 21) beside the sample's rows.
-fn torrent_fake() -> Fake {
+fn torrent_fake() -> (Fake, hd_core::scratch::Scratch) {
     use hd_core::manager::{TorrentFile, TorrentView};
     let view = |names: &[&str], sharing: bool, ratio: f64, line: &str| TorrentView {
         hash: "0123456789abcdef0123456789abcdef01234567".into(),
@@ -1113,6 +1113,11 @@ fn torrent_fake() -> Fake {
     let mut sintel = common::row(21, "Sintel.mkv", Status::Finished);
     sintel.status_text = "Sharing · ↑ 180 KB/s".into();
     (sintel.downloaded, sintel.size) = (1_000_000_000, Some(1_000_000_000));
+    // On the disk, so Open, Show in Finder, Rename and Move To apply to it as to any finished file.
+    let folder = hd_core::scratch::Scratch::dir("hdm-app-window-sintel");
+    let file = folder.join("Sintel.mkv");
+    std::fs::write(&file, b"TEST").unwrap();
+    sintel.path = Some(file);
     sintel.connections_text = "6 peers (0 sending)".into();
     sintel.connections_sort = 6;
     sintel.mirrors_text = String::new();
@@ -1124,12 +1129,12 @@ fn torrent_fake() -> Fake {
         s.torrents.insert(20, view(&["a.mkv", "b.mkv", "c.mkv"], false, 0.0, "↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"));
         s.torrents.insert(21, view(&["Sintel.mkv"], true, 0.44, "↑ 180 KB/s · 6 peers (0 sending)"));
     }
-    fake
+    (fake, folder)
 }
 
 #[test]
 fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
-    let fake = torrent_fake();
+    let (fake, _sintel) = torrent_fake();
     let mut h = harness(&fake, Theme::Light);
     for plain in ["report.pdf", "Blender Open Movies"] {
         row_named!(h, plain).click_secondary();
@@ -1150,7 +1155,8 @@ fn stop_sharing_is_in_the_menu_of_a_sharing_torrent_only_and_stops_it() {
 
 #[test]
 fn a_torrents_status_hover_joins_its_status_and_its_line() {
-    let mut h = harness(&torrent_fake(), Theme::Light);
+    let (fake, _sintel) = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
     h.get_by_label("Downloading 37%").hover();
     h.run_steps(4);
     h.get_by_label("Downloading 37%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)");
@@ -1158,7 +1164,8 @@ fn a_torrents_status_hover_joins_its_status_and_its_line() {
 
 #[test]
 fn a_torrents_connections_cell_reads_its_peers_with_who_sends_in_its_hover() {
-    let mut h = harness(&torrent_fake(), Theme::Light);
+    let (fake, _sintel) = torrent_fake();
+    let mut h = harness(&fake, Theme::Light);
     assert!(h.query_by_label("14 peers (3 sending)").is_none(), "the short form in the cell");
     h.get_by_label("14 peers").hover();
     h.run_steps(4);
@@ -1170,7 +1177,8 @@ fn a_torrents_connections_cell_reads_its_peers_with_who_sends_in_its_hover() {
 fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
     let mut results = SnapshotResults::new();
     for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
-        let mut h = harness(&torrent_fake(), theme);
+        let (fake, _sintel) = torrent_fake();
+        let mut h = harness(&fake, theme);
         row_named!(h, "Sintel.mkv").click_secondary();
         h.run_steps(4);
         h.get_by_label(t::STOP_SHARING).hover();

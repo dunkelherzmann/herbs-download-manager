@@ -87,7 +87,8 @@ fn view(finished: bool) -> TorrentView {
     TorrentView {
         hash: "9f3c41d2a07be5c0e81f44a9b3d6c2e7a5f01b88".into(),
         files,
-        pieces_have: if finished { 3_120 } else { 959 },
+        // Only the chosen files' pieces (3.7 of 4.5 GB), even finished.
+        pieces_have: if finished { 2_566 } else { 959 },
         pieces: 3_120,
         // 390 runs of 8 pieces, about as many as it has: the first ones, then some here and there (rarest first).
         piece_map: (0..390).map(|i| finished || i < 50 || (i / 5 * 37) % 100 < 22).collect(),
@@ -424,7 +425,10 @@ fn pictures(name: &str, w: &World, link: &str, setup: impl Fn(&mut Harness<'_, F
             let name = format!("torrent/{name}{words}_{}_{suffix}", common::SYSTEM);
             h.snapshot(&name);
             common::check_controls(&h, &name);
-            common::assert_no_overlaps(&h, &name);
+            // A hover text lies over what's under it on purpose.
+            if !name.contains("_hover") {
+                common::assert_no_overlaps(&h, &name);
+            }
             results.extend(h.take_snapshot_results());
         }
     }
@@ -480,6 +484,29 @@ fn a_torrent_file_is_pictured_with_two_files_unticked() {
             h.get_by_role_and_label(Role::CheckBox, file).click();
             h.run_steps(2);
         }
+    });
+}
+
+#[test]
+fn new_download_for_a_torrent_is_pictured_with_adds_hover_text() {
+    let w = world("add-hover");
+    let link = write_torrent(&w, "blender-open-movies.torrent", &blender_torrent());
+    let _results = pictures("add_add_hover", &w, &link, |h| {
+        wait_details(h);
+        grow(h);
+        nd_mut(h).link = LINK.into();
+        // As the form's own picture: two folders closed, two files unticked.
+        for folder in ["Sprite Fright", "Wing It!"] {
+            h.get_by_role_and_label(Role::Button, &hdm_app::text::text_with("torrentWindow.closeFolder", &[("name", folder)])).click();
+            h.run_steps(2);
+        }
+        for file in ["charge-4k.mp4", "README.txt"] {
+            h.get_by_role_and_label(Role::CheckBox, file).click();
+            h.run_steps(2);
+        }
+        h.get_by_role_and_label(Role::Button, &text("desktop.add.add")).hover();
+        h.run_steps(8);
+        h.get_by_label(&text("desktop.add.addIt.hover"));
     });
 }
 
