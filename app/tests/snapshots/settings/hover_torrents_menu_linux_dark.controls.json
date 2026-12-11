@@ -1,11 +1,12 @@
 [
-{"role": "Tab", "label": "General", "x": 22.0, "y": 18.0, "w": 73.7, "h": 26.0},
-{"role": "Tab", "label": "Downloads", "x": 97.7, "y": 18.0, "w": 96.8, "h": 26.0},
-{"role": "Tab", "label": "Connections", "x": 196.5, "y": 18.0, "w": 106.8, "h": 26.0},
-{"role": "Tab", "label": "Queue", "x": 305.3, "y": 18.0, "w": 65.4, "h": 26.0},
-{"role": "Tab", "label": "Streamed Video", "x": 372.7, "y": 18.0, "w": 130.2, "h": 26.0},
-{"role": "Tab", "label": "Browser", "x": 504.9, "y": 18.0, "w": 76.9, "h": 26.0},
-{"role": "Tab", "label": "Torrents", "x": 583.8, "y": 18.0, "w": 77.4, "h": 26.0},
+{"role": "Tab", "label": "General", "x": 22.4, "y": 18.0, "w": 73.7, "h": 26.0},
+{"role": "Tab", "label": "Downloads", "x": 98.1, "y": 18.0, "w": 96.8, "h": 26.0},
+{"role": "Tab", "label": "Categories", "x": 196.9, "y": 18.0, "w": 95.0, "h": 26.0},
+{"role": "Tab", "label": "Connections", "x": 293.9, "y": 18.0, "w": 106.8, "h": 26.0},
+{"role": "Tab", "label": "Queue", "x": 402.7, "y": 18.0, "w": 65.4, "h": 26.0},
+{"role": "Tab", "label": "Streamed Video", "x": 470.1, "y": 18.0, "w": 130.2, "h": 26.0},
+{"role": "Tab", "label": "Browser", "x": 602.3, "y": 18.0, "w": 76.9, "h": 26.0},
+{"role": "Tab", "label": "Torrents", "x": 681.2, "y": 18.0, "w": 77.4, "h": 26.0},
 {"role": "ComboBox", "label": "After a torrent finishes", "x": 204.0, "y": 76.0, "w": 190.0, "h": 26.0},
 {"role": "Label", "label": "After a torrent finishes:", "x": 49.5, "y": 80.8, "w": 146.5, "h": 16.5},
 {"role": "TextRun", "label": "After a torrent finishes:", "x": 49.5, "y": 80.8, "w": 146.4, "h": 16.5},
@@ -20,5 +21,5 @@
 {"role": "Label", "label": "Torrents download within the Connections page's speed limit.", "x": 204.0, "y": 146.8, "w": 320.4, "h": 13.5},
 {"role": "TextRun", "label": "Torrents download within the Connections page's speed limit.", "x": 204.0, "y": 146.8, "w": 320.4, "h": 13.5},
 {"role": "Button", "label": "Share until stopped", "x": 211.0, "y": 173.0, "w": 176.0, "h": 26.0},
-{"role": "Label", "label": "Share until stopped: a finished torrent goes on sending to others until you press Stop Sharing or quit", "x": 406.0, "y": 180.0, "w": 243.8, "h": 49.5}
+{"role": "Label", "label": "Share until stopped: a finished torrent goes on sending to others until you press Stop Sharing or quit", "x": 406.0, "y": 180.0, "w": 298.8, "h": 49.5}
 ]

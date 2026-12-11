@@ -72,16 +72,16 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   all hosts share one list; the core's own texts (statuses, sizes, times, queue, scheduler, messages) come from it too,
   in the language the host picks (English when it picks none). English and Spanish (`es.json`, neutral Spanish with
   "tú") are built in; a text a language lacks shows in English. A translation of the exported English file is imported
-  after checks: it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from English's
+  after checks: it reads as JSON (else the alert says where and what, in plain words: "line 3, column 3: a comma or a closing } is missing"), has `language.code`, isn't English; texts whose `{…}` places differ from English's
   and keys the app doesn't have are left out and named in the message ("312 of 340 texts translated; the rest show in
   English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
   code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
   when a key is used in code but missing from `en.json` or listed there but unused. A built-in language may also have
   area files, `<area>.<code>.json` (`settings.es.json`), which the build adds to its main file, so each window's texts
   can live in a file of their own; Export still saves one whole English file, and a key in two files of a language
-  fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). Today the Android app and
-  the core use it; the desktop app takes its texts through `text(key)` and follows the system's language once every
-  window has moved (until then it stays in English). The browser extension speaks the app's language: `hdm`'s `words`
+  fails a test. `hdm language` lists, exports and imports languages from a terminal (§12). The core, the Android app
+  and the desktop app use it: every desktop text comes from the language files (`desktop-*.<code>.json`), and the
+  desktop speaks the language Settings ▸ General picked, else the system's (Part II §9). The browser extension speaks the app's language: `hdm`'s `words`
   answer gives it every `extension.*` text (the page's button and its pop-up, the right-click menu, the list and the
   Naming Rules page, `extension-*.<code>.json`), and each shows the words the app last gave at once, then the app's
   own, English until it answers; a page's texts carry their key (`data-word`, `data-word-title`, `data-word-label`,
@@ -111,7 +111,9 @@ being written out and named), Paused 47%, Finished, Failed (reason).
 Rename asks for the new name, with the part before the extension selected; Move To asks
 for a folder, and the file keeps its name. The download stays in the list with its new name and folder. An existing
 file is never replaced: the app says "A file named “x” is already there". A move to another drive copies the file,
-checks the copy's size and only then removes the original.
+writing it to its `.hdpart` first, checks the copy's size, names it and only then removes the original, so a move
+cut short never leaves a damaged file under the name. A name that differs only in case is the same file only on a disk
+that ignores case (the Mac's, Windows'), so on Linux it is another file and isn't replaced.
 
 **Description…** works on one download, finished or not: it asks for a line of text,
 shown with the download and found by the search (§2). Line breaks become spaces; a blank description removes it.
@@ -981,7 +983,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
   crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
-  "Photos.rar uses a kind of compression Herb's DM can't read". A ZIP or 7z packed with a method these crates don't
+  "The archive Photos.rar uses a kind of compression Herb's DM can't read: open it with another app". A ZIP or 7z packed with a method these crates don't <!-- humanize: ok -->
   read gets the same message, not a damaged one. The format is told by the name's ending.
 - **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
   taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
@@ -1000,10 +1002,14 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
   is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
   listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
-  enough space to unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped: Photos.zip would
-  unpack to more than 10 GB"), or 100,000 entries. Files that may run (a Unix mode with an x bit) stay runnable.
-- **Failures** remove what was unpacked and leave the archive as it was, naming the cause: "Photos.zip is damaged",
-  the password and space messages above.
+  enough space: free some, then unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped:
+  the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app"), or 100,000 entries (the
+  same next step). Files that may run (a Unix mode with an x bit) stay runnable.
+- **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
+  "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any <!-- humanize: ok -->
+  other error "Couldn't unpack Photos.zip: (the system's reason). Unpack tries again". The password messages need
+  none: the app asks for one. These texts never start with the archive's name, so Android's row can leave it out
+  ("The archive is damaged. Restart downloads it again", Part III). <!-- humanize: ok -->
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 ## 22. Files from inside a zip online
@@ -1025,6 +1031,31 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   folder holding everything is that folder, as in §20). The smaller zip is the app's own and is removed once unpacked.
 - The picked files are unpacked together once all their parts are in, not each as it arrives: one unpack keeps §20's
   password question, safety rules, resume at launch and the folder settled at the end.
+
+## 21. Categories
+
+- A **category** has a name, a folder, file types (extensions without the dot) and websites (a site covers its
+  subdomains, and `www.` is ignored, as §13.1's rule does). The six built in, **Music**, **Videos**, **Pictures**,
+  **Documents**, **Programs** and **Archives**, start with the usual extensions and folders named after them in the
+  folder a download is saved to (`~/Downloads/Music`); `.iso` is in Programs, since unpacking doesn't read it (§20).
+  They can be changed but not removed, and their names follow the app's language. One of one's own can be removed
+  without a question: its files stay where they are.
+- **Other** holds what fits no category. Its files stay in the folder they were saved to.
+- **Which category:** the first category whose websites include the download's site (the page it came from when the
+  extension sent it, else the link's), then the category whose types include the name's extension (the longest that
+  fits: `tar.gz` before `gz`; a split archive's part by its archive's type, `big.7z.001` in Archives), else Other. A
+  file type belongs to one category only.
+- **S31 Move finished files into their category's folder** (on): a file downloads where Save to says and moves into
+  its category's folder once it finishes and its checksum is checked. It moves before §20 unpacks it, so the unpacked
+  folder is made beside it there; a split archive's parts each move as they finish and the set waits there for the
+  parts still in the list. A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
+  follows it. A move never replaces a file, even one put there by another move a moment before. A file stays where it
+  was saved when its folder was changed from Save to's in New Download or Add Links, when it was
+  moved by hand (Move To…), when it is a torrent (it shares from where it is), when it fits no category, or when it
+  can't be moved (a message in the log; it stays there from then on). Off, categories only group the sidebar's list,
+  and files stay where they were saved. Turning it on or off moves no file already finished.
+- **S32 Categories:** the list itself, kept in `settings.json` (name, folder, types, sites; the built-ins by their
+  key, so their names translate): the six built in first, in that order, then one's own in alphabetical order.
 
 # Part II: Desktop only (Mac, Linux, Windows)
 
@@ -1107,8 +1138,13 @@ mirror ("Added as a mirror of “file.zip”").
 The sidebar lists §2's filters (F1–F5, Part I), each with its icon: All a folder, Downloading an arrow down, Paused a
 pause sign, Finished a checkmark in a circle, Unfinished a clock.
 
-Each filter shows its count. Under each filter, file-type groups (Compressed, Documents, Music, Pictures, Video,
-Programs, Other) narrow the list by file extension. The groups are fixed; there are no tags and no user labels.
+Each filter shows its count. Under each filter, the groups are the **categories** (§21 of Part I), which narrow the
+list: the six built in, **Music**, **Videos**, **Pictures**, **Documents**, **Programs** and **Archives**, then one's
+own in alphabetical order with a tag for its icon, then **Other** last. A category's hover text says what it takes:
+"Courses: downloads from learn.example.edu and courses.example.org, whatever their type, in ~/Courses". Right-clicking a category offers
+**Show in Finder** (Show in Folder: its folder, dimmed while S31 is off), **Edit Category…** (opens Settings ▸
+Categories with it chosen; dimmed on Other), a separator and **New Category…** (opens it with a new one named in
+place); while the menu is open, the category's row is outlined in the accent.
 
 ### 2.2 Download list
 
@@ -1331,12 +1367,36 @@ is kept".
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
 of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them. It
-has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has seven pages, chosen in a centred row at its top, and is as tall as the page shown
+has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has eight pages, chosen in a centred row at its top, and is as tall as the page shown, and wider than usual only when a language's words need it
 (`design/desktop/pelican-features/settings-*.png`):
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
   under it saying when it last checked and whether this copy is up to date ("Checking…" while it asks; §18).
+  Then **Language** (`design/desktop/gd3-features/settings-general-language*.png`): a pop-up of Follow the System
+  (with the language it gives: "Follow the System (English)"), English, Español, then each imported language by its
+  own name, "Imported" at the menu's right; the whole app changes at once, the Mac's menu bar and the tray's menu too,
+  and the choice is kept in the data folder's `language` file for the next start. With Follow the System, a change of
+  the system's language is followed while the app runs (read again every 3 s; Linux gives apps a new one at the next
+  login). **Remove** beside it is live only for an imported
+  language and asks first ("Remove Deutsch?", Cancel · Remove), then goes back to Follow the System. A line under it
+  says what the choice gives (the system's language; Built in; "Imported · 312 of 340 texts translated, the rest in
+  English"), then how to translate, then **Export English Language File…** (saves the whole English file as
+  "Herb's DM - English.json") and **Import Language File…**, which checks the file (Part I, Languages), picks its
+  language and says in an alert what it did: refused, with the reason, or imported, with the count and, in a box
+  that scrolls, the texts left out since their placeholders differ from English's and the keys the app doesn't have.
 - **Downloads**: S1, S7, S12 and S8, then Archives: S27 and S28, S28 dimmed while S27 is off.
+- **Categories** (§21 of Part I): S31's checkbox, with "Off, categories only group the sidebar's list, and files stay
+  in ~/Downloads." under it. Then the list of categories at the left in the sidebar's order (each one's icon and
+  name; "Other: stays in ~/Downloads" at its foot), with + and − under it; − is dimmed on a built-in one. At its
+  right are the chosen category's **Name** (a built-in one's follows the app's language), **Folder** (Choose…, dimmed
+  while S31 is off), **File types** and **Websites** (boxes to the page's right edge that wrap their words onto more
+  lines), each with its help line. A file type another category has turns
+  the field red, with "mp3 and m4a are in Music too: a file type belongs to one category" under it, and isn't kept
+  until fixed; a name in use does the same. Under them: "Order: a category's websites first, then its file types. A
+  file no category takes (Other), or one whose Save to was changed in New Download or Add Links, stays where it was
+  saved." + adds a category named in place, in its alphabetical place after the built-ins, with its folder named
+  after it (made safe as a file's name is, so it stays inside Save to's folder); while it is named, the pane beside shows its name and folder, its other fields dimmed until Return keeps
+  it.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
 - **Queue**: S4, the scheduler (§11.1), then Failed downloads: Q5, with Q6 and Q7 dimmed while it is off (§11.2).
@@ -1829,8 +1889,9 @@ against the torrent's hash as it arrives."
 settings-files). A finished archive's long-press menu has **Unpack** under Open file, whatever S27 is, and its Info
 ends with an **Archive** row: "Zip · not unpacked" with a tonal Unpack at its end, "Unpacking 45%" over a slim bar
 meanwhile (the title row says it too), then "Unpacked into Photos", or why it failed, in red. A row unpacking shows
-"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red and leaves out the archive's name, and the
-finished notification says it again with §20's whole message. An archive that needs a password asks for it over any
+"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red, leaves out the archive's name ("The archive
+is damaged. Restart downloads it again") and takes up to three lines, so its next step is never cut off; the finished
+notification says it again with §20's whole message, all of it when expanded. An archive that needs a password asks for it over any
 screen, near the top: Skip · Unpack after an automatic unpack ("Skip leaves it packed"), Cancel · Unpack after Unpack
 from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries left". Settings ▸ Files has Unpack
 archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
@@ -1852,6 +1913,8 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
   Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show thumbnails, and the Browser group (§16).
+- **Categories** (§21 of Part I): Android keeps S31 off, so its files stay where they were saved, until its own
+  Categories screen is built.
 - **Settings ▸ Language** (first, above the groups): Follow the phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
   and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own

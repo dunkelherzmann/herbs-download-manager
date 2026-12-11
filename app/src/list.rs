@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use hd_core::format::{self, FileKind, Filter};
+use hd_core::categories::Id;
+use hd_core::format::{self, Filter};
 use hd_core::manager::{Row, Status};
 
 use crate::text::{fill, main_window as t, text, text_with};
@@ -61,17 +62,17 @@ impl Column {
 
     pub fn title(self) -> &'static str {
         match self {
-            Column::Name => t::COLUMN_NAME,
-            Column::Note => t::COLUMN_NOTE,
-            Column::Status => t::COLUMN_STATUS,
-            Column::Size => t::COLUMN_SIZE,
-            Column::Speed => t::COLUMN_SPEED,
-            Column::TimeLeft => t::COLUMN_TIME_LEFT,
-            Column::Connections => t::COLUMN_CONNECTIONS,
-            Column::Mirrors => t::COLUMN_MIRRORS,
-            Column::Added => t::COLUMN_ADDED,
-            Column::Finished => t::COLUMN_FINISHED,
-            Column::Location => t::COLUMN_LOCATION,
+            Column::Name => t::COLUMN_NAME(),
+            Column::Note => t::COLUMN_NOTE(),
+            Column::Status => t::COLUMN_STATUS(),
+            Column::Size => t::COLUMN_SIZE(),
+            Column::Speed => t::COLUMN_SPEED(),
+            Column::TimeLeft => t::COLUMN_TIME_LEFT(),
+            Column::Connections => t::COLUMN_CONNECTIONS(),
+            Column::Mirrors => t::COLUMN_MIRRORS(),
+            Column::Added => t::COLUMN_ADDED(),
+            Column::Finished => t::COLUMN_FINISHED(),
+            Column::Location => t::COLUMN_LOCATION(),
         }
     }
 
@@ -205,10 +206,10 @@ pub fn bar_hover(r: &Row) -> String {
     let done = format::bytes(r.downloaded);
     match (r.fraction, r.size) {
         (Some(f), Some(size)) => {
-            let percent = fill(t::PERCENT, &[("n", &((f * 100.0).floor() as u32).to_string())]);
-            fill(t::BAR_HOVER, &[("percent", &percent), ("done", &done), ("size", &format::bytes(size))])
+            let percent = fill(t::PERCENT(), &[("n", &((f * 100.0).floor() as u32).to_string())]);
+            fill(t::BAR_HOVER(), &[("percent", &percent), ("done", &done), ("size", &format::bytes(size))])
         }
-        _ => fill(t::BAR_UNKNOWN_HOVER, &[("done", &done)]),
+        _ => fill(t::BAR_UNKNOWN_HOVER(), &[("done", &done)]),
     }
 }
 
@@ -250,28 +251,25 @@ fn compare(column: Column, a: &Row, b: &Row) -> std::cmp::Ordering {
     by.then(a.added.cmp(&b.added)).then(a.id.cmp(&b.id))
 }
 
-/// The rows the list shows: those in the sidebar's filter and file type whose name, link or note holds the
-/// search, in the sort's order.
-pub fn shown(rows: &[Row], filter: Filter, kind: Option<FileKind>, search: &str, sort: Sort) -> Vec<Row> {
+/// The rows the list shows: those in the sidebar's filter and category whose name, link or note holds the search, in
+/// the sort's order.
+pub fn shown(rows: &[Row], filter: Filter, category: Option<&Id>, search: &str, sort: Sort) -> Vec<Row> {
     let mut shown: Vec<Row> = rows
         .iter()
-        .filter(|r| filter.matches(&r.status) && kind.is_none_or(|k| r.kind == k) && r.matches(search))
+        .filter(|r| filter.matches(&r.status) && category.is_none_or(|c| r.category == *c) && r.matches(search))
         .cloned()
         .collect();
     shown.sort_by(|a, b| if sort.ascending { compare(sort.column, a, b) } else { compare(sort.column, b, a) });
     shown
 }
 
-/// The sidebar's counts: each filter's, and each file type's under it.
-pub fn counts(rows: &[Row]) -> Vec<(usize, [usize; 7])> {
+/// The sidebar's counts: each filter's, and each category's of `groups` under it.
+pub fn counts(rows: &[Row], groups: &[Id]) -> Vec<(usize, Vec<usize>)> {
     Filter::ALL
         .iter()
         .map(|f| {
-            let mut kinds = [0; 7];
-            for (n, k) in kinds.iter_mut().zip(FileKind::ALL) {
-                *n = rows.iter().filter(|r| f.matches(&r.status) && r.kind == k).count();
-            }
-            (rows.iter().filter(|r| f.matches(&r.status)).count(), kinds)
+            let groups = groups.iter().map(|g| rows.iter().filter(|r| f.matches(&r.status) && r.category == *g).count()).collect();
+            (rows.iter().filter(|r| f.matches(&r.status)).count(), groups)
         })
         .collect()
 }
@@ -388,7 +386,8 @@ pub struct Layout {
     pub sidebar_shown: bool,
     pub open_groups: [bool; 5],
     pub filter: Filter,
-    pub kind: Option<FileKind>,
+    /// The category chosen under the filter, if one is.
+    pub category: Option<Id>,
     pub shown: [bool; 11],
     pub widths: [f32; 11],
     /// The columns in the order the list shows them (their titles can be dragged).
@@ -404,7 +403,7 @@ impl Default for Layout {
             sidebar_shown: true,
             open_groups: [true, false, false, false, false],
             filter: Filter::All,
-            kind: None,
+            category: None,
             shown: Column::ALL.map(Column::shown_at_first),
             widths: Column::ALL.map(Column::initial_width),
             order: Column::ALL,
@@ -460,8 +459,9 @@ impl Layout {
         }
         out.push_str(&format!("sort {} {}\n", self.sort.column.key(), self.sort.ascending as u8));
         out.push_str(&format!("groups {}\n", self.open_groups.map(|g| if g { '1' } else { '0' }).iter().collect::<String>()));
-        let kind = self.kind.map(|k| k.title()).unwrap_or("-");
-        out.push_str(&format!("filter {} {kind}\n", self.filter.title()));
+        // A category of one's own may have spaces in its name: it is the rest of the line.
+        let category = self.category.as_ref().map(Id::key).unwrap_or_else(|| "-".into());
+        out.push_str(&format!("filter {} {category}\n", self.filter.title()));
         out.push_str(&format!("keep-on-top {}\n", self.keep_on_top as u8));
         out
     }
@@ -502,10 +502,10 @@ impl Layout {
                         *open = bit == '1';
                     }
                 }
-                ["filter", filter, kind] => {
+                ["filter", filter, category @ ..] if !category.is_empty() => {
                     if let Some(f) = Filter::ALL.into_iter().find(|f| f.title() == *filter) {
                         l.filter = f;
-                        l.kind = FileKind::ALL.into_iter().find(|k| k.title() == *kind);
+                        l.category = Id::from_key(&category.join(" "));
                     }
                 }
                 ["keep-on-top", on] => l.keep_on_top = *on == "1",

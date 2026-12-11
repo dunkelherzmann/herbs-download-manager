@@ -162,20 +162,41 @@ class UnpackTest : Base() {
         model.setSettings(model.settings.value.copy(unpackOn = true))
         val id = addDirect("$L/broken.zip")
         waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
-        val why = model.rows.value.single { it.id == id }.statusText.removeSuffix(" broken.zip")
-        assertTrue("no reason given: \"$why\"", why.isNotBlank() && why != "Finished")
+        // The cause and the next step (§20); the row leaves out the name its title already shows (P6).
+        val full = model.rows.value.single { it.id == id }.statusText
+        assertEquals("The archive broken.zip is damaged. Restart downloads it again", full)
+        val why = "The archive is damaged. Restart downloads it again"
+        val line = com.herbertcisneros.herbsdownloadmanager.ui.rowLine(model.rows.value.single { it.id == id })
+        assertTrue("the row's line repeats the name or drops the next step: \"$line\"", line.startsWith("$why ·"))
+        // Only the whole name goes: an archive named "a" keeps the "a" of "archive".
+        val short = model.rows.value.single { it.id == id }.let { it.copy(name = "a", statusText = "The archive a is damaged. Restart downloads it again") }
+        assertTrue(com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short), com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short).startsWith("$why ·"))
         waitFor(why)
         picture("row-failed", large = true)
         assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
-        waitFor(why)
-        picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
+        waitFor(full)
+        picture("info-failed", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         // Its finished notification says why (§20), in the phone's shade.
         if (shotsMode != null) {
             val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
             device.openNotification()
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("damaged")), 10_000)
-                ?: throw AssertionError("no notification saying the archive is damaged")
+            val said = androidx.test.uiautomator.By.textContains("Restart downloads it again")
+            device.wait(androidx.test.uiautomator.Until.findObject(said), 10_000)
+                ?: throw AssertionError("no notification saying the archive is damaged and what to do")
+            // Expanded (its own expand button, found from its line up), so the picture shows the whole line. The shade
+            // may still be settling: a stale view is looked up again.
+            device.waitForIdle()
+            for (attempt in 1..3) try {
+                var card = device.findObject(said)
+                while (card != null && card.findObject(androidx.test.uiautomator.By.res("android", "expand_button")) == null) card = card.parent
+                card?.findObject(androidx.test.uiautomator.By.res("android", "expand_button"))?.click()
+                break
+            } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                device.waitForIdle()
+            }
+            device.waitForIdle()
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("The archive broken.zip is damaged. Restart downloads it again")), 5_000)
             save("notification-failed")
             device.pressBack()
         }

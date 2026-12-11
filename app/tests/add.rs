@@ -68,6 +68,8 @@ fn world(name: &str) -> World {
     manager.use_trash_folder(&root.join("Trash"));
     let mut s = manager.settings();
     s.save_to = Some(downloads.display().to_string());
+    // Finished files stay where they were saved: these tests are about adding, not Categories (S31).
+    s.categories.move_finished = false;
     manager.set_settings(s);
     World { _rt: rt, server, manager, downloads, _root: root }
 }
@@ -209,7 +211,7 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
         "desktop.add.download");
 
     let mut h = main_window(&w);
-    h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
+    h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD()).click();
     h.run_steps(2);
     assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")]);
     // The Link field has the keys when it opens.
@@ -600,4 +602,31 @@ fn add_links_fills_a_window_made_taller_at_once() {
     let bottom = h.query_all_by_label(&text("desktop.add.download")).map(|n| n.rect().bottom() as f32).fold(f32::MIN, f32::max);
     // The panel's margin is 16 below the buttons.
     assert_eq!(bottom, tall - 16.0, "the buttons sit at the bottom edge two frames after the window grew");
+}
+
+#[test]
+fn a_folder_chosen_in_new_download_keeps_its_file_and_save_tos_is_sorted() {
+    // §21: S31 moves a finished file into its category's folder, unless its folder was chosen when it was added.
+    let w = world("chosen-folder");
+    let mut s = w.manager.settings();
+    s.categories.move_finished = true;
+    w.manager.set_settings(s);
+    let elsewhere = w.downloads.parent().unwrap().join("Elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let mut h = main_window(&w);
+    for (link, folder) in [(w.server.url("/files/report.pdf"), Some(&elsewhere)), (w.server.url("/files/notes.txt"), None)] {
+        let mut nd = hdm_app::windows::new_download::NewDownload::new(w.manager.clone(), Some(link));
+        if let Some(f) = folder {
+            nd.folder = f.clone();
+        }
+        h.state_mut().0.windows.push(Open::new(Kind::NewDownload(nd)));
+        wait(&mut h, "the server's answer", |m| matches!(&m.windows[0].kind, Kind::NewDownload(nd) if !nd.name.is_empty()));
+        h.get_by_label(&text("desktop.add.download")).click();
+        wait(&mut h, "the add", |m| m.windows.is_empty() && !m.adding());
+    }
+    let (kept, sorted) = (elsewhere.join("report.pdf"), w.downloads.join("Documents/notes.txt"));
+    wait(&mut h, "both finished, notes.txt sorted", |_| kept.exists() && sorted.exists());
+    assert!(w.manager.wait_idle(Duration::from_secs(20)));
+    assert!(kept.exists() && !elsewhere.join("Documents").exists(), "the chosen folder's file stays there");
+    assert!(!w.downloads.join("notes.txt").exists(), "Save to's file moves into Documents");
 }

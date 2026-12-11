@@ -23,7 +23,7 @@ W=~/Projects/wt-hdm-linux-pictures-$topic
 [ -d "\$W" ] && git worktree remove --force "\$W"
 git worktree add -q --detach "\$W" origin/$branch
 cd "\$W" && git log --oneline -1
-flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-linux-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | grep -E 'test result|panicked|FAILED|^error'" || true
+flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-check-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | awk '/panicked/ { print; getline; print; next } /test result|FAILED|^error/'" || true
 git status --short app/tests/snapshots | awk '{print \$2}' | grep -v '\.old\.png$\|\.new\.' > ~/pictures-$topic.txt || true
 tar czf ~/pictures-$topic.tgz -T ~/pictures-$topic.txt
 cd ~/Projects/herbs-download-manager && git worktree remove --force "\$W"
@@ -39,9 +39,16 @@ git worktree add -q --detach \$w origin/$branch
 Set-Location \$w
 git log --oneline -1
 \$env:UPDATE_SNAPSHOTS = '1'
-cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error'
+cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error' -Context 0,1
 \$files = git status --short app/tests/snapshots | ForEach-Object { \$_.Substring(3) } | Where-Object { \$_ -notmatch '\.old\.png\$|\.new\.' }
-if (\$files) { tar czf (Join-Path \$env:USERPROFILE 'pictures-$topic.tgz') \$files }
+# tar reads the names from a file: 512 changed pictures passed as arguments overran Windows' 32 KB command line, and
+# no picture came back (G1, 2026-12-11).
+if (\$files) {
+    \$list = Join-Path \$env:USERPROFILE 'pictures-$topic.txt'
+    \$files | Set-Content -Encoding ascii \$list
+    tar czf (Join-Path \$env:USERPROFILE 'pictures-$topic.tgz') -T \$list
+    if (\$LASTEXITCODE -ne 0) { "error: tar exited \$LASTEXITCODE packing \$(\$files.Count) pictures" }
+}
 Set-Location \$repo
 # A fresh worktree gets skill junctions: remove each with rmdir, never recursively through one.
 foreach (\$d in (Get-ChildItem -Directory "\$w\.agents\skills","\$w\.claude\skills" -ErrorAction SilentlyContinue)) { cmd /c rmdir "\$(\$d.FullName)" }
@@ -65,7 +72,7 @@ done
 mc-exec linux --get "/home/herbert/pictures-$topic.tgz" "$tmp/linux.tgz" >/dev/null 2>&1 && tar xzf "$tmp/linux.tgz"
 mc-exec windows --get "$home\\pictures-$topic.tgz" "$tmp/windows.tgz" >/dev/null 2>&1 && tar xzf "$tmp/windows.tgz"
 mc-exec linux "rm -f ~/pictures-$topic.sh ~/pictures-$topic.tgz ~/pictures-$topic.txt" >/dev/null
-mc-exec windows "del $home\\pictures-$topic.ps1 $home\\pictures-$topic.tgz" >/dev/null 2>&1
+mc-exec windows "del $home\\pictures-$topic.ps1 $home\\pictures-$topic.tgz $home\\pictures-$topic.txt" >/dev/null 2>&1
 echo "== changed pictures and lists:"
 git status --short app/tests/snapshots | grep -v '\.old\.png' | wc -l
 exit $status

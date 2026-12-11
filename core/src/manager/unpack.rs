@@ -284,6 +284,7 @@ impl Manager {
 
     /// What unpacking `id` takes now; `None` when there's nothing to do (and a split archive's wait recorded).
     fn plan_job(&self, id: u64) -> Option<Job> {
+        let settings = self.settings();
         let slots = self.inner.slots.lock().unwrap();
         let e = &slots.iter().find(|s| s.entry.id == id && s.running.is_none())?.entry;
         if e.status != Status::Finished {
@@ -296,17 +297,30 @@ impl Manager {
             return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, ask: false, origin, picked: false });
         }
         let folder = dest.parent().map(Path::to_path_buf);
-        // The names of the downloads in its folder not finished yet: a split archive waits for them.
+        // The names of the downloads in its folder not finished yet, or to be moved into it once they finish (S31, §21):
+        // a split archive waits for them. One just finished elsewhere counts until its move is done: it is marked
+        // Finished a moment before its own thread moves it, and two parts finishing at once read each other there. One
+        // that finished before (S31 off then) never moves now, so it isn't waited for.
+        let sorting = self.inner.sorting.lock().unwrap();
         let pending: Vec<String> = slots
             .iter()
-            .filter(|s| s.entry.status != Status::Finished)
-            .filter(|s| s.entry.dest.as_ref().map(|d| d.parent().map(Path::to_path_buf)).unwrap_or(Some(s.entry.folder.clone())) == folder)
+            .filter(|s| {
+                let e = &s.entry;
+                e.status != Status::Finished
+                    || sorting.contains(&e.id) && super::sorted_folder(e, &settings).is_some_and(|f| !e.dest.as_ref().and_then(|d| d.parent()).is_some_and(|p| crate::names::same_place(p, &f)))
+            })
+            .filter(|s| {
+                let e = &s.entry;
+                e.dest.as_ref().map(|d| d.parent().map(Path::to_path_buf)).unwrap_or(Some(e.folder.clone())) == folder
+                    || super::sorted_folder(e, &settings).is_some_and(|f| folder.as_deref().is_some_and(|d| crate::names::same_place(&f, d)))
+            })
             .map(|s| {
                 // One not started yet has no name of its own: the list shows the link's.
                 let e = &s.entry;
                 e.dest.as_ref().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).or_else(|| e.name.clone()).unwrap_or_else(|| super::name_from_url(&e.url))
             })
             .collect();
+        drop(sorting);
         let torrent = e.torrent.is_some();
         let picked = e.zip.is_some();
         match unpack::plan(&dest, &pending) {

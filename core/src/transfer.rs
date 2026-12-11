@@ -2588,7 +2588,7 @@ fn name_finished(part: &Path, wanted: &Path, rename: impl Fn(&Path, &Path) -> st
 /// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched. On Unix a hard
 /// link, then the old name removed; a drive without links (FAT32, exFAT) renames after a last check instead.
 #[cfg(unix)]
-fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     match std::fs::hard_link(from, to) {
         // The file has its name: a part file left behind can't take it from it.
         Ok(()) => {
@@ -2604,7 +2604,7 @@ fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Renames `from` to `to` unless a file has that name: then `AlreadyExists`, and neither is touched (`MoveFileExW`
 /// without MOVEFILE_REPLACE_EXISTING, which `std::fs::rename` sets).
 #[cfg(windows)]
-fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     let wide = |p: &Path| p.as_os_str().encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
     let (from, to) = (wide(from), wide(to));

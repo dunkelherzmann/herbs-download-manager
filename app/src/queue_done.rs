@@ -15,13 +15,13 @@ pub const SECONDS: i64 = 60;
 pub fn sentence(action: WhenDone, system: System, seconds: i64) -> String {
     let n = seconds.to_string();
     let text = match (action, system) {
-        (WhenDone::Quit, _) => t::QUEUE_DONE_QUIT,
-        (WhenDone::Sleep, System::Mac) => t::QUEUE_DONE_SLEEP_MAC,
-        (WhenDone::Sleep, System::Windows) => t::QUEUE_DONE_SLEEP_WINDOWS,
-        (WhenDone::Sleep, _) => t::QUEUE_DONE_SLEEP,
-        (WhenDone::ShutDown, System::Mac) => t::QUEUE_DONE_SHUT_DOWN_MAC,
-        (WhenDone::ShutDown, System::Windows) => t::QUEUE_DONE_SHUT_DOWN_WINDOWS,
-        (WhenDone::ShutDown, _) => t::QUEUE_DONE_SHUT_DOWN,
+        (WhenDone::Quit, _) => t::QUEUE_DONE_QUIT(),
+        (WhenDone::Sleep, System::Mac) => t::QUEUE_DONE_SLEEP_MAC(),
+        (WhenDone::Sleep, System::Windows) => t::QUEUE_DONE_SLEEP_WINDOWS(),
+        (WhenDone::Sleep, _) => t::QUEUE_DONE_SLEEP(),
+        (WhenDone::ShutDown, System::Mac) => t::QUEUE_DONE_SHUT_DOWN_MAC(),
+        (WhenDone::ShutDown, System::Windows) => t::QUEUE_DONE_SHUT_DOWN_WINDOWS(),
+        (WhenDone::ShutDown, _) => t::QUEUE_DONE_SHUT_DOWN(),
         (WhenDone::Nothing, _) => return String::new(),
     };
     crate::text::fill(text, &[("n", &n)])
@@ -29,17 +29,17 @@ pub fn sentence(action: WhenDone, system: System, seconds: i64) -> String {
 
 pub fn now_button(action: WhenDone) -> &'static str {
     match action {
-        WhenDone::Sleep => t::SLEEP_NOW,
-        WhenDone::ShutDown => t::SHUT_DOWN_NOW,
-        _ => t::QUIT_NOW,
+        WhenDone::Sleep => t::SLEEP_NOW(),
+        WhenDone::ShutDown => t::SHUT_DOWN_NOW(),
+        _ => t::QUIT_NOW(),
     }
 }
 
 pub fn now_hover(action: WhenDone) -> &'static str {
     match action {
-        WhenDone::Sleep => t::SLEEP_NOW_HOVER,
-        WhenDone::ShutDown => t::SHUT_DOWN_NOW_HOVER,
-        _ => t::QUIT_NOW_HOVER,
+        WhenDone::Sleep => t::SLEEP_NOW_HOVER(),
+        WhenDone::ShutDown => t::SHUT_DOWN_NOW_HOVER(),
+        _ => t::QUIT_NOW_HOVER(),
     }
 }
 

@@ -107,6 +107,9 @@ impl Desktop for Native {
             mac::float_over_full_screen(true);
         }
     }
+    fn language_changed(&mut self) {
+        mac::app_menu();
+    }
     fn keep_awake(&mut self, downloading: bool) {
         use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
         let info = NSProcessInfo::processInfo();
@@ -188,7 +191,7 @@ mod mac {
         use objc2_app_kit::{NSEventModifierFlags, NSMenu, NSMenuItem};
         let Some(mtm) = MainThreadMarker::new() else { return };
         let target: Retained<MenuTarget> = unsafe { msg_send![MenuTarget::alloc(), init] };
-        let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(t::APP_MENU));
+        let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(t::APP_MENU()));
         let add = |title: &str, action: Sel, key: &str, mods: NSEventModifierFlags, ours: bool| {
             let item = unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(mtm.alloc(), &NSString::from_str(title), Some(action), &NSString::from_str(key)) };
             item.setKeyEquivalentModifierMask(mods);
@@ -198,17 +201,17 @@ mod mac {
             menu.addItem(&item);
         };
         let cmd = NSEventModifierFlags::Command;
-        add(t::ABOUT, sel!(hdmAbout:), "", NSEventModifierFlags::empty(), true);
+        add(t::ABOUT(), sel!(hdmAbout:), "", NSEventModifierFlags::empty(), true);
         // Where Sparkle apps put it (design/desktop/pelican-features P9).
-        add(t::CHECK_FOR_UPDATES, sel!(hdmCheckForUpdates:), "", NSEventModifierFlags::empty(), true);
+        add(t::CHECK_FOR_UPDATES(), sel!(hdmCheckForUpdates:), "", NSEventModifierFlags::empty(), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add(t::SETTINGS_MENU, sel!(hdmSettings:), ",", cmd, true);
+        add(t::SETTINGS_MENU(), sel!(hdmSettings:), ",", cmd, true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add(t::HIDE, sel!(hide:), "h", cmd, false);
-        add(t::HIDE_OTHERS, sel!(hideOtherApplications:), "h", cmd | NSEventModifierFlags::Option, false);
-        add(t::SHOW_ALL, sel!(unhideAllApplications:), "", NSEventModifierFlags::empty(), false);
+        add(t::HIDE(), sel!(hide:), "h", cmd, false);
+        add(t::HIDE_OTHERS(), sel!(hideOtherApplications:), "h", cmd | NSEventModifierFlags::Option, false);
+        add(t::SHOW_ALL(), sel!(unhideAllApplications:), "", NSEventModifierFlags::empty(), false);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add(t::QUIT_MAC, sel!(hdmQuit:), "q", cmd, true);
+        add(t::QUIT_MAC(), sel!(hdmQuit:), "q", cmd, true);
         let app_item = NSMenuItem::new(mtm);
         app_item.setSubmenu(Some(&menu));
         let bar = NSMenu::new(mtm);
@@ -295,7 +298,7 @@ mod mac {
         let center = UNUserNotificationCenter::currentNotificationCenter();
         READY.call_once(|| {
             let action = |id: &str, title: &str| UNNotificationAction::actionWithIdentifier_title_options(&NSString::from_str(id), &NSString::from_str(title), UNNotificationActionOptions::Foreground);
-            let actions = NSArray::from_retained_slice(&[action("open", crate::text::main_window::OPEN), action("show", crate::text::main_window::SHOW_IN_FINDER)]);
+            let actions = NSArray::from_retained_slice(&[action("open", crate::text::main_window::OPEN()), action("show", crate::text::main_window::SHOW_IN_FINDER())]);
             let category = UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(&NSString::from_str(CATEGORY), &actions, &NSArray::new(), UNNotificationCategoryOptions::empty());
             center.setNotificationCategories(&NSSet::from_retained_slice(&[category]));
             let answers = Answers::new();
@@ -309,7 +312,7 @@ mod mac {
     /// "Download finished" with Open and Show in Finder.
     pub fn notify(row: &Row) {
         let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(crate::text::main_window::FINISHED_TITLE));
+        content.setTitle(&NSString::from_str(crate::text::main_window::FINISHED_TITLE()));
         content.setBody(&NSString::from_str(&row.name));
         content.setCategoryIdentifier(&NSString::from_str(CATEGORY));
         post(content, &format!("finished-{}", row.id));
@@ -318,7 +321,7 @@ mod mac {
     /// "Download failed", the name and why; a click brings the window back.
     pub fn notify_failed(row: &Row, reason: &str) {
         let content = UNMutableNotificationContent::new();
-        content.setTitle(&NSString::from_str(crate::text::main_window::FAILED_TITLE));
+        content.setTitle(&NSString::from_str(crate::text::main_window::FAILED_TITLE()));
         content.setBody(&NSString::from_str(&format!("{}\n{reason}", row.name)));
         post(content, &format!("failed-{}", row.id));
     }
@@ -383,6 +386,9 @@ impl Desktop for Native {
     /// Asked before `hide` makes the icon, so a status area able to show it is asked for directly.
     fn closes_for_real(&self) -> bool {
         self.linux.wayland && (self.linux.has_icon() || linux::status_area())
+    }
+    fn language_changed(&mut self) {
+        self.linux.relabel();
     }
     fn keep_awake(&mut self, downloading: bool) {
         self.linux.inhibit(downloading);
@@ -457,6 +463,13 @@ mod linux {
                 }
             } else if !on && let Some(handle) = self.icon.take() {
                 handle.shutdown();
+            }
+        }
+
+        /// The icon's menu in the language in use: ksni keeps the menu it built until it is told to build it again.
+        pub fn relabel(&self) {
+            if let Some(handle) = &self.icon {
+                handle.update(|_| {});
             }
         }
 
@@ -555,9 +568,9 @@ mod linux {
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
             vec![
-                StandardItem { label: t::TRAY_SHOW.into(), activate: Box::new(|_| crate::desktop::ask(crate::desktop::Asked::Show)), ..Default::default() }.into(),
+                StandardItem { label: t::TRAY_SHOW().into(), activate: Box::new(|_| crate::desktop::ask(crate::desktop::Asked::Show)), ..Default::default() }.into(),
                 ksni::MenuItem::Separator,
-                StandardItem { label: t::TRAY_QUIT_LINUX.into(), activate: Box::new(|_| crate::desktop::ask(crate::desktop::Asked::Quit)), ..Default::default() }.into(),
+                StandardItem { label: t::TRAY_QUIT_LINUX().into(), activate: Box::new(|_| crate::desktop::ask(crate::desktop::Asked::Quit)), ..Default::default() }.into(),
             ]
         }
     }
@@ -597,21 +610,21 @@ mod linux {
 
     /// "Download finished" with Open and Show in Folder; a click on it shows the file too.
     pub fn notify(row: &Row) {
-        send(row.id, false, t::FINISHED_TITLE, row.name.clone(), &["default", "", "open", t::OPEN, "show", t::SHOW_IN_FOLDER]);
+        send(row.id, false, t::FINISHED_TITLE(), row.name.clone(), vec!["default", "", "open", t::OPEN(), "show", t::SHOW_IN_FOLDER()]);
     }
 
     /// "Download failed", the name and why; a click on it brings the window back.
     pub fn notify_failed(row: &Row, reason: &str) {
-        send(row.id, true, t::FAILED_TITLE, format!("{}\n{reason}", row.name), &["default", ""]);
+        send(row.id, true, t::FAILED_TITLE(), format!("{}\n{reason}", row.name), vec!["default", ""]);
     }
 
     /// One notice for downloads started together; a click on it brings the window back.
     pub fn notify_summary(title: &str, body: &str) {
-        send(0, true, title.to_string(), body.to_string(), &["default", ""]);
+        send(0, true, title.to_string(), body.to_string(), vec!["default", ""]);
     }
 
     /// `to_window`: a click brings the window back rather than showing the file.
-    fn send(id: u64, to_window: bool, title: impl Into<String>, body: String, actions: &'static [&'static str]) {
+    fn send(id: u64, to_window: bool, title: impl Into<String>, body: String, actions: Vec<&'static str>) {
         let (failed, title) = (to_window, title.into());
         std::thread::spawn(move || {
             let send = || -> zbus::Result<()> {
@@ -622,7 +635,7 @@ mod linux {
                     "/org/freedesktop/Notifications",
                     Some("org.freedesktop.Notifications"),
                     "Notify",
-                    &(crate::APP_NAME, 0u32, crate::APP_ID, title.as_str(), body.as_str(), actions, hints, -1i32),
+                    &(crate::APP_NAME, 0u32, crate::APP_ID, title.as_str(), body.as_str(), actions.as_slice(), hints, -1i32),
                 )?;
                 let number: u32 = reply.body().deserialize()?;
                 SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(number, (id, failed));
@@ -784,7 +797,7 @@ mod win {
                         WM_LBUTTONUP => crate::desktop::ask(crate::desktop::Asked::Show),
                         WM_RBUTTONUP | WM_CONTEXTMENU => {
                             let Ok(menu) = CreatePopupMenu() else { return LRESULT(0) };
-                            let (show, exit) = (wide(t::TRAY_SHOW), wide(t::TRAY_EXIT_WINDOWS));
+                            let (show, exit) = (wide(t::TRAY_SHOW()), wide(t::TRAY_EXIT_WINDOWS()));
                             let _ = AppendMenuW(menu, MF_STRING, SHOW, PCWSTR(show.as_ptr()));
                             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                             let _ = AppendMenuW(menu, MF_STRING, EXIT, PCWSTR(exit.as_ptr()));
@@ -844,10 +857,10 @@ mod win {
             "<toast launch=\"show:{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>\
              </binding></visual><actions><action content=\"{}\" arguments=\"open:{id}\"/>\
              <action content=\"{}\" arguments=\"show:{id}\"/></actions></toast>",
-            escape(t::FINISHED_TITLE),
+            escape(t::FINISHED_TITLE()),
             escape(name),
-            escape(t::OPEN),
-            escape(t::SHOW_IN_FOLDER),
+            escape(t::OPEN()),
+            escape(t::SHOW_IN_FOLDER()),
         ));
     }
 
@@ -856,7 +869,7 @@ mod win {
         show_toast(format!(
             "<toast launch=\"window:{id}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text>\
              <text>{}</text></binding></visual></toast>",
-            escape(t::FAILED_TITLE),
+            escape(t::FAILED_TITLE()),
             escape(name),
             escape(reason),
         ));

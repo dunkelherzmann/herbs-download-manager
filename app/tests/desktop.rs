@@ -286,7 +286,7 @@ fn links_dropped_on_an_unfinished_download_become_its_mirrors() {
     let before = fake.calls().len();
     drops::hand_at(Handed::Text("just words".into()), on(&h, "setup-tools.dmg"));
     h.run_steps(2);
-    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::main_window::MIRRORS_NONE));
+    assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if heading == hdm_app::text::main_window::MIRRORS_NONE()));
     drops::hand_at(Handed::Text("just words".into()), on(&h, "report.pdf"));
     h.run_steps(2);
     assert!(matches!(h.state().0.dialog(), Some(Dialog::Tell { heading, .. }) if *heading == hdm_app::text::text("desktop.add.dropNoLinks")));

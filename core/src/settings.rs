@@ -68,6 +68,8 @@ pub struct Settings {
     pub dns: crate::dns::SecureDns,
     /// S27 and S28: unpacking finished archives (Part I §20).
     pub unpack: crate::unpack::Settings,
+    /// S31 and S32: the categories, and whether finished files move into their folders (Part I §21).
+    pub categories: crate::categories::Categories,
 }
 
 /// S17 and S21: whether a list (sites, file types) names what is left out or the only ones taken over.
@@ -203,6 +205,7 @@ impl Default for Settings {
             torrents: crate::torrent::Settings::default(),
             dns: crate::dns::SecureDns::Off,
             unpack: crate::unpack::Settings::default(),
+            categories: crate::categories::Categories::default(),
         }
     }
 }
@@ -238,6 +241,7 @@ impl Settings {
         self.takeover.sites.retain(|s| !s.trim().is_empty());
         self.takeover.types = file_types(&self.takeover.types.join(" ")).into_iter().filter(|t| is_file_type(t)).collect();
         self.takeover.browsers.retain(|name, _| BROWSERS.contains(&name.as_str()));
+        self.categories = self.categories.tidied();
         if self.speed_limit == Some(0) {
             self.speed_limit = None;
         }

@@ -4,7 +4,8 @@
 mod common;
 
 use common::{noon, row, sample};
-use hd_core::format::{FileKind, Filter};
+use hd_core::categories::{Builtin, Categories, Id};
+use hd_core::format::Filter;
 use hd_core::manager::{Row, Status};
 use hdm_app::commands::{Command, Facts};
 use hdm_app::list::{self, Column, Layout, Selection, Sort};
@@ -31,7 +32,7 @@ fn the_list_shows_the_newest_first_and_a_title_click_sorts_then_reverses() {
 }
 
 #[test]
-fn the_sidebar_filters_and_file_types_and_the_search_narrow_the_list() {
+fn the_sidebar_filters_and_categories_and_the_search_narrow_the_list() {
     let rows = sample();
     let all = |f, k| list::shown(&rows, f, k, "", Sort::default()).len();
     assert_eq!(all(Filter::All, None), 8);
@@ -39,16 +40,16 @@ fn the_sidebar_filters_and_file_types_and_the_search_narrow_the_list() {
     assert_eq!(all(Filter::Paused, None), 2, "paused and waiting");
     assert_eq!(all(Filter::Finished, None), 3);
     assert_eq!(all(Filter::Unfinished, None), 5);
-    assert_eq!(all(Filter::All, Some(FileKind::Compressed)), 2);
-    assert_eq!(all(Filter::Finished, Some(FileKind::Documents)), 2);
+    assert_eq!(all(Filter::All, Some(&Id::Builtin(Builtin::Archives))), 2);
+    assert_eq!(all(Filter::Finished, Some(&Id::Builtin(Builtin::Documents))), 2);
     // The search looks in the name, the link and the note, ignoring case.
     assert_eq!(names(&list::shown(&rows, Filter::All, None, "UBUNTU", Sort::default())), ["ubuntu-24.04-desktop-amd64.iso"]);
     assert_eq!(names(&list::shown(&rows, Filter::All, None, "anna", Sort::default())), ["photos-2026.zip"]);
     assert_eq!(list::shown(&rows, Filter::All, None, "example.org/files", Sort::default()).len(), 8);
-    let counts = list::counts(&rows);
+    let counts = list::counts(&rows, &Categories::default().ids());
     assert_eq!(counts[0].0, 8);
-    assert_eq!(counts[0].1, [2, 2, 1, 0, 1, 2, 0], ".iso is a program; Compressed, Documents, Music, Pictures, Video, Programs, Other");
-    assert_eq!(counts[3], (3, [1, 2, 0, 0, 0, 0, 0]));
+    assert_eq!(counts[0].1, [1, 1, 0, 2, 2, 2, 0], ".iso is a program; Music, Videos, Pictures, Documents, Programs, Archives, Other");
+    assert_eq!(counts[3], (3, vec![0, 0, 0, 2, 0, 1, 0]));
 }
 
 #[test]
@@ -203,7 +204,8 @@ fn the_layout_is_remembered_and_bad_lines_keep_the_defaults() {
     l.sidebar_shown = false;
     l.open_groups = [false, true, false, false, true];
     l.filter = Filter::Finished;
-    l.kind = Some(FileKind::Video);
+    // A category of one's own may have spaces in its name.
+    l.category = Some(Id::Own("My Courses".into()));
     l.set_shown(Column::Location, true);
     l.set_shown(Column::Note, false);
     l.set_shown(Column::Name, false);

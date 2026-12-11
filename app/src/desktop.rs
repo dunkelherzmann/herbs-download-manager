@@ -35,6 +35,9 @@ pub trait Desktop {
     }
     /// Called when downloads start or stop running: the computer doesn't sleep on its own while they run (§10).
     fn keep_awake(&mut self, downloading: bool);
+    /// The language changed: menus the system draws take its words (the Mac's menu bar, Linux's status-area menu;
+    /// Windows builds its notification-area menu each time it opens).
+    fn language_changed(&mut self) {}
     /// A download just finished and Settings ▸ Show a notification (S9) is on.
     fn finished(&mut self, row: &Row);
     /// A download just failed, for `reason`, and S9 is on: announced as a finished one is, so a failure while the
@@ -192,21 +195,21 @@ fn summary(ended: &[Notice]) -> Notice {
     let failed: Vec<&str> = ended.iter().filter_map(|n| if let Notice::Failed(r, _) = n { Some(r.name.as_str()) } else { None }).collect();
     let finished: Vec<&str> = ended.iter().filter_map(|n| if let Notice::Finished(r) = n { Some(r.name.as_str()) } else { None }).collect();
     let title = match (finished.is_empty(), failed.is_empty()) {
-        (_, true) => t::BATCH_FINISHED_TITLE,
-        (true, false) => t::BATCH_FAILED_TITLE,
-        (false, false) => t::BATCH_SOME_FAILED_TITLE,
+        (_, true) => t::BATCH_FINISHED_TITLE(),
+        (true, false) => t::BATCH_FAILED_TITLE(),
+        (false, false) => t::BATCH_SOME_FAILED_TITLE(),
     };
     let mut counts = Vec::new();
     if !finished.is_empty() {
-        counts.push(t::N_DOWNLOADED.replace("{n}", &finished.len().to_string()));
+        counts.push(t::N_DOWNLOADED().replace("{n}", &finished.len().to_string()));
     }
     if !failed.is_empty() {
-        counts.push(t::N_FAILED.replace("{n}", &failed.len().to_string()));
+        counts.push(t::N_FAILED().replace("{n}", &failed.len().to_string()));
     }
     let names: Vec<&str> = failed.iter().chain(&finished).copied().collect();
     let mut line = names.iter().take(NAMES).copied().collect::<Vec<_>>().join(", ");
     if names.len() > NAMES {
-        line = format!("{line} {}", t::AND_N_MORE.replace("{n}", &(names.len() - NAMES).to_string()));
+        line = format!("{line} {}", t::AND_N_MORE().replace("{n}", &(names.len() - NAMES).to_string()));
     }
     Notice::Summary { title, body: format!("{}\n{line}", counts.join(", ")) }
 }

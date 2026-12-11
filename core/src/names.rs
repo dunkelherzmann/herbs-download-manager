@@ -99,6 +99,81 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_copy_to_another_drive_keeps_the_file_and_never_replaces_one() {
+        let dir = crate::scratch::Scratch::dir("names-copy");
+        let (from, to) = (dir.join("a.bin"), dir.join("b.bin"));
+        std::fs::write(&from, b"whole file").unwrap();
+        let date = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options().write(true).open(&from).unwrap().set_modified(date).unwrap();
+        copy_new(&mut std::fs::File::open(&from).unwrap(), &from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"whole file");
+        assert_eq!(std::fs::metadata(&to).unwrap().modified().unwrap(), date, "its date is kept");
+        assert!(!from.exists(), "the original goes once the copy is whole");
+        assert!(!crate::transfer::part_path(&to).exists());
+
+        // A file already at the name stays, and so does the original.
+        std::fs::write(&from, b"second").unwrap();
+        let e = copy_new(&mut std::fs::File::open(&from).unwrap(), &from, &to).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!((std::fs::read(&to).unwrap(), std::fs::read(&from).unwrap()), (b"whole file".to_vec(), b"second".to_vec()));
+
+        // A copy that comes up short is dropped, the original kept.
+        let to = dir.join("c.bin");
+        let e = copy_new(&mut &b"sec"[..], &from, &to).unwrap_err();
+        assert_eq!(e.to_string(), crate::language::text("error.copyIncomplete"));
+        assert!(!to.exists() && !crate::transfer::part_path(&to).exists() && from.exists());
+    }
+
+    #[test]
+    fn a_copy_cut_short_leaves_no_file_under_its_name() {
+        // The app killed mid-copy (here the copy's thread dies, so nothing after it runs): no cut file is left
+        // under the final name, only the .hdpart, which holds the name as a download's does.
+        struct Dies(bool);
+        impl std::io::Read for Dies {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                assert!(!self.0, "killed");
+                self.0 = true;
+                buf[..4].copy_from_slice(b"half");
+                Ok(4)
+            }
+        }
+        let dir = crate::scratch::Scratch::dir("names-killed");
+        let (from, to) = (dir.join("a.bin"), dir.join("b.bin"));
+        std::fs::write(&from, b"whole file").unwrap();
+        let killed = std::panic::catch_unwind(|| copy_new(&mut Dies(false), &from, &to));
+        assert!(killed.is_err());
+        assert!(!to.exists(), "a cut file under the final name");
+        assert_eq!(std::fs::read(&from).unwrap(), b"whole file");
+    }
+
+    #[test]
+    fn a_drive_that_numbers_no_file_never_has_two_names_for_one() {
+        assert!(one_file(Some((7, 42)), Some((7, 42))));
+        assert!(!one_file(Some((7, 42)), Some((7, 43))) && !one_file(Some((7, 42)), Some((8, 42))));
+        assert!(!one_file(Some((7, 0)), Some((7, 0))), "0 numbers no file");
+        assert!(!one_file(None, None) && !one_file(Some((7, 42)), None));
+    }
+
+    #[test]
+    fn a_new_spelling_of_a_files_own_name_renames_it_and_another_file_is_never_replaced() {
+        let dir = crate::scratch::Scratch::dir("names-case");
+        let (upper, lower) = (dir.join("A.txt"), dir.join("a.txt"));
+        std::fs::write(&upper, b"upper").unwrap();
+        std::fs::write(&lower, b"lower").unwrap();
+        if std::fs::read_dir(&*dir).unwrap().count() == 2 {
+            // A disk that tells case apart (Linux's): two files, and the move leaves both.
+            let e = move_to(&upper, &lower).unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+            assert_eq!((std::fs::read(&upper).unwrap(), std::fs::read(&lower).unwrap()), (b"upper".to_vec(), b"lower".to_vec()));
+        } else {
+            // One that ignores it (the Mac's, Windows'): one file, and the move gives it the new spelling.
+            move_to(&upper, &lower).unwrap();
+            let names: Vec<_> = std::fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+            assert_eq!(names, ["a.txt"]);
+        }
+    }
+
+    #[test]
     fn shortening_cuts_the_stem_and_keeps_the_extension() {
         assert_eq!(shorten("Rain Rain.mp4", 5), "Rain.mp4");
         assert_eq!(shorten("Rain Rain.mp4", 0), "Rain Rain.mp4");
@@ -157,4 +232,88 @@ mod tests {
         assert!(deep.join(&fitted).to_string_lossy().encode_utf16().count() + ".hdparts".len() <= PATH_CHARS);
         assert!(fitted.ends_with(".zip"));
     }
+}
+
+/// Moves the file `from` to `to`, never replacing a file at `to` (`AlreadyExists` then, both left as they were): a
+/// hard link and the old name removed, or on another drive (or one without hard links) a copy (`copy_new`).
+pub fn move_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => std::fs::remove_file(from).inspect_err(|_| {
+            let _ = std::fs::remove_file(to);
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => copy_new(&mut std::fs::File::open(from)?, from, to),
+    }
+}
+
+/// Moves `from` to `to` as Move To… and S31 do (§21): a new name for the same file (only its case or an accent's
+/// spelling changed, on a disk that ignores them) is a rename; anything else is `move_new`, so a different file
+/// that only differs in case, as Linux keeps them, is never replaced.
+pub fn move_to(from: &Path, to: &Path) -> std::io::Result<()> {
+    if same_file(from, to) {
+        std::fs::rename(from, to)
+    } else {
+        move_new(from, to)
+    }
+}
+
+/// Whether two files' (drive, number on it) are one file's: a missing one is no file, and a number of 0 is a drive
+/// that numbers no file (some network and FUSE drives), so every file there is taken for another.
+fn one_file(a: Option<(u64, u64)>, b: Option<(u64, u64)>) -> bool {
+    a.is_some_and(|a| a.1 != 0 && Some(a) == b)
+}
+
+/// Whether `a` and `b` are one file on the disk: its drive and inode.
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let id = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
+    one_file(id(a), id(b))
+}
+
+/// Whether `a` and `b` are one file on the disk: its drive and its file index.
+#[cfg(windows)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+    let id = |p: &Path| {
+        let f = std::fs::File::open(p).ok()?;
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        (unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut info) } != 0)
+            .then_some((info.dwVolumeSerialNumber as u64, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64))
+    };
+    one_file(id(a), id(b))
+}
+
+/// `move_new`'s copy, read from `source` (`from`'s contents): into `<to>.hdpart` first, so a copy cut short (the app
+/// killed, the disk full) never leaves a cut file under `to`'s name; then, whole and synced, with `from`'s date and
+/// permissions, it takes `to`'s name unless a file has it, and `from` is removed.
+fn copy_new(source: &mut impl std::io::Read, from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    let meta = std::fs::metadata(from)?;
+    let part = crate::transfer::part_path(to);
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&part)?;
+    let copied = (|| {
+        let n = std::io::copy(source, &mut out)?;
+        if n != meta.len() {
+            return Err(std::io::Error::other(crate::language::text("error.copyIncomplete")));
+        }
+        out.sync_all()?;
+        if let Ok(t) = meta.modified() {
+            let _ = out.set_modified(t);
+        }
+        let _ = out.set_permissions(meta.permissions());
+        drop(out);
+        crate::transfer::rename_no_replace(&part, to)
+    })();
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    // The copy is whole under `to`: one of the two goes, the original once it can, else the copy.
+    std::fs::remove_file(from).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
 }

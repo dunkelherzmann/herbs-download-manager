@@ -1,5 +1,7 @@
-//! Settings (design/desktop/pelican-features, settings-*.png; layout.md "Settings"): one window of six pages chosen
+//! Settings (design/desktop/pelican-features, settings-*.png; layout.md "Settings"): one window of eight pages chosen
 //! in a segmented row, each change applied at once, no OK. The window is as tall as the page shown.
+
+mod categories;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -12,7 +14,7 @@ use hd_core::settings::{Settings, TakeoverMode, WhenFileExists};
 use hd_core::torrent::AfterFinish;
 use hd_core::unpack::Then;
 
-use crate::text::{fill, settings as t};
+use crate::text::{fill, interned, settings as t, text, text_with};
 use crate::{theme, widgets};
 
 /// The width the mockups draw, and the tallest page's height (Queue), so the window opened at any page fits it.
@@ -29,27 +31,44 @@ const SITES_WIDTH: f32 = 340.0;
 const SITES_HEIGHT: f32 = 100.0;
 
 /// Every row's label on every page, for the one label column.
-const LABELS: &[&str] = &[
-    t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::SAVE_TO, t::WHEN_EXISTS, t::PER_DOWNLOAD, t::PER_SERVER,
-    t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::SECURE_DNS, t::AT_ONCE, t::ON, t::WHEN_DONE, t::RETRY_UP_TO, t::RETRY_WAIT,
-    t::QUALITY, t::SOUND, t::SUBTITLES, t::TAKE_OVER, t::FILE_TYPES, t::FROM_BROWSERS, t::EXTENSION, t::AFTER_FINISH, t::UPLOAD_LIMIT,
-];
+fn labels() -> Vec<&'static str> {
+    vec![
+        t::START(), t::NOTIFICATIONS(), t::CLIPBOARD(), t::UPDATES(), t::SAVE_TO(), t::WHEN_EXISTS(), t::PER_DOWNLOAD(), t::PER_SERVER(),
+        t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS(), t::AT_ONCE(), t::ON(), t::WHEN_DONE(), t::RETRY_UP_TO(), t::RETRY_WAIT(),
+        t::QUALITY(), t::SOUND(), t::SUBTITLES(), t::TAKE_OVER(), t::FILE_TYPES(), t::FROM_BROWSERS(), t::EXTENSION(), t::AFTER_FINISH(), t::UPLOAD_LIMIT(),
+        interned("desktop.language.label"),
+        t::CATEGORIES_FOLDERS(),
+    ]
+}
 
-const EXISTS: [(&str, WhenFileExists); 4] = [
-    (t::EXISTS_ASK, WhenFileExists::Ask),
-    (t::EXISTS_KEEP_BOTH, WhenFileExists::KeepBoth),
-    (t::EXISTS_SKIP, WhenFileExists::Skip),
-    (t::EXISTS_REPLACE, WhenFileExists::Replace),
-];
-const DONE: [(&str, WhenDone); 4] =
-    [(t::DONE_NOTHING, WhenDone::Nothing), (t::DONE_QUIT, WhenDone::Quit), (t::DONE_SLEEP, WhenDone::Sleep), (t::DONE_SHUT_DOWN, WhenDone::ShutDown)];
-const AFTER: [(&str, &str, AfterFinish); 3] = [
-    (t::AFTER_STOP, t::AFTER_STOP_HOVER, AfterFinish::StopAtOnce),
-    (t::AFTER_SHARE_RATIO, t::AFTER_SHARE_RATIO_HOVER, AfterFinish::ShareToRatio),
-    (t::AFTER_UNTIL_STOPPED, t::AFTER_UNTIL_STOPPED_HOVER, AfterFinish::ShareUntilStopped),
-];
-const TAKEOVER: [(&str, TakeoverMode); 2] = [(t::ALL_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE, TakeoverMode::Only)];
-const TYPES_MODE: [(&str, TakeoverMode); 2] = [(t::ALL_TYPES_EXCEPT, TakeoverMode::AllExcept), (t::ONLY_THESE_TYPES, TakeoverMode::Only)];
+fn exists() -> [(&'static str, WhenFileExists); 4] {
+    [
+        (t::EXISTS_ASK(), WhenFileExists::Ask),
+        (t::EXISTS_KEEP_BOTH(), WhenFileExists::KeepBoth),
+        (t::EXISTS_SKIP(), WhenFileExists::Skip),
+        (t::EXISTS_REPLACE(), WhenFileExists::Replace),
+    ]
+}
+
+fn done() -> [(&'static str, WhenDone); 4] {
+    [(t::DONE_NOTHING(), WhenDone::Nothing), (t::DONE_QUIT(), WhenDone::Quit), (t::DONE_SLEEP(), WhenDone::Sleep), (t::DONE_SHUT_DOWN(), WhenDone::ShutDown)]
+}
+
+fn after() -> [(&'static str, &'static str, AfterFinish); 3] {
+    [
+        (t::AFTER_STOP(), t::AFTER_STOP_HOVER(), AfterFinish::StopAtOnce),
+        (t::AFTER_SHARE_RATIO(), t::AFTER_SHARE_RATIO_HOVER(), AfterFinish::ShareToRatio),
+        (t::AFTER_UNTIL_STOPPED(), t::AFTER_UNTIL_STOPPED_HOVER(), AfterFinish::ShareUntilStopped),
+    ]
+}
+
+fn takeover() -> [(&'static str, TakeoverMode); 2] {
+    [(t::ALL_EXCEPT(), TakeoverMode::AllExcept), (t::ONLY_THESE(), TakeoverMode::Only)]
+}
+
+fn types_mode() -> [(&'static str, TakeoverMode); 2] {
+    [(t::ALL_TYPES_EXCEPT(), TakeoverMode::AllExcept), (t::ONLY_THESE_TYPES(), TakeoverMode::Only)]
+}
 
 /// A speed limit as its row edits it: ticked or not, the number typed and its unit.
 struct LimitEdit {
@@ -81,12 +100,12 @@ impl LimitEdit {
 
     /// Limit to, the number and KB/s or MB/s; `limit` follows them (bytes a second, None for no limit).
     fn show(&mut self, ui: &mut Ui, id: &str, words: &LimitWords, limit: &mut Option<u64>) {
-        let mut changed = ui.add(widgets::Tick::new(&mut self.on, t::LIMIT_TO)).on_hover_text(words.tick_hover).changed();
+        let mut changed = ui.add(widgets::Tick::new(&mut self.on, t::LIMIT_TO())).on_hover_text(words.tick_hover).changed();
         ui.add_enabled_ui(self.on, |ui| {
             let edit = egui::TextEdit::singleline(&mut self.text).desired_width(60.0);
             changed |= widgets::field(ui, edit, words.field).on_hover_text(words.field_hover).changed();
             let mut unit = self.mb as usize;
-            if combo(ui, id, words.unit, words.unit_hover, &mut unit, &[t::KB.into(), t::MB.into()], 70.0) {
+            if combo(ui, id, words.unit, words.unit_hover, &mut unit, &[t::KB().into(), t::MB().into()], 70.0) {
                 self.mb = unit == 1;
                 changed = true;
             }
@@ -129,29 +148,29 @@ impl Which {
         match self {
             Which::Sites => ListWords {
                 salt: "sites",
-                empty_all: t::NO_SITES_ALL,
-                empty_only: t::NO_SITES_ONLY,
-                field: t::SITE_FIELD,
-                row_hover: t::SITE_HOVER,
-                add: t::ADD_SITE,
-                add_hover: t::ADD_SITE_HOVER,
-                remove: t::REMOVE_SITE,
-                remove_hover: t::REMOVE_SITE_HOVER,
-                help: t::SITES_HELP,
-                bad: t::NOT_A_SITE,
+                empty_all: t::NO_SITES_ALL(),
+                empty_only: t::NO_SITES_ONLY(),
+                field: t::SITE_FIELD(),
+                row_hover: t::SITE_HOVER(),
+                add: t::ADD_SITE(),
+                add_hover: t::ADD_SITE_HOVER(),
+                remove: t::REMOVE_SITE(),
+                remove_hover: t::REMOVE_SITE_HOVER(),
+                help: t::SITES_HELP(),
+                bad: t::NOT_A_SITE(),
             },
             Which::Types => ListWords {
                 salt: "types",
-                empty_all: t::NO_TYPES_ALL,
-                empty_only: t::NO_TYPES_ONLY,
-                field: t::TYPE_FIELD,
-                row_hover: t::TYPE_HOVER,
-                add: t::ADD_TYPE,
-                add_hover: t::ADD_TYPE_HOVER,
-                remove: t::REMOVE_TYPE,
-                remove_hover: t::REMOVE_TYPE_HOVER,
-                help: t::TYPES_HELP,
-                bad: t::NOT_A_TYPE,
+                empty_all: t::NO_TYPES_ALL(),
+                empty_only: t::NO_TYPES_ONLY(),
+                field: t::TYPE_FIELD(),
+                row_hover: t::TYPE_HOVER(),
+                add: t::ADD_TYPE(),
+                add_hover: t::ADD_TYPE_HOVER(),
+                remove: t::REMOVE_TYPE(),
+                remove_hover: t::REMOVE_TYPE_HOVER(),
+                help: t::TYPES_HELP(),
+                bad: t::NOT_A_TYPE(),
             },
         }
     }
@@ -174,6 +193,7 @@ pub enum Page {
     #[default]
     General,
     Downloads,
+    Categories,
     Connections,
     Queue,
     Streams,
@@ -182,29 +202,32 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 7] = [Page::General, Page::Downloads, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents];
+    pub const ALL: [Page; 8] =
+        [Page::General, Page::Downloads, Page::Categories, Page::Connections, Page::Queue, Page::Streams, Page::Browser, Page::Torrents];
 
     pub fn title(self) -> &'static str {
         match self {
-            Page::General => t::PAGE_GENERAL,
-            Page::Downloads => t::PAGE_DOWNLOADS,
-            Page::Connections => t::PAGE_CONNECTIONS,
-            Page::Queue => t::PAGE_QUEUE,
-            Page::Streams => t::PAGE_STREAMS,
-            Page::Browser => t::PAGE_BROWSER,
-            Page::Torrents => t::PAGE_TORRENTS,
+            Page::General => t::PAGE_GENERAL(),
+            Page::Downloads => t::PAGE_DOWNLOADS(),
+            Page::Categories => t::PAGE_CATEGORIES(),
+            Page::Connections => t::PAGE_CONNECTIONS(),
+            Page::Queue => t::PAGE_QUEUE(),
+            Page::Streams => t::PAGE_STREAMS(),
+            Page::Browser => t::PAGE_BROWSER(),
+            Page::Torrents => t::PAGE_TORRENTS(),
         }
     }
 
     fn hover(self) -> &'static str {
         match self {
-            Page::General => t::PAGE_GENERAL_HOVER,
-            Page::Downloads => t::PAGE_DOWNLOADS_HOVER,
-            Page::Connections => t::PAGE_CONNECTIONS_HOVER,
-            Page::Queue => t::PAGE_QUEUE_HOVER,
-            Page::Streams => t::PAGE_STREAMS_HOVER,
-            Page::Browser => t::PAGE_BROWSER_HOVER,
-            Page::Torrents => t::PAGE_TORRENTS_HOVER,
+            Page::General => t::PAGE_GENERAL_HOVER(),
+            Page::Downloads => t::PAGE_DOWNLOADS_HOVER(),
+            Page::Categories => t::PAGE_CATEGORIES_HOVER(),
+            Page::Connections => t::PAGE_CONNECTIONS_HOVER(),
+            Page::Queue => t::PAGE_QUEUE_HOVER(),
+            Page::Streams => t::PAGE_STREAMS_HOVER(),
+            Page::Browser => t::PAGE_BROWSER_HOVER(),
+            Page::Torrents => t::PAGE_TORRENTS_HOVER(),
         }
     }
 }
@@ -259,12 +282,31 @@ pub struct SettingsWindow {
     pub error: Option<String>,
     /// The page's content height in the last frame, for the window's height.
     content: f32,
+    /// How wide the page shown and the page row are, for a language whose words run longer than English's.
+    wide: f32,
     /// Secure DNS (S24): Custom… chosen, the address typed, its check's answer from its thread, and why it failed.
     pub dns_custom: bool,
     pub dns_text: String,
     dns_answer: Arc<Mutex<Option<Result<SecureDns, String>>>>,
     pub dns_busy: bool,
     dns_error: Option<String>,
+    /// The Language group's alert: Remove's question, or what an import or export did.
+    pub language_alert: Option<LanguageAlert>,
+    /// Settings ▸ Categories: the category chosen, and its fields as typed.
+    categories: categories::CategoriesPage,
+}
+
+/// What the Language group asks or tells, in an alert near the top of Settings.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LanguageAlert {
+    /// Remove pressed for this imported language (code, name).
+    Remove(String, String),
+    /// A file that wasn't imported, and why.
+    Refused { file: String, why: String },
+    /// A language imported, with what it left out.
+    Imported(hd_core::language::ImportReport),
+    /// Something that couldn't be done: the heading and the system's reason.
+    Failed { heading: String, why: String },
 }
 
 impl SettingsWindow {
@@ -303,11 +345,14 @@ impl SettingsWindow {
             newer: None,
             error: None,
             content: 0.0,
+            wide: 0.0,
             dns_custom,
             dns_text,
             dns_answer: Arc::default(),
             dns_busy: false,
             dns_error: None,
+            language_alert: None,
+            categories: categories::CategoriesPage::default(),
         }
     }
 
@@ -325,15 +370,17 @@ impl SettingsWindow {
         std::mem::take(&mut self.check_now)
     }
 
-    /// The window's size for the page shown: as tall as its content, never shorter than a page's least.
+    /// The window's size for the page shown: as tall as its content, never shorter than a page's least, and wider than
+    /// usual only when a language's words need it.
     pub fn size(&self) -> egui::Vec2 {
-        let margins = 32.0;
-        vec2(SIZE.x, (self.content + margins).max(MIN_HEIGHT).ceil())
+        let margins = vec2(40.0, 32.0);
+        vec2((self.wide + margins.x).max(SIZE.x).ceil(), (self.content + margins.y).max(MIN_HEIGHT).ceil())
     }
 
     /// Returns how much taller its content is than the window (0 when it fits).
     pub fn ui(&mut self, ui: &mut Ui) -> f32 {
         self.login_answered();
+        self.language_alert(ui.ctx());
         // Software Update notes its checks (when, the ETag, a skipped version) while this window is open: take them,
         // so the line shows the last check and a change here never writes an older record back. Only Check for
         // updates is this window's.
@@ -346,7 +393,7 @@ impl SettingsWindow {
         // One label column for every page, as wide as the widest label on this system, so the controls never move
         // sideways when the page changes.
         let font = egui::TextStyle::Body.resolve(ui.style());
-        let widest = ui.fonts_mut(|f| LABELS.iter().map(|l| f.layout_no_wrap(l.to_string(), font.clone(), egui::Color32::WHITE).size().x).fold(LABEL, f32::max));
+        let widest = ui.fonts_mut(|f| labels().iter().map(|l| f.layout_no_wrap(l.to_string(), font.clone(), egui::Color32::WHITE).size().x).fold(LABEL, f32::max));
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("settings label column"), widest.ceil()));
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
@@ -361,6 +408,7 @@ impl SettingsWindow {
             match self.page {
                 Page::General => self.general(ui),
                 Page::Downloads => self.downloads(ui),
+                Page::Categories => self.categories_page(ui),
                 Page::Connections => self.connections(ui),
                 Page::Queue => self.queue(ui),
                 Page::Streams => self.streams(ui),
@@ -372,35 +420,36 @@ impl SettingsWindow {
             self.save();
         }
         self.content = out.inner_rect.top() - top + out.content_size.y;
+        self.wide = page_row_width(ui).max(out.content_size.x);
         (out.content_size.y - out.inner_rect.height()).max(0.0)
     }
 
     fn general(&mut self, ui: &mut Ui) {
-        row(ui, t::START, |ui| {
-            let hover = if self.login.allowed { t::OPEN_AT_LOGIN_HOVER } else { t::OPEN_AT_LOGIN_TEST_COPY };
+        row(ui, t::START(), |ui| {
+            let hover = if self.login.allowed { t::OPEN_AT_LOGIN_HOVER() } else { t::OPEN_AT_LOGIN_TEST_COPY() };
             let mut on = self.s.open_at_login;
-            let tick = ui.add_enabled(self.login.allowed && !self.login_busy, widgets::Tick::new(&mut on, t::OPEN_AT_LOGIN));
+            let tick = ui.add_enabled(self.login.allowed && !self.login_busy, widgets::Tick::new(&mut on, t::OPEN_AT_LOGIN()));
             if tick.on_hover_text(hover).on_disabled_hover_text(hover).changed() {
                 self.set_login(ui.ctx(), on);
             }
         });
-        row(ui, t::NOTIFICATIONS, |ui| {
-            ui.add(widgets::Tick::new(&mut self.s.notify_when_finished, t::NOTIFY)).on_hover_text(t::NOTIFY_HOVER);
+        row(ui, t::NOTIFICATIONS(), |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.notify_when_finished, t::NOTIFY())).on_hover_text(t::NOTIFY_HOVER());
         });
-        row(ui, t::CLIPBOARD, |ui| {
-            ui.add(widgets::Tick::new(&mut self.s.watch_clipboard, t::WATCH_CLIPBOARD)).on_hover_text(t::WATCH_CLIPBOARD_HOVER);
+        row(ui, t::CLIPBOARD(), |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.watch_clipboard, t::WATCH_CLIPBOARD())).on_hover_text(t::WATCH_CLIPBOARD_HOVER());
         });
         ui.add_space(4.0);
-        row(ui, t::UPDATES, |ui| {
-            ui.add(widgets::Tick::new(&mut self.s.updates.check, t::CHECK_UPDATES)).on_hover_text(t::CHECK_UPDATES_HOVER);
+        row(ui, t::UPDATES(), |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.updates.check, t::CHECK_UPDATES())).on_hover_text(t::CHECK_UPDATES_HOVER());
             ui.add_space(4.0);
-            let button = ui.add_enabled(!self.checking, egui::Button::new(t::CHECK_NOW).min_size(widgets::BUTTON_SIZE));
-            if button.on_hover_text(t::CHECK_NOW_HOVER).on_disabled_hover_text(t::CHECK_NOW_HOVER).clicked() {
+            let button = ui.add_enabled(!self.checking, egui::Button::new(t::CHECK_NOW()).min_size(widgets::BUTTON_SIZE));
+            if button.on_hover_text(t::CHECK_NOW_HOVER()).on_disabled_hover_text(t::CHECK_NOW_HOVER()).clicked() {
                 self.check_now = true;
             }
             if self.checking {
                 ui.add(egui::Spinner::new().size(ui.text_style_height(&egui::TextStyle::Body)));
-                widgets::dim(ui, t::CHECKING);
+                widgets::dim(ui, t::CHECKING());
             }
         });
         let line = last_checked(self.s.updates.last_checked, chrono::Local::now(), crate::VERSION, self.newer.as_deref());
@@ -411,6 +460,187 @@ impl SettingsWindow {
             row(ui, "", |ui| {
                 ui.label(RichText::new(e).color(theme::of(ui).danger));
             });
+        }
+        ui.add_space(4.0);
+        self.language(ui);
+    }
+
+    /// Language (design/desktop/gd3-features P1–P3): the pop-up with Remove beside it, what the choice gives, how to
+    /// translate, then Export and Import.
+    fn language(&mut self, ui: &mut Ui) {
+        let all = hd_core::language::list(&self.data_dir);
+        let find = |code: &str| all.iter().find(|l| l.code.eq_ignore_ascii_case(code));
+        let chosen = crate::text::picked(&self.data_dir).and_then(|code| find(&code).cloned());
+        let system = crate::text::system_language(&self.data_dir);
+        let follow = text_with("desktop.language.follow", &[("language", &find(&system).map(|l| l.name.clone()).unwrap_or(system))]);
+        let mut pick: Option<Option<String>> = None;
+        row(ui, interned("desktop.language.label"), |ui| {
+            let shown = chosen.as_ref().map(|l| l.name.clone()).unwrap_or_else(|| follow.clone());
+            let secondary = theme::of(ui).secondary;
+            // The pop-up as tall as Remove beside it.
+            ui.spacing_mut().interact_size.y = widgets::BUTTON_SIZE.y;
+            egui::ComboBox::from_id_salt("language")
+                .icon(widgets::chevron)
+                .selected_text(shown)
+                .width(260.0)
+                .show_ui(ui, |ui| {
+                    if ui.add(egui::Button::selectable(chosen.is_none(), follow.as_str())).on_hover_text(text("desktop.language.follow.hover")).clicked() {
+                        pick = Some(None);
+                    }
+                    for l in &all {
+                        let on = chosen.as_ref().is_some_and(|c| c.code == l.code);
+                        let mut item = egui::Button::selectable(on, l.name.as_str());
+                        if l.imported {
+                            item = item.right_text(RichText::new(text("desktop.language.imported")).color(secondary));
+                        }
+                        if ui.add(item).clicked() {
+                            pick = Some(Some(l.code.clone()));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(text("desktop.language.hover"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, interned("desktop.language.label").trim_end_matches(':')));
+            let imported = chosen.as_ref().filter(|l| l.imported);
+            let hover = match imported {
+                Some(l) => text_with("desktop.language.remove.hover", &[("language", &l.name)]),
+                None => text("desktop.language.remove.dimmed"),
+            };
+            let remove = ui.add_enabled(imported.is_some(), egui::Button::new(text("desktop.language.remove")).min_size(widgets::BUTTON_SIZE));
+            if remove.on_hover_text(&hover).on_disabled_hover_text(&hover).clicked()
+                && let Some(l) = imported
+            {
+                self.language_alert = Some(LanguageAlert::Remove(l.code.clone(), l.name.clone()));
+            }
+        });
+        let line = match &chosen {
+            None => text("desktop.language.follow.line"),
+            Some(l) if !l.imported => text("languages.builtIn"),
+            Some(l) if l.translated >= l.total => text("languages.imported.all"),
+            Some(l) => text_with("languages.imported.some", &[("count", &grouped(l.translated as u64)), ("total", &grouped(l.total as u64))]),
+        };
+        row(ui, "", |ui| {
+            ui.label(RichText::new(line).size(11.0).color(theme::of(ui).secondary));
+        });
+        row(ui, "", |ui| {
+            ui.add(egui::Label::new(RichText::new(text("desktop.language.howTo")).size(11.0).color(theme::of(ui).secondary)).wrap());
+        });
+        // The same gap above the buttons as between the lines above.
+        ui.add_space(6.0);
+        row(ui, "", |ui| {
+            let file = text("desktop.language.export.file");
+            let export = ui.add(egui::Button::new(text("desktop.language.export")).min_size(widgets::BUTTON_SIZE));
+            if export.on_hover_text(text_with("desktop.language.export.hover", &[("file", &file)])).clicked()
+                && let Some(path) = rfd::FileDialog::new().set_title(text("desktop.language.export.title")).set_file_name(&file).save_file()
+            {
+                self.export_english(&path);
+            }
+            let import = ui.add(egui::Button::new(text("desktop.language.import")).min_size(widgets::BUTTON_SIZE));
+            if import.on_hover_text(text("desktop.language.import.hover")).clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .set_title(text("desktop.language.import.title"))
+                    .add_filter(text("desktop.language.import.filter"), &["json"])
+                    .pick_file()
+            {
+                self.import_language(&path);
+            }
+        });
+        if let Some(code) = pick {
+            self.pick_language(code.as_deref());
+        }
+    }
+
+    /// Speaks `code` (None: follows the system), kept for the next start.
+    pub fn pick_language(&mut self, code: Option<&str>) {
+        if let Err(e) = crate::text::pick(&self.data_dir, code) {
+            let language = code.unwrap_or_default().to_string();
+            self.language_alert = Some(LanguageAlert::Failed { heading: text_with("desktop.language.pickFailed", &[("language", &language)]), why: e.to_string() });
+        }
+    }
+
+    /// Export English Language File: the whole English file, as the app has it, to `path`.
+    pub fn export_english(&mut self, path: &std::path::Path) {
+        if let Err(e) = std::fs::write(path, hd_core::language::ENGLISH_FILE) {
+            self.language_alert = Some(LanguageAlert::Failed { heading: text("desktop.language.export.failed"), why: e.to_string() });
+        }
+    }
+
+    /// Import Language File: checks `path` and adds its language, then speaks it; the alert says what it left out.
+    pub fn import_language(&mut self, path: &std::path::Path) {
+        let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let json = match std::fs::read_to_string(path) {
+            Ok(json) => json,
+            Err(e) => {
+                let why = text_with("desktop.language.import.unreadable", &[("error", &e.to_string())]);
+                self.language_alert = Some(LanguageAlert::Refused { file, why });
+                return;
+            }
+        };
+        match hd_core::language::import(&self.data_dir, &json) {
+            Ok(report) => {
+                self.pick_language(Some(&report.code));
+                self.language_alert = Some(LanguageAlert::Imported(report));
+            }
+            Err(why) => self.language_alert = Some(LanguageAlert::Refused { file, why }),
+        }
+    }
+
+    /// The Language group's alert, while there is one.
+    fn language_alert(&mut self, ctx: &egui::Context) {
+        let Some(alert) = self.language_alert.clone() else { return };
+        let ok = text("desktop.language.ok");
+        let ok_hover = text("desktop.language.ok.hover");
+        let answered = match &alert {
+            LanguageAlert::Remove(code, name) => {
+                let system = crate::text::system_language(&self.data_dir);
+                let system = hd_core::language::list(&self.data_dir).into_iter().find(|l| l.code == system).map(|l| l.name).unwrap_or(system);
+                let heading = text_with("desktop.language.remove.title", &[("language", name)]);
+                let body = text_with("desktop.language.remove.body", &[("system", &system)]);
+                let (cancel, remove) = (text("desktop.language.cancel"), text("desktop.language.remove"));
+                let cancel_hover = text_with("desktop.language.cancel.hover", &[("language", name)]);
+                let remove_hover = text_with("desktop.language.remove.button.hover", &[("language", name)]);
+                let buttons = [(cancel.as_str(), cancel_hover.as_str(), widgets::Style::Plain), (remove.as_str(), remove_hover.as_str(), widgets::Style::Default)];
+                let answer = widgets::alert(ctx, &heading, &body, &buttons, 1, Some(0), |_| {});
+                if answer == Some(1) {
+                    self.language_alert = None;
+                    match hd_core::language::remove(&self.data_dir, code) {
+                        Ok(()) => self.pick_language(None),
+                        Err(why) => {
+                            let heading = text_with("desktop.language.removeFailed", &[("language", name)]);
+                            self.language_alert = Some(LanguageAlert::Failed { heading, why });
+                        }
+                    }
+                    return;
+                }
+                answer.is_some()
+            }
+            LanguageAlert::Refused { file, why } => {
+                let heading = text_with("desktop.language.import.refused", &[("file", file)]);
+                widgets::alert(ctx, &heading, why, &[(ok.as_str(), ok_hover.as_str(), widgets::Style::Default)], 0, Some(0), |_| {}).is_some()
+            }
+            LanguageAlert::Failed { heading, why } => {
+                widgets::alert(ctx, heading, why, &[(ok.as_str(), ok_hover.as_str(), widgets::Style::Default)], 0, Some(0), |_| {}).is_some()
+            }
+            LanguageAlert::Imported(report) => {
+                let heading = text_with("desktop.language.imported.title", &[("language", &report.name)]);
+                let (count, total) = (grouped(report.translated as u64), grouped(report.total as u64));
+                let body = if report.translated >= report.total {
+                    text_with("desktop.language.imported.all", &[("total", &total)])
+                } else {
+                    text_with("desktop.language.imported.some", &[("count", &count), ("total", &total)])
+                };
+                let left_out = !report.wrong_places.is_empty() || !report.unknown.is_empty();
+                let buttons = [(ok.as_str(), ok_hover.as_str(), widgets::Style::Default)];
+                widgets::alert_sized(ctx, &heading, &body, &buttons, 0, Some(0), 420.0, |ui| {
+                    if left_out {
+                        imported_left_out(ui, report);
+                    }
+                })
+                .is_some()
+            }
+        };
+        if answered {
+            self.language_alert = None;
         }
     }
 
@@ -437,13 +667,13 @@ impl SettingsWindow {
             }
             Err(e) => {
                 self.s.open_at_login = !self.s.open_at_login;
-                self.error = Some(format!("{}: {e}", t::OPEN_AT_LOGIN_FAILED));
+                self.error = Some(format!("{}: {e}", t::OPEN_AT_LOGIN_FAILED()));
             }
         }
     }
 
     fn downloads(&mut self, ui: &mut Ui) {
-        row(ui, t::SAVE_TO, |ui| {
+        row(ui, t::SAVE_TO(), |ui| {
             let folder = self.s.save_to.clone().map(PathBuf::from).unwrap_or_else(crate::downloads_folder);
             let text = crate::list::tilde(&folder, crate::list::home().as_deref());
             // The folder, then its buttons right after it; a long folder is cut short so the buttons always show.
@@ -452,32 +682,32 @@ impl SettingsWindow {
                 let w = ui.painter().layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE).size().x + 2.0 * ui.spacing().button_padding.x;
                 w.max(widgets::BUTTON_SIZE.x)
             };
-            let buttons = button(ui, t::CHOOSE) + button(ui, t::USE_DOWNLOADS) + 2.0 * ui.spacing().item_spacing.x + 8.0;
+            let buttons = button(ui, t::CHOOSE()) + button(ui, t::USE_DOWNLOADS()) + 2.0 * ui.spacing().item_spacing.x + 8.0;
             let wanted = ui.painter().layout_no_wrap(text.clone(), font.clone(), egui::Color32::WHITE).size().x.ceil();
             let width = wanted.min((ui.available_width() - buttons).max(40.0));
             ui.allocate_ui_with_layout(vec2(width, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
                 ui.set_width(width);
-                ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER);
+                ui.add(egui::Label::new(text).truncate()).on_hover_text(t::SAVE_TO_HOVER());
             });
             ui.add_space(8.0);
-            if widgets::button(ui, t::CHOOSE).on_hover_text(t::CHOOSE_HOVER).clicked()
-                && let Some(dir) = widgets::pick_folder(t::SAVE_TO.trim_end_matches(':'), &folder)
+            if widgets::button(ui, t::CHOOSE()).on_hover_text(t::CHOOSE_HOVER()).clicked()
+                && let Some(dir) = widgets::pick_folder(t::SAVE_TO().trim_end_matches(':'), &folder)
             {
                 self.s.save_to = Some(dir.display().to_string());
             }
-            if widgets::button(ui, t::USE_DOWNLOADS).on_hover_text(t::USE_DOWNLOADS_HOVER).clicked() {
+            if widgets::button(ui, t::USE_DOWNLOADS()).on_hover_text(t::USE_DOWNLOADS_HOVER()).clicked() {
                 self.s.save_to = None;
             }
         });
-        row(ui, t::WHEN_EXISTS, |ui| {
-            let mut i = EXISTS.iter().position(|(_, w)| *w == self.s.when_file_exists).unwrap_or(0);
-            if combo(ui, "exists", t::WHEN_EXISTS, t::WHEN_EXISTS_HOVER, &mut i, &EXISTS.map(|e| e.0.to_string()), 220.0) {
-                self.s.when_file_exists = EXISTS[i].1;
+        row(ui, t::WHEN_EXISTS(), |ui| {
+            let mut i = exists().iter().position(|(_, w)| *w == self.s.when_file_exists).unwrap_or(0);
+            if combo(ui, "exists", t::WHEN_EXISTS(), t::WHEN_EXISTS_HOVER(), &mut i, &exists().map(|e| e.0.to_string()), 220.0) {
+                self.s.when_file_exists = exists()[i].1;
             }
         });
         for (on, label, hover) in [
-            (&mut self.s.keep_server_date, t::SERVER_DATE, t::SERVER_DATE_HOVER),
-            (&mut self.s.look_for_checksum_files, t::CHECKSUM_FILES, t::CHECKSUM_FILES_HOVER),
+            (&mut self.s.keep_server_date, t::SERVER_DATE(), t::SERVER_DATE_HOVER()),
+            (&mut self.s.look_for_checksum_files, t::CHECKSUM_FILES(), t::CHECKSUM_FILES_HOVER()),
         ] {
             row(ui, "", |ui| {
                 ui.add(widgets::Tick::new(on, label)).on_hover_text(hover);
@@ -489,16 +719,16 @@ impl SettingsWindow {
     /// S27 and S28 (§20 of Part I): unpacking finished archives, and the archive once unpacked; S28 dimmed while S27
     /// is off (settings-downloads-unpack.png).
     fn archives(&mut self, ui: &mut Ui) {
-        row(ui, t::ARCHIVES, |ui| {
-            ui.add(widgets::Tick::new(&mut self.s.unpack.on, t::UNPACK_ARCHIVES)).on_hover_text(t::UNPACK_ARCHIVES_HOVER);
+        row(ui, t::ARCHIVES(), |ui| {
+            ui.add(widgets::Tick::new(&mut self.s.unpack.on, t::UNPACK_ARCHIVES())).on_hover_text(t::UNPACK_ARCHIVES_HOVER());
         });
         let trash = crate::system::System::CURRENT.trash();
         let off = !self.s.unpack.on;
-        let names = [t::ARCHIVE_STAYS.to_string(), fill(t::ARCHIVE_TRASH, &[("trash", trash)])];
-        let hovers = [t::ARCHIVE_STAYS_HOVER.to_string(), fill(t::ARCHIVE_TRASH_HOVER, &[("trash", trash)])];
-        let hover = fill(t::THEN_ARCHIVE_HOVER, &[("trash", trash)]);
-        let dimmed = fill(t::THEN_ARCHIVE_DIMMED, &[("trash", trash)]);
-        row_dim(ui, t::THEN_ARCHIVE, off, |ui| {
+        let names = [t::ARCHIVE_STAYS().to_string(), fill(t::ARCHIVE_TRASH(), &[("trash", trash)])];
+        let hovers = [t::ARCHIVE_STAYS_HOVER().to_string(), fill(t::ARCHIVE_TRASH_HOVER(), &[("trash", trash)])];
+        let hover = fill(t::THEN_ARCHIVE_HOVER(), &[("trash", trash)]);
+        let dimmed = fill(t::THEN_ARCHIVE_DIMMED(), &[("trash", trash)]);
+        row_dim(ui, t::THEN_ARCHIVE(), off, |ui| {
             let mut index = usize::from(self.s.unpack.then == Then::Trash);
             let before = index;
             ui.add_enabled_ui(!off, |ui| {
@@ -514,7 +744,7 @@ impl SettingsWindow {
                     .response
                     .on_hover_text(&hover)
                     .on_disabled_hover_text(&dimmed)
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !off, t::THEN_ARCHIVE.trim_end_matches(':')));
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !off, t::THEN_ARCHIVE().trim_end_matches(':')));
             });
             if index != before {
                 self.s.unpack.then = if index == 1 { Then::Trash } else { Then::Stays };
@@ -523,19 +753,19 @@ impl SettingsWindow {
     }
 
     fn connections(&mut self, ui: &mut Ui) {
-        numbers(ui, "per-download", t::PER_DOWNLOAD, t::PER_DOWNLOAD_HOVER, &mut self.s.connections, 1, 32);
-        numbers(ui, "per-server", t::PER_SERVER, t::PER_SERVER_HOVER, &mut self.s.connections_per_server, 1, 32);
-        row(ui, t::SPEED_LIMIT, |ui| {
-            let words = LimitWords { tick_hover: t::LIMIT_TO_HOVER, field: t::LIMIT_FIELD, field_hover: t::LIMIT_FIELD_HOVER, unit: t::LIMIT_UNIT, unit_hover: t::LIMIT_UNIT_HOVER };
+        numbers(ui, "per-download", t::PER_DOWNLOAD(), t::PER_DOWNLOAD_HOVER(), &mut self.s.connections, 1, 32);
+        numbers(ui, "per-server", t::PER_SERVER(), t::PER_SERVER_HOVER(), &mut self.s.connections_per_server, 1, 32);
+        row(ui, t::SPEED_LIMIT(), |ui| {
+            let words = LimitWords { tick_hover: t::LIMIT_TO_HOVER(), field: t::LIMIT_FIELD(), field_hover: t::LIMIT_FIELD_HOVER(), unit: t::LIMIT_UNIT(), unit_hover: t::LIMIT_UNIT_HOVER() };
             self.limit.show(ui, "unit", &words, &mut self.s.speed_limit);
         });
-        numbers(ui, "retries", t::RETRIES, t::RETRIES_HOVER, &mut self.s.retries, 0, 20);
+        numbers(ui, "retries", t::RETRIES(), t::RETRIES_HOVER(), &mut self.s.retries, 0, 20);
         let limits = self.manager.host_limits();
         let (summary, detail) = hd_core::hosts::describe(&limits);
-        row(ui, t::SERVER_LIMITS, |ui| {
+        row(ui, t::SERVER_LIMITS(), |ui| {
             summary_cell(ui, &summary).on_hover_text(&detail);
-            let forget = ui.add_enabled(!limits.is_empty(), egui::Button::new(t::FORGET).min_size(widgets::BUTTON_SIZE));
-            if forget.on_hover_text(t::FORGET_HOVER).on_disabled_hover_text(format!("{}. {}", t::FORGET_HOVER, t::FORGET_WHY)).clicked() {
+            let forget = ui.add_enabled(!limits.is_empty(), egui::Button::new(t::FORGET()).min_size(widgets::BUTTON_SIZE));
+            if forget.on_hover_text(t::FORGET_HOVER()).on_disabled_hover_text(format!("{}. {}", t::FORGET_HOVER(), t::FORGET_WHY())).clicked() {
                 self.manager.forget_host_limits();
             }
         });
@@ -558,15 +788,15 @@ impl SettingsWindow {
             }
         }
         let choices = [
-            (t::DNS_OFF, t::DNS_OFF_HOVER),
-            (t::DNS_CLOUDFLARE, t::DNS_PROVIDER_HOVER),
-            (t::DNS_GOOGLE, t::DNS_PROVIDER_HOVER),
-            (t::DNS_QUAD9, t::DNS_PROVIDER_HOVER),
-            (t::DNS_CUSTOM, t::DNS_CUSTOM_HOVER),
+            (t::DNS_OFF(), t::DNS_OFF_HOVER()),
+            (t::DNS_CLOUDFLARE(), t::DNS_PROVIDER_HOVER()),
+            (t::DNS_GOOGLE(), t::DNS_PROVIDER_HOVER()),
+            (t::DNS_QUAD9(), t::DNS_PROVIDER_HOVER()),
+            (t::DNS_CUSTOM(), t::DNS_CUSTOM_HOVER()),
         ];
         let mut index = if self.dns_custom { 4 } else { dns_index(&self.s.dns) };
         let before = index;
-        row(ui, t::SECURE_DNS, |ui| {
+        row(ui, t::SECURE_DNS(), |ui| {
             egui::ComboBox::from_id_salt("secure-dns")
                 .icon(crate::widgets::chevron)
                 .selected_text(choices[index].0)
@@ -581,8 +811,8 @@ impl SettingsWindow {
                     }
                 })
                 .response
-                .on_hover_text(t::SECURE_DNS_HOVER)
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::SECURE_DNS.trim_end_matches(':')));
+                .on_hover_text(t::SECURE_DNS_HOVER())
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::SECURE_DNS().trim_end_matches(':')));
         });
         if index != before {
             self.dns_error = None;
@@ -612,9 +842,9 @@ impl SettingsWindow {
                 submit = true;
                 ui.memory_mut(|m| m.surrender_focus(id));
             }
-            let edit = egui::TextEdit::multiline(&mut self.dns_text).id(id).desired_rows(1).hint_text(t::DNS_ADDRESS_HINT).desired_width(DNS_FIELD);
-            let hover = crate::text::keyed(t::DNS_ADDRESS_HOVER);
-            let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::hover_below(widgets::field(ui, edit, t::DNS_ADDRESS), &hover)).inner;
+            let edit = egui::TextEdit::multiline(&mut self.dns_text).id(id).desired_rows(1).hint_text(t::DNS_ADDRESS_HINT()).desired_width(DNS_FIELD);
+            let hover = crate::text::keyed(t::DNS_ADDRESS_HOVER());
+            let field = ui.add_enabled_ui(!self.dns_busy, |ui| widgets::hover_below(widgets::field(ui, edit, t::DNS_ADDRESS()), &hover)).inner;
             if self.dns_text.contains(['\n', '\r']) {
                 // A pasted line break.
                 self.dns_text.retain(|c| c != '\n' && c != '\r');
@@ -628,7 +858,7 @@ impl SettingsWindow {
             }
             if self.dns_busy {
                 ui.spinner();
-                ui.label(RichText::new(t::DNS_CHECKING).color(theme::of(ui).secondary));
+                ui.label(RichText::new(t::DNS_CHECKING()).color(theme::of(ui).secondary));
             }
         });
         if let Some(why) = &self.dns_error {
@@ -658,10 +888,10 @@ impl SettingsWindow {
     }
 
     fn queue(&mut self, ui: &mut Ui) {
-        numbers(ui, "at-once", t::AT_ONCE, t::AT_ONCE_HOVER, &mut self.s.downloads_at_once, 1, 10);
-        heading(ui, t::SCHEDULER);
+        numbers(ui, "at-once", t::AT_ONCE(), t::AT_ONCE_HOVER(), &mut self.s.downloads_at_once, 1, 10);
+        heading(ui, t::SCHEDULER());
         for start in [true, false] {
-            let (label, hover, name) = if start { (t::START_AT, t::START_HOVER, t::START_TIME) } else { (t::STOP_AT, t::STOP_HOVER, t::STOP_TIME) };
+            let (label, hover, name) = if start { (t::START_AT(), t::START_HOVER(), t::START_TIME()) } else { (t::STOP_AT(), t::STOP_HOVER(), t::STOP_TIME()) };
             row(ui, "", |ui| {
                 let value = if start { self.s.schedule.start } else { self.s.schedule.stop };
                 let mut on = value.is_some();
@@ -674,7 +904,7 @@ impl SettingsWindow {
                     .inner;
                 let text = if start { &mut self.start_text } else { &mut self.stop_text };
                 let edited = ui
-                    .add_enabled_ui(on, |ui| widgets::field(ui, egui::TextEdit::singleline(text).desired_width(52.0), name).on_hover_text(t::TIME_HOVER).changed())
+                    .add_enabled_ui(on, |ui| widgets::field(ui, egui::TextEdit::singleline(text).desired_width(52.0), name).on_hover_text(t::TIME_HOVER()).changed())
                     .inner;
                 if ticked || edited {
                     let minutes = parse_time(text);
@@ -687,41 +917,41 @@ impl SettingsWindow {
                 }
             });
         }
-        row(ui, t::ON, |ui| {
+        row(ui, t::ON(), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            for (i, day) in t::DAYS.iter().enumerate() {
-                let hover = fill(t::DAY_HOVER, &[("day", t::DAYS_FULL[i])]);
+            for (i, day) in t::DAYS().iter().enumerate() {
+                let hover = fill(t::DAY_HOVER(), &[("day", t::DAYS_FULL()[i])]);
                 ui.add(widgets::Tick::new(&mut self.s.schedule.days[i], *day)).on_hover_text(hover);
             }
         });
-        row(ui, t::WHEN_DONE, |ui| {
-            let mut i = DONE.iter().position(|(_, w)| *w == self.s.schedule.when_done).unwrap_or(0);
-            if combo(ui, "done", t::WHEN_DONE, t::WHEN_DONE_HOVER, &mut i, &DONE.map(|d| d.0.to_string()), 160.0) {
-                self.s.schedule.when_done = DONE[i].1;
+        row(ui, t::WHEN_DONE(), |ui| {
+            let mut i = done().iter().position(|(_, w)| *w == self.s.schedule.when_done).unwrap_or(0);
+            if combo(ui, "done", t::WHEN_DONE(), t::WHEN_DONE_HOVER(), &mut i, &done().map(|d| d.0.to_string()), 160.0) {
+                self.s.schedule.when_done = done()[i].1;
             }
         });
-        heading(ui, t::FAILED);
+        heading(ui, t::FAILED());
         let retry = &mut self.s.schedule.retry;
         row(ui, "", |ui| {
-            ui.add(widgets::Tick::new(&mut retry.on, t::RETRY_FAILED)).on_hover_text(t::RETRY_FAILED_HOVER);
+            ui.add(widgets::Tick::new(&mut retry.on, t::RETRY_FAILED())).on_hover_text(t::RETRY_FAILED_HOVER());
         });
         let on = retry.on;
-        let dimmed = |hover: &str| if on { hover.to_string() } else { format!("{hover}. {}", t::RETRY_DIMMED) };
-        row_dim(ui, t::RETRY_UP_TO, !on, |ui| {
+        let dimmed = |hover: &str| if on { hover.to_string() } else { format!("{hover}. {}", t::RETRY_DIMMED()) };
+        row_dim(ui, t::RETRY_UP_TO(), !on, |ui| {
             ui.add_enabled_ui(on, |ui| {
                 let names: Vec<String> = RETRY_TIMES.map(|n| n.to_string()).collect();
                 let mut i = retry.times.clamp(*RETRY_TIMES.start(), *RETRY_TIMES.end()).saturating_sub(*RETRY_TIMES.start()) as usize;
-                if combo(ui, "retry-times", t::RETRY_UP_TO, &dimmed(t::RETRY_UP_TO_HOVER), &mut i, &names, 60.0) {
+                if combo(ui, "retry-times", t::RETRY_UP_TO(), &dimmed(t::RETRY_UP_TO_HOVER()), &mut i, &names, 60.0) {
                     retry.times = RETRY_TIMES.start() + i as u32;
                 }
-                ui.label(t::TIMES);
+                ui.label(t::TIMES());
             });
         });
-        row_dim(ui, t::RETRY_WAIT, !on, |ui| {
+        row_dim(ui, t::RETRY_WAIT(), !on, |ui| {
             ui.add_enabled_ui(on, |ui| {
                 let names: Vec<String> = RETRY_WAITS.iter().map(|m| minutes(*m)).collect();
                 let mut i = RETRY_WAITS.iter().position(|m| *m == retry.wait_minutes).unwrap_or(2);
-                if combo(ui, "retry-wait", t::RETRY_WAIT, &dimmed(t::RETRY_WAIT_HOVER), &mut i, &names, 110.0) {
+                if combo(ui, "retry-wait", t::RETRY_WAIT(), &dimmed(t::RETRY_WAIT_HOVER()), &mut i, &names, 110.0) {
                     retry.wait_minutes = RETRY_WAITS[i];
                 }
             });
@@ -730,10 +960,10 @@ impl SettingsWindow {
 
     fn streams(&mut self, ui: &mut Ui) {
         let qualities: Vec<Option<u32>> = std::iter::once(None).chain(hd_core::media::QUALITIES.iter().copied().map(Some)).collect();
-        row(ui, t::QUALITY, |ui| {
-            let names: Vec<String> = qualities.iter().map(|q| q.map(|q| format!("{q}p")).unwrap_or_else(|| t::HIGHEST.into())).collect();
+        row(ui, t::QUALITY(), |ui| {
+            let names: Vec<String> = qualities.iter().map(|q| q.map(|q| format!("{q}p")).unwrap_or_else(|| t::HIGHEST().into())).collect();
             let mut i = qualities.iter().position(|q| *q == self.s.stream_quality).unwrap_or(0);
-            if combo(ui, "quality", t::QUALITY, t::QUALITY_HOVER, &mut i, &names, 120.0) {
+            if combo(ui, "quality", t::QUALITY(), t::QUALITY_HOVER(), &mut i, &names, 120.0) {
                 self.s.stream_quality = qualities[i];
             }
         });
@@ -744,21 +974,21 @@ impl SettingsWindow {
                 languages.push((first.clone(), first.clone()));
             }
         }
-        row(ui, t::SOUND, |ui| {
-            let names: Vec<String> = std::iter::once(t::STREAMS_OWN.to_string()).chain(languages.iter().map(|(_, n)| n.clone())).collect();
+        row(ui, t::SOUND(), |ui| {
+            let names: Vec<String> = std::iter::once(t::STREAMS_OWN().to_string()).chain(languages.iter().map(|(_, n)| n.clone())).collect();
             let mut i = self.s.sound_languages.first().and_then(|f| languages.iter().position(|(c, _)| c == f)).map(|i| i + 1).unwrap_or(0);
-            if combo(ui, "sound", t::SOUND, t::SOUND_HOVER, &mut i, &names, 160.0) {
+            if combo(ui, "sound", t::SOUND(), t::SOUND_HOVER(), &mut i, &names, 160.0) {
                 self.s.sound_languages = if i == 0 { Vec::new() } else { vec![languages[i - 1].0.clone()] };
             }
         });
-        row(ui, t::SUBTITLES, |ui| {
-            let names: Vec<String> = [t::SUBTITLES_NONE, t::SUBTITLES_ALL].into_iter().map(String::from).chain(languages.iter().map(|(_, n)| n.clone())).collect();
+        row(ui, t::SUBTITLES(), |ui| {
+            let names: Vec<String> = [t::SUBTITLES_NONE(), t::SUBTITLES_ALL()].into_iter().map(String::from).chain(languages.iter().map(|(_, n)| n.clone())).collect();
             let mut i = match self.s.subtitle_languages.first().map(String::as_str) {
                 None => 0,
                 Some("*") => 1,
                 Some(code) => languages.iter().position(|(c, _)| c == code).map(|i| i + 2).unwrap_or(0),
             };
-            if combo(ui, "subtitles", t::SUBTITLES, t::SUBTITLES_HOVER, &mut i, &names, 120.0) {
+            if combo(ui, "subtitles", t::SUBTITLES(), t::SUBTITLES_HOVER(), &mut i, &names, 120.0) {
                 self.s.subtitle_languages = match i {
                     0 => Vec::new(),
                     1 => vec!["*".into()],
@@ -771,73 +1001,73 @@ impl SettingsWindow {
     /// S25 and S26: what a finished torrent does, and the most torrents send.
     fn torrents(&mut self, ui: &mut Ui) {
         let mut menu_top = ui.cursor().top();
-        row(ui, t::AFTER_FINISH, |ui| {
+        row(ui, t::AFTER_FINISH(), |ui| {
             menu_top = ui.cursor().top();
-            let mut index = AFTER.iter().position(|a| a.2 == self.s.torrents.after_finish).unwrap_or(1);
+            let mut index = after().iter().position(|a| a.2 == self.s.torrents.after_finish).unwrap_or(1);
             let before = index;
             egui::ComboBox::from_id_salt("after-finish")
                 .icon(crate::widgets::chevron)
-                .selected_text(AFTER[index].0)
+                .selected_text(after()[index].0)
                 .width(190.0)
                 .show_ui(ui, |ui| {
-                    for (i, (name, hover, _)) in AFTER.iter().enumerate() {
+                    for (i, (name, hover, _)) in after().iter().enumerate() {
                         widgets::hover_beside(ui.selectable_value(&mut index, i, *name), hover);
                     }
                 })
                 .response
-                .on_hover_text(t::AFTER_FINISH_HOVER)
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::AFTER_FINISH.trim_end_matches(':')));
+                .on_hover_text(t::AFTER_FINISH_HOVER())
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t::AFTER_FINISH().trim_end_matches(':')));
             if index != before {
-                self.s.torrents.after_finish = AFTER[index].2;
+                self.s.torrents.after_finish = after()[index].2;
             }
         });
-        row(ui, t::UPLOAD_LIMIT, |ui| {
+        row(ui, t::UPLOAD_LIMIT(), |ui| {
             let words = LimitWords {
-                tick_hover: t::UPLOAD_LIMIT_HOVER,
-                field: t::UPLOAD_LIMIT_FIELD,
-                field_hover: t::UPLOAD_LIMIT_HOVER,
-                unit: t::UPLOAD_LIMIT_UNIT,
-                unit_hover: t::LIMIT_UNIT_HOVER,
+                tick_hover: t::UPLOAD_LIMIT_HOVER(),
+                field: t::UPLOAD_LIMIT_FIELD(),
+                field_hover: t::UPLOAD_LIMIT_HOVER(),
+                unit: t::UPLOAD_LIMIT_UNIT(),
+                unit_hover: t::LIMIT_UNIT_HOVER(),
             };
             self.upload.show(ui, "upload-unit", &words, &mut self.s.torrents.upload_limit);
         });
         row(ui, "", |ui| {
             let color = theme::of(ui).secondary;
-            ui.label(RichText::new(t::UPLOAD_LIMIT_HELP).size(11.0).color(color));
+            ui.label(RichText::new(t::UPLOAD_LIMIT_HELP()).size(11.0).color(color));
         });
         // The page is short, and the window as tall as its page: room under the field for its open menu and a choice's
         // hover text, so the menu opens below the field and the hover covers none of it (as the mockup draws them).
-        let room = menu_top + ui.spacing().interact_size.y + AFTER.len() as f32 * 24.0 + 90.0;
+        let room = menu_top + ui.spacing().interact_size.y + after().len() as f32 * 24.0 + 90.0;
         if ui.cursor().top() < room {
             ui.add_space(room - ui.cursor().top());
         }
     }
 
     fn browser(&mut self, ui: &mut Ui) {
-        heading(ui, t::TAKE_OVER_HEADING);
-        row(ui, t::TAKE_OVER, |ui| {
-            let mut i = TAKEOVER.iter().position(|(_, m)| *m == self.s.takeover.mode).unwrap_or(0);
-            if combo(ui, "takeover", t::TAKE_OVER, t::TAKE_OVER_HOVER, &mut i, &TAKEOVER.map(|m| m.0.to_string()), 200.0) {
-                self.s.takeover.mode = TAKEOVER[i].1;
+        heading(ui, t::TAKE_OVER_HEADING());
+        row(ui, t::TAKE_OVER(), |ui| {
+            let mut i = takeover().iter().position(|(_, m)| *m == self.s.takeover.mode).unwrap_or(0);
+            if combo(ui, "takeover", t::TAKE_OVER(), t::TAKE_OVER_HOVER(), &mut i, &takeover().map(|m| m.0.to_string()), 200.0) {
+                self.s.takeover.mode = takeover()[i].1;
             }
         });
         row(ui, "", |ui| {
             ui.vertical(|ui| self.list(ui, Which::Sites));
         });
-        row(ui, t::FILE_TYPES, |ui| {
-            let mut i = TYPES_MODE.iter().position(|(_, m)| *m == self.s.takeover.types_mode).unwrap_or(0);
-            if combo(ui, "types", t::FILE_TYPES, t::FILE_TYPES_HOVER, &mut i, &TYPES_MODE.map(|m| m.0.to_string()), 200.0) {
-                self.s.takeover.types_mode = TYPES_MODE[i].1;
+        row(ui, t::FILE_TYPES(), |ui| {
+            let mut i = types_mode().iter().position(|(_, m)| *m == self.s.takeover.types_mode).unwrap_or(0);
+            if combo(ui, "types", t::FILE_TYPES(), t::FILE_TYPES_HOVER(), &mut i, &types_mode().map(|m| m.0.to_string()), 200.0) {
+                self.s.takeover.types_mode = types_mode()[i].1;
             }
         });
         row(ui, "", |ui| {
             ui.vertical(|ui| self.list(ui, Which::Types));
         });
-        row(ui, t::FROM_BROWSERS, |ui| {
+        row(ui, t::FROM_BROWSERS(), |ui| {
             let color = theme::of(ui).secondary;
             if self.s.takeover.browsers.is_empty() {
                 // On the row itself, so it lines up with its label; the help only means something beside boxes.
-                ui.label(RichText::new(t::NO_BROWSERS).color(color));
+                ui.label(RichText::new(t::NO_BROWSERS()).color(color));
                 return;
             }
             ui.vertical(|ui| {
@@ -846,24 +1076,24 @@ impl SettingsWindow {
                 // In the extension's own order of browsers, not the alphabet's.
                 for name in hd_core::settings::BROWSERS {
                     let Some(b) = self.s.takeover.browsers.get_mut(name) else { continue };
-                    ui.add(widgets::Tick::new(&mut b.on, name)).on_hover_text(fill(t::BROWSER_HOVER, &[("browser", name)]));
+                    ui.add(widgets::Tick::new(&mut b.on, name)).on_hover_text(fill(t::BROWSER_HOVER(), &[("browser", name)]));
                 }
-                ui.label(RichText::new(t::BROWSERS_HELP).size(11.0).color(color));
+                ui.label(RichText::new(t::BROWSERS_HELP()).size(11.0).color(color));
             });
         });
         ui.add_space(6.0);
-        row(ui, t::EXTENSION, |ui| {
+        row(ui, t::EXTENSION(), |ui| {
             ui.vertical(|ui| {
-                if ui.add(egui::Button::new(t::SHOW_EXTENSION).min_size(widgets::BUTTON_SIZE)).on_hover_text(t::SHOW_EXTENSION_HOVER).clicked() {
+                if ui.add(egui::Button::new(t::SHOW_EXTENSION()).min_size(widgets::BUTTON_SIZE)).on_hover_text(t::SHOW_EXTENSION_HOVER()).clicked() {
                     match hd_core::browser::extension_folder(&self.data_dir) {
                         Ok(folder) => {
                             let _ = open::that_detached(folder);
                         }
-                        Err(e) => self.error = Some(format!("{}: {e}", t::EXTENSION_FAILED)),
+                        Err(e) => self.error = Some(format!("{}: {e}", t::EXTENSION_FAILED())),
                     }
                 }
                 let color = theme::of(ui).secondary;
-                ui.label(RichText::new(t::EXTENSION_HELP).size(11.0).color(color));
+                ui.label(RichText::new(t::EXTENSION_HELP()).size(11.0).color(color));
                 if let Some(e) = &self.error {
                     ui.label(RichText::new(e).color(theme::of(ui).danger));
                 }
@@ -1057,25 +1287,25 @@ fn dns_index(dns: &SecureDns) -> usize {
 }
 
 fn minutes(n: u32) -> String {
-    if n == 1 { t::MINUTE.to_string() } else { fill(t::MINUTES, &[("n", &n.to_string())]) }
+    if n == 1 { t::MINUTE().to_string() } else { fill(t::MINUTES(), &[("n", &n.to_string())]) }
 }
 
 /// The dim line under Updates (P3): when GitHub last answered, and what it said.
 pub fn last_checked(when: Option<i64>, now: chrono::DateTime<chrono::Local>, version: &str, newer: Option<&str>) -> String {
     use chrono::TimeZone;
-    let Some(at) = when.and_then(|w| chrono::Local.timestamp_opt(w, 0).single()) else { return t::NOT_CHECKED.to_string() };
+    let Some(at) = when.and_then(|w| chrono::Local.timestamp_opt(w, 0).single()) else { return t::NOT_CHECKED().to_string() };
     let time = at.format("%H:%M").to_string();
     let day = at.date_naive();
     let checked = if day == now.date_naive() {
-        fill(t::CHECKED_TODAY, &[("time", &time)])
+        fill(t::CHECKED_TODAY(), &[("time", &time)])
     } else if Some(day) == now.date_naive().pred_opt() {
-        fill(t::CHECKED_YESTERDAY, &[("time", &time)])
+        fill(t::CHECKED_YESTERDAY(), &[("time", &time)])
     } else {
-        fill(t::CHECKED_ON, &[("date", &at.format("%-d %b").to_string()), ("time", &time)])
+        fill(t::CHECKED_ON(), &[("date", &at.format("%-d %b").to_string()), ("time", &time)])
     };
     let state = match newer {
-        Some(v) => fill(t::NEWER_AVAILABLE, &[("version", v)]),
-        None => fill(t::UP_TO_DATE, &[("version", version)]),
+        Some(v) => fill(t::NEWER_AVAILABLE(), &[("version", v)]),
+        None => fill(t::UP_TO_DATE(), &[("version", version)]),
     };
     format!("{checked} · {state}")
 }
@@ -1150,6 +1380,38 @@ fn summary_cell(ui: &mut Ui, text: &str) -> egui::Response {
         ui.add(egui::Label::new(RichText::new(text).color(color)).truncate())
     })
     .inner
+}
+
+/// What an import left out, in a box that scrolls (the keys can be many): the texts whose placeholders differ from
+/// English's, the keys the app doesn't have, and what to do about them.
+/// 2183 → "2,183", with the language's thousands mark.
+fn grouped(n: u64) -> String {
+    crate::windows::download::grouped(n)
+}
+
+fn imported_left_out(ui: &mut Ui, report: &hd_core::language::ImportReport) {
+    let secondary = theme::of(ui).secondary;
+    let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, theme::of(ui).separator)).corner_radius(6.0).inner_margin(8.0);
+    frame.show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                for (heading, keys) in [("desktop.language.imported.wrongPlaces", &report.wrong_places), ("desktop.language.imported.unknown", &report.unknown)] {
+                    if keys.is_empty() {
+                        continue;
+                    }
+                    ui.add(egui::Label::new(text(heading)).wrap());
+                    // The keys as one tight list, a line each.
+                    ui.horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(keys.join("\n")).monospace().color(secondary));
+                    });
+                    ui.add_space(4.0);
+                }
+            });
+        });
+    });
+    ui.add_space(4.0);
+    ui.add(egui::Label::new(RichText::new(text("desktop.language.imported.fix")).color(secondary)).wrap());
 }
 
 /// A setting's row: its label at the right of the label column, the control after it; every row as tall as a

@@ -48,7 +48,7 @@ fn a_download_runs_to_the_end_and_is_remembered() {
     let data = pattern(3 * MIB, 1);
     let (_rt, s) = server(&data, None);
     let dir = folder("finish");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
     let row = m.rows().remove(0);
@@ -58,7 +58,7 @@ fn a_download_runs_to_the_end_and_is_remembered() {
     assert!(row.finished.is_some());
     assert_eq!(std::fs::read(row.path.unwrap()).unwrap(), data);
     drop(m);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.rows().len(), 1);
     assert_eq!(again.rows()[0].status, Status::Finished);
 }
@@ -66,7 +66,7 @@ fn a_download_runs_to_the_end_and_is_remembered() {
 #[test]
 fn a_download_added_without_starting_waits() {
     let dir = folder("waits");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new("http://127.0.0.1:9/never.zip".into(), &dir, false));
     let row = m.rows().remove(0);
     assert_eq!((row.id, row.status, row.name.as_str()), (id, Status::Waiting, "never.zip"));
@@ -80,7 +80,7 @@ fn pause_keeps_the_bytes_and_resume_finishes() {
     let data = pattern(8 * MIB, 2);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("pause");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Downloading);
     let row = m.rows().remove(0);
@@ -110,7 +110,7 @@ fn pause_keeps_the_bytes_and_resume_finishes() {
     assert_eq!(done.mirrors_text, "1 of 1");
     // Kept in the list: the same after the app starts again.
     drop(m);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.rows()[0].connections_text, done.connections_text);
 }
 
@@ -119,7 +119,7 @@ fn downloads_running_at_quit_come_back_paused() {
     let data = pattern(8 * MIB, 3);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("quit");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Downloading);
     std::thread::sleep(Duration::from_millis(300));
@@ -129,7 +129,7 @@ fn downloads_running_at_quit_come_back_paused() {
     assert!(m.wait_idle(Duration::from_secs(10)));
     drop(m);
     std::fs::write(dir.join("downloads.json"), text).unwrap();
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.rows()[0].status, Status::Paused);
     assert_eq!(again.rows()[0].size, Some(data.len() as u64), "numbers come from the saved state");
     assert!(again.rows()[0].downloaded > 0);
@@ -144,7 +144,7 @@ fn delete_removes_the_entry_and_optionally_sends_the_file_to_the_trash() {
     let data = pattern(MIB, 4);
     let (_rt, s) = server(&data, None);
     let dir = folder("delete");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.use_trash_folder(&dir.join("Trash"));
     let a = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, a, |s| *s == Status::Finished);
@@ -170,7 +170,7 @@ fn deleting_a_running_download_stops_it_before_its_file_goes_to_the_trash() {
     let data = pattern(8 * MIB, 6);
     let (_rt, s) = server(&data, Some(256 * 1024));
     let dir = folder("delete-running");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.use_trash_folder(&dir.join("Trash"));
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Downloading);
@@ -197,7 +197,7 @@ fn deleting_for_good_erases_the_files_and_leaves_nothing_to_undo() {
     let slow = pattern(8 * MIB, 8);
     s.put("/slow.bin", { let mut f = MockFile::new(slow); f.rate = Some(256 * 1024); f });
     let dir = folder("delete-for-good");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.use_trash_folder(&dir.join("Trash"));
     let done = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, done, |s| *s == Status::Finished);
@@ -232,7 +232,7 @@ fn restart_discards_the_data_and_downloads_again() {
     let data = pattern(4 * MIB, 5);
     let (_rt, s) = server(&data, None);
     let dir = folder("restart");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
     let first = m.rows()[0].path.clone().unwrap();
@@ -263,7 +263,7 @@ fn connections_change_while_running_and_are_remembered() {
     // slow runner the sources list was already empty when the test read it.
     let (_rt, s) = server(&data, Some(64 * 1024));
     let dir = folder("connections");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     let until = Instant::now() + Duration::from_secs(20);
     while m.rows()[0].active_connections < 4 {
@@ -284,7 +284,7 @@ fn connections_change_while_running_and_are_remembered() {
     m.pause(&[id]);
     wait(&m, id, |s| *s == Status::Paused);
     drop(m);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.rows()[0].allowed_connections, 7);
 }
 
@@ -295,7 +295,7 @@ fn the_row_counts_the_connections_auto_speed_up_uses_so_minus_takes_one_away() {
     let data = pattern(16 * MIB, 7);
     let (_rt, s) = server(&data, Some(64 * 1024));
     let dir = folder("auto-row");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(NewDownload { connections: 8, ..new(s.url("/f.bin"), &dir, true) });
     let until = Instant::now() + Duration::from_secs(20);
     while m.rows()[0].active_connections < 4 {
@@ -319,7 +319,7 @@ fn quitting_pauses_and_the_next_launch_continues() {
     let data = pattern(8 * MIB, 7);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("quit-resume");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let running = m.add(new(s.url("/f.bin"), &dir, true));
     let waiting = m.add(new(s.url("/f.bin"), &dir, false));
     wait(&m, running, |s| *s == Status::Downloading);
@@ -328,12 +328,12 @@ fn quitting_pauses_and_the_next_launch_continues() {
     assert_eq!(m.rows().iter().find(|r| r.id == running).unwrap().status, Status::Paused);
     drop(m);
     s.update("/f.bin", |f| f.rate = None);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     wait(&again, running, |s| *s == Status::Finished);
     assert_eq!(again.rows().iter().find(|r| r.id == waiting).unwrap().status, Status::Waiting, "only what was running");
     drop(again);
     // Started once: the next launch doesn't start it again.
-    let third = Manager::open(&dir).unwrap();
+    let third = common::unsorted(&dir);
     assert!(!third.any_running());
 }
 
@@ -342,7 +342,7 @@ fn an_update_pauses_what_runs_holds_the_queue_and_the_next_launch_continues() {
     let data = pattern(8 * MIB, 7);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("update-resume");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let running = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, running, |s| *s == Status::Downloading);
     assert_eq!(m.pause_for_update(), vec![running]);
@@ -355,7 +355,7 @@ fn an_update_pauses_what_runs_holds_the_queue_and_the_next_launch_continues() {
     assert!(m.quit(Duration::from_secs(10)));
     drop(m);
     s.update("/f.bin", |f| f.rate = None);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     wait(&again, running, |s| *s == Status::Finished);
 }
 
@@ -364,7 +364,7 @@ fn an_update_that_stops_lets_the_paused_downloads_and_the_queue_go_on() {
     let data = pattern(8 * MIB, 7);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("update-stopped");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let running = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, running, |s| *s == Status::Downloading);
     let paused = m.pause_for_update();
@@ -375,7 +375,7 @@ fn an_update_that_stops_lets_the_paused_downloads_and_the_queue_go_on() {
     wait(&m, running, |s| *s == Status::Paused);
     drop(m);
     // Paused by hand afterwards: the next launch leaves it paused.
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(again.rows()[0].status, Status::Paused);
 }
@@ -385,7 +385,7 @@ fn an_update_that_stops_at_once_lets_the_downloads_go_on_though_their_pause_hadn
     let data = pattern(8 * MIB, 7);
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("update-stopped-at-once");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let running = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, running, |s| *s == Status::Downloading);
     // A fast failure (no checksum published): the update stops before the engine has paused.
@@ -403,7 +403,7 @@ fn an_update_that_stops_starts_only_what_it_paused() {
     let data = pattern(MIB, 7);
     let (_rt, s) = server(&data, None);
     let dir = folder("update-only-its-own");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let failed = m.add(new(s.url("/later.bin"), &dir, true));
     wait(&m, failed, |s| matches!(s, Status::Failed(_)));
     s.put("/later.bin", MockFile::new(data.clone()));
@@ -423,7 +423,7 @@ fn a_download_without_ranges_says_it_cant_resume() {
     f.rate = Some(MIB as u64);
     s.put("/f.bin", f);
     let dir = folder("no-ranges");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Downloading);
     assert!(!m.rows()[0].resumable);
@@ -439,7 +439,7 @@ fn probing_a_link_gives_its_name_size_and_resume_support() {
     plain.ranges = false;
     s.put("/plain.iso", plain);
     let dir = folder("probe");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let p = m.probe(&s.url("/f.bin")).unwrap();
     assert_eq!((p.name.as_str(), p.size, p.resumable), ("f.bin", Some(data.len() as u64), true));
     let p = m.probe(&s.url("/plain.iso")).unwrap();
@@ -459,7 +459,7 @@ fn mirrors_are_added_and_removed_before_during_and_after() {
     let (_rt2, b) = server(&data, Some(MIB as u64));
     let (_rt3, c) = server(&data, None);
     let dir = folder("mirrors");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(a.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Downloading);
     // M2: added while running, used without a pause; a repeat of the link is ignored.
@@ -503,7 +503,7 @@ fn the_queue_runs_waiting_downloads_a_few_at_a_time_oldest_first() {
     let data = pattern(2 * MIB, 7);
     let (_rt, s) = server(&data, Some(4 * MIB as u64));
     let dir = folder("queue");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.set_downloads_at_once(2);
     let ids: Vec<u64> = (0..4).map(|_| m.add(new(s.url("/f.bin"), &dir, false))).collect();
     assert_eq!(running(&m), 0, "nothing starts while the queue is stopped");
@@ -529,7 +529,7 @@ fn stopping_the_queue_lets_running_downloads_finish_and_starts_no_more() {
     let data = pattern(2 * MIB, 8);
     let (_rt, s) = server(&data, Some(2 * MIB as u64));
     let dir = folder("queue-stop");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.set_downloads_at_once(1);
     let a = m.add(new(s.url("/f.bin"), &dir, false));
     let b = m.add(new(s.url("/f.bin"), &dir, false));
@@ -549,7 +549,7 @@ fn stop_all_stops_the_queue_and_a_running_queue_is_remembered() {
     let (_rt, s) = server(&data, Some(MIB as u64));
     let dir = folder("queue-launch");
     {
-        let m = Manager::open(&dir).unwrap();
+        let m = common::unsorted(&dir);
         m.set_downloads_at_once(1);
         m.add(new(s.url("/f.bin"), &dir, false));
         m.add(new(s.url("/f.bin"), &dir, false));
@@ -558,7 +558,7 @@ fn stop_all_stops_the_queue_and_a_running_queue_is_remembered() {
         assert!(m.quit(Duration::from_secs(10)));
         assert_eq!(running(&m), 0, "quitting starts nothing new");
     }
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert!(m.queue_running(), "the queue runs again after launch");
     assert_eq!(running(&m), 1);
     m.pause_all();
@@ -574,7 +574,7 @@ fn a_link_to_a_file_already_in_the_list_becomes_its_mirror() {
     let (_rt, a) = server(&data, None);
     let (_rt2, b) = server(&data, None);
     let dir = folder("match");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(a.url("/f.bin"), &dir, false));
 
     // Same file name on another server: a mirror, not a second download.
@@ -601,7 +601,7 @@ fn the_same_link_in_another_format_is_a_download_of_its_own() {
     // The extension's "Download as" on a video already downloading (bugs.md 2026-12-05, a Facebook reel's MKV, AAC and
     // MP3): each format makes its own file, so it's never folded into the running download as a mirror.
     let dir = folder("formats");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let stream = |choice: Option<StreamChoice>| NewDownload { stream: true, choice, ..new("https://example.com/v/master.m3u8".into(), &dir, false) };
     let format = |mkv: bool, sound_only: bool, mp3: bool| Some(StreamChoice { mkv, sound_only, mp3, ..m.settings().stream_choice() });
     let mp4 = m.add(stream(None));
@@ -629,7 +629,7 @@ fn a_different_file_with_the_same_name_is_a_clash_with_a_numbered_name() {
     let (_rt, s) = server(&data, None);
     let dir = folder("clash");
     let files = dir.join("files");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.plan_add(&s.url("/f.bin"), None, &files, None), Plan::New);
 
     let id = m.add(new(s.url("/f.bin"), &dir, true));
@@ -670,7 +670,7 @@ fn settings_are_saved_and_an_old_queue_limit_carries_over() {
         r#"{"running": false, "at_once": 7}"#,
     )
     .unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.settings().downloads_at_once, 7);
     let s = Settings {
         save_to: Some("/tmp/elsewhere".into()),
@@ -683,7 +683,7 @@ fn settings_are_saved_and_an_old_queue_limit_carries_over() {
     };
     m.set_settings(s.clone());
     drop(m);
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.settings(), s);
     again.set_downloads_at_once(99);
     assert_eq!(again.settings().downloads_at_once, 10);
@@ -696,7 +696,7 @@ fn timed_download(
     limit_all: Option<u64>,
     limit_one: Option<u64>,
 ) -> Duration {
-    let m = Manager::open(dir).unwrap();
+    let m = common::unsorted(dir);
     m.set_settings(hd_core::settings::Settings {
         speed_limit: limit_all,
         ..m.settings()
@@ -731,7 +731,7 @@ fn a_limited_download_s_count_moves_while_it_runs() {
     let data = pattern(MIB, 23);
     let (_rt, s) = server(&data, None);
     let dir = folder("limit-count");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, false));
     m.set_speed_limit(id, Some(64 * 1024));
     m.resume(&[id]);
@@ -774,7 +774,7 @@ fn an_add_session_gathers_mirrors_and_asks_about_a_name_in_use() {
     let (_rt2, s2) = server(&other, None);
     let (_rt3, s3) = server(&other, None);
     let dir = folder("addflow");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s1.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
     let link = |url: String, size: u64| PendingLink { url, name: Some("f.bin".into()), size: Some(size), ..Default::default() };
@@ -825,7 +825,7 @@ fn an_add_session_asks_about_the_name_a_stream_is_saved_under() {
         let dir = folder(&format!("addflow-saved-{i}"));
         let files = dir.join("files");
         std::fs::create_dir_all(&files).unwrap();
-        let m = Manager::open(&dir).unwrap();
+        let m = common::unsorted(&dir);
         let link = || PendingLink {
             url: format!("http://127.0.0.1:9/{i}/rain.m3u8"),
             name: Some("Rain.mp4".into()),
@@ -857,7 +857,7 @@ fn a_long_titled_section_keeps_its_part_and_the_name_keep_both_showed() {
     let dir = folder("addflow-long-section");
     let files = dir.join("files");
     std::fs::create_dir_all(&files).unwrap();
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let part = "(0m00s\u{2013}1m00s)";
     let link = |n: u32| PendingLink {
         url: format!("http://127.0.0.1:9/long/{n}.m3u8"),
@@ -891,7 +891,7 @@ fn a_stream_is_known_by_its_flag_or_its_address() {
         let files = dir.join("files");
         std::fs::create_dir_all(&files).unwrap();
         std::fs::write(files.join("Rain.mkv"), b"TEST video already here").unwrap();
-        let m = Manager::open(&dir).unwrap();
+        let m = common::unsorted(&dir);
         let link = PendingLink {
             url: url.into(),
             name: Some("Rain.mp4".into()),
@@ -930,7 +930,7 @@ fn a_checksum_is_verified_before_the_file_gets_its_name() {
     let (_rt, s) = server(&data, None);
     let dir = folder("checksum");
     let good = sha256_of(&data, &dir);
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     // Right: finished, and the note says so.
     let id = m.add(new(s.url("/f.bin"), &dir, false));
     m.set_checksum(id, Some(Checksum::new(Algorithm::Sha256, &good.to_uppercase()).unwrap()));
@@ -965,7 +965,7 @@ fn a_checksum_file_next_to_the_link_is_found_and_used() {
     s.put("/f.bin.sha256", MockFile::new(format!("{good}  f.bin\n").into_bytes()));
     s.put("/g.bin", MockFile::new(data.clone()));
     s.put("/g.bin.sha256", MockFile::new(format!("{}  g.bin\n", "1".repeat(64)).into_bytes()));
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/f.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
     assert_eq!(m.detail(id).unwrap().verified.as_deref(), Some("SHA-256 matches (f.bin.sha256)"));
@@ -980,7 +980,7 @@ fn the_feature_scenario_passes_against_the_core() {
     let servers = rt.block_on(hd_mock::feature_servers(None)).unwrap();
     let ftp = hd_mock::feature_ftp(None).unwrap();
     let dir = folder("scenario");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.use_trash_folder(&dir.join("Trash"));
     let base = |i: usize| servers[i].url("").trim_end_matches('/').to_string();
     let vars: Vec<(String, String)> = vec![
@@ -1012,7 +1012,7 @@ fn a_checksum_the_server_announces_is_verified() {
     let mut wrong = MockFile::new(data.clone());
     wrong.headers.push(format!("Repr-Digest: sha-256=:{}:", base64::engine::general_purpose::STANDARD.encode([0u8; 32])));
     s.put("/wrong.bin", wrong);
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/right.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
     assert_eq!(m.detail(id).unwrap().verified.as_deref(), Some("SHA-256 matches (announced by the server)"));
@@ -1035,7 +1035,7 @@ fn a_server_s_connection_limit_is_remembered_for_the_next_download() {
     let dir = folder("host-limits");
     // A refused connection waits 60 s before trying again; the test shortens that.
     let quick = hd_core::transfer::Tuning { refusal_wait: Duration::from_millis(200), ..Default::default() };
-    let m = Manager::open_with(&dir, quick.clone()).unwrap();
+    let m = common::unsorted_with(&dir, quick.clone());
     let mut first = new(s.url("/a.bin"), &dir, true);
     first.connections = 8;
     let id = m.add(first);
@@ -1045,7 +1045,7 @@ fn a_server_s_connection_limit_is_remembered_for_the_next_download() {
     assert!(limits[0].1 <= 2, "{limits:?}");
     drop(m);
     // A new run reads it back; the second download stays within it from the start.
-    let m = Manager::open_with(&dir, quick).unwrap();
+    let m = common::unsorted_with(&dir, quick);
     assert_eq!(m.host_limits().len(), 1);
     let mut second = new(s.url("/b.bin"), &dir, true);
     second.connections = 8;
@@ -1079,7 +1079,7 @@ fn a_link_that_needs_a_login_waits_for_one_then_finishes() {
     ];
     s.put("/locked.bin", f);
     let dir = folder("login");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new(s.url("/locked.bin"), &dir, true));
     wait(&m, id, |s| matches!(s, Status::Failed(_)));
     let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
@@ -1100,7 +1100,7 @@ fn a_link_that_needs_a_login_waits_for_one_then_finishes() {
     assert!(m.rows()[0].needs_login.is_none());
     assert!(m.quit(Duration::from_secs(5)));
     assert!(!dir.join("sign-ins.json").exists(), "the sign-in was written to disk");
-    let again = Manager::open(&dir).unwrap();
+    let again = common::unsorted(&dir);
     assert_eq!(again.vault().for_host("127.0.0.1"), hd_core::vault::Lookup::None, "kept only until the app quits");
 }
 
@@ -1113,7 +1113,7 @@ fn a_finished_file_can_be_renamed_and_moved_and_keep_the_server_s_date() {
     f.headers = vec!["Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT".into()];
     s.put("/dated.bin", f);
     let dir = folder("rename");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     m.set_settings(hd_core::settings::Settings { keep_server_date: true, ..m.settings() });
     let id = m.add(new(s.url("/dated.bin"), &dir, true));
     wait(&m, id, |s| *s == Status::Finished);
@@ -1136,7 +1136,7 @@ fn a_finished_file_can_be_renamed_and_moved_and_keep_the_server_s_date() {
     assert_eq!(std::fs::read(&moved).unwrap(), data);
     assert_eq!(m.rows()[0].folder, other);
     drop(m);
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.rows()[0].path.as_deref(), Some(moved.as_path()), "the new place is saved");
 }
 
@@ -1145,7 +1145,7 @@ fn an_early_download_is_adopted_in_another_folder_without_fetching_again() {
     let data = pattern(8 * MIB, 47);
     let (_rt, s) = server(&data, Some(4 * MIB as u64));
     let dir = folder("early");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let token = m.start_early(&s.url("/f.bin"), &[], &dir.join("files"), Some("f.bin"));
     // New Download stays open a while: the early download fetches meanwhile, and isn't in the list.
     let until = Instant::now() + Duration::from_secs(20);
@@ -1177,7 +1177,7 @@ fn cancel_discards_an_early_download_and_a_finished_one_is_adopted_as_finished()
     let data = pattern(MIB, 48);
     let (_rt, s) = server(&data, Some(MIB as u64 / 2));
     let dir = folder("early-cancel");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let token = m.start_early(&s.url("/f.bin"), &[], &dir.join("files"), None);
     std::thread::sleep(Duration::from_millis(300));
     m.cancel_early(token);
@@ -1205,7 +1205,7 @@ fn an_early_download_that_just_got_its_final_name_is_no_clash() {
     let (_rt, s) = server(&data, None);
     s.update("/f.bin", |f| f.stall_after = Some(256 * 1024));
     let dir = folder("early-renamed");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     // One connection, and each answer goes silent after a quarter of the file: with more connections, or half the file
     // an answer, the rest could arrive under a slow test (the second time after the 20 s stall timeout) and finish it.
     m.set_settings(hd_core::settings::Settings { connections: 1, ..m.settings() });
@@ -1232,7 +1232,7 @@ fn an_early_download_that_just_got_its_final_name_is_no_clash() {
 #[test]
 fn a_note_is_kept_found_by_the_search_and_removed_when_blank() {
     let dir = folder("note");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let id = m.add(new("http://127.0.0.1:9/linux.iso".into(), &dir, false));
     assert_eq!(m.rows()[0].note, "");
     m.set_note(id, "  for the\nold laptop ");
@@ -1241,7 +1241,7 @@ fn a_note_is_kept_found_by_the_search_and_removed_when_blank() {
     assert!(row.matches("OLD LAPTOP") && row.matches("linux") && row.matches("127.0.0.1") && row.matches(" "));
     assert!(!row.matches("desktop"));
     drop(m);
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.rows()[0].note, "for the old laptop", "the note is saved");
     m.set_note(id, "  ");
     assert_eq!(m.rows()[0].note, "");
@@ -1257,7 +1257,7 @@ fn a_mirror_that_served_the_file_replaces_a_dead_link() {
     let (_rt2, dead) = server(&data, None);
     dead.remove("/f.bin");
     let dir = folder("promote-auto");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let link = dead.url("/f.bin");
     let mirror = good.url("/f.bin");
     let id = m.add(NewDownload { mirrors: vec![mirror.clone()], ..new(link.clone(), &dir, true) });
@@ -1276,7 +1276,7 @@ fn make_main_link_keeps_what_was_downloaded() {
     let (_rt, a) = server(&data, Some(MIB as u64));
     let (_rt2, b) = server(&data, Some(MIB as u64));
     let dir = folder("promote-hand");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let (link, mirror) = (a.url("/f.bin"), b.url("/f.bin"));
     let id = m.add(NewDownload { mirrors: vec![mirror.clone()], ..new(link.clone(), &dir, true) });
     wait(&m, id, |s| *s == Status::Downloading);
@@ -1339,7 +1339,7 @@ fn a_failed_download_resumes_from_a_mirror_that_came_back() {
     locked.requires = vec![("authorization".into(), "Basic nobody".into())];
     good.put("/f.bin", locked);
     let dir = folder("promote-later");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let mirror = good.url("/f.bin");
     let id = m.add(NewDownload { mirrors: vec![mirror.clone()], ..new(dead.url("/f.bin"), &dir, true) });
     wait(&m, id, |s| matches!(s, Status::Failed(_)));

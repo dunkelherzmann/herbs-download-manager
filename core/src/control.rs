@@ -865,7 +865,7 @@ pub fn open_app(dir: &Path, wait: Duration, background: bool) -> Result<(), Stri
 
 /// A site as the sites list keeps it: lower case, without `www.`; a whole link keeps only its site. A name in its own
 /// letters (`bücher.de`) becomes the one links carry (`xn--bcher-kva.de`), and a port is left out.
-fn site_of(text: &str) -> String {
+pub(crate) fn site_of(text: &str) -> String {
     let text = text.trim().to_lowercase();
     let link = if text.contains("://") { text.clone() } else { format!("https://{text}") };
     let host = match reqwest::Url::parse(&link) {

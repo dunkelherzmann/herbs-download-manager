@@ -123,6 +123,8 @@ pub struct AddSession {
     folder: PathBuf,
     connections: u32,
     start: bool,
+    /// The folder was chosen in the window, not S1's: these downloads stay in it when they finish (S31, §21).
+    pub stays: bool,
     remembered: Option<Choice>,
     /// What this batch did with each file (name and size): its other links follow, as mirrors of the download just
     /// added (even under a kept name), or skipped with it.
@@ -153,6 +155,7 @@ impl AddSession {
             folder: folder.to_path_buf(),
             connections,
             start,
+            stays: false,
             remembered,
             decided: HashMap::new(),
             waiting: None,
@@ -260,6 +263,7 @@ impl AddSession {
             choice: link.choice,
             dress: link.dress,
             zip: link.zip,
+            stays: self.stays,
         });
         match added {
             Added::MirrorOf(_) => self.summary.mirrored += 1,

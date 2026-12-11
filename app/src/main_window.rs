@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use egui::{Align, Atom, Button, Color32, Id, Key, Layout as EguiLayout, Modifiers, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column as TableColumn, TableBuilder};
-use hd_core::format::{FileKind, Filter};
+use hd_core::categories::{Categories, Id as Category};
+use hd_core::format::Filter;
 use hd_core::manager::{Row, Status};
 use hd_core::schedule::WhenDone;
 
@@ -24,17 +25,24 @@ use hd_core::manager::Manager;
 
 /// The widest text a column usually shows, measured for its first width on each system (none: its set width). A
 /// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
-fn column_samples(c: Column) -> &'static [&'static str] {
-    match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
-        Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
-        Column::Speed => &["10.5 MB/s"],
-        Column::TimeLeft => &["1 h 05 min"],
-        Column::Connections => &["32 / 32"],
-        Column::Mirrors => &["2 / 3", "1 of 1"],
-        Column::Added | Column::Finished => &["Yesterday at 88:88"],
-        Column::Name | Column::Note | Column::Location => &[],
-    }
+fn column_samples(c: Column) -> Vec<String> {
+    use hd_core::format::{size_text, status_text, time_left_text};
+    use hd_core::manager::Status;
+    // The English samples, and the same texts in the language in use, whose words may run longer.
+    let (english, spoken): (&[&str], Vec<String>) = match c {
+        Column::Status => (
+            &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
+            vec![status_text(&Status::Failed("404 Not Found".into()), None), status_text(&Status::Downloading, Some(1.0)), status_text(&Status::Paused, Some(1.0))],
+        ),
+        Column::Size => (&["0 bytes / Unknown", "88.8 GB / 88.8 GB"], vec![size_text(0, None, false)]),
+        Column::Speed => (&["10.5 MB/s"], Vec::new()),
+        Column::TimeLeft => (&["1 h 05 min"], vec![time_left_text(Some(3_900))]),
+        Column::Connections => (&["32 / 32"], Vec::new()),
+        Column::Mirrors => (&["2 / 3", "1 of 1"], vec![hd_core::language::text_with("mirrors.usedOfKnown", &[("used", "1"), ("known", "1")])]),
+        Column::Added | Column::Finished => (&["Yesterday at 88:88"], Vec::new()),
+        Column::Name | Column::Note | Column::Location => (&[], Vec::new()),
+    };
+    english.iter().map(|s| s.to_string()).chain(spoken).collect()
 }
 /// Room in a column beside its text: the title's lead-in (4 pt) and a gap before the next column's line.
 const COLUMN_PAD: f32 = 12.0;
@@ -173,6 +181,8 @@ pub struct MainWindow {
     batches: crate::desktop::Batches,
     /// Whether the computer is being kept awake, as last asked.
     awake: Option<bool>,
+    /// The language change the desktop's own menus last took (`text::changes`).
+    language: u64,
     /// A command asked for outside a frame (`run_command`), run in the next.
     queued: Option<Command>,
     /// The columns' widths were remembered, or already fitted to this system's text.
@@ -230,6 +240,7 @@ impl MainWindow {
             desktop: Box::new(crate::desktop::Plain),
             batches: crate::desktop::Batches::default(),
             awake: None,
+            language: crate::text::changes(),
             queued: None,
             columns_fitted: false,
             column_drag: None,
@@ -362,6 +373,10 @@ impl MainWindow {
                 self.awake = Some(downloading);
                 self.desktop.keep_awake(downloading);
             }
+            if self.language != crate::text::changes() {
+                self.language = crate::text::changes();
+                self.desktop.language_changed();
+            }
             // A download that finished or failed, or one summary for downloads started together (S9); none at the
             // first read.
             let notices = self.batches.update(&before, &self.rows, self.engine.queue_running(), Instant::now());
@@ -384,16 +399,16 @@ impl MainWindow {
         // A part that would say 0 is left out (the Designer's rule), except active, which the line starts from.
         let mut parts = Vec::new();
         if !self.selection.is_empty() {
-            parts.push(fill(t::SELECTED, &[("n", &self.selection.len().to_string())]));
+            parts.push(hd_core::language::plural("desktop.main.selected", self.selection.len() as u64, &[]));
         }
-        parts.push(fill(t::ACTIVE, &[("n", &active.len().to_string())]));
+        parts.push(fill(t::ACTIVE(), &[("n", &active.len().to_string())]));
         let speed: u64 = active.iter().map(|r| r.speed).sum();
         if speed > 0 {
             parts.push(hd_core::format::speed_text(speed));
         }
         // The queue's state always shows (the mockups' footers), stopped too with nothing waiting.
-        parts.push(self.engine.queue_text().unwrap_or_else(|| if self.engine.queue_running() { t::QUEUE_RUNNING.into() } else { t::QUEUE_STOPPED.into() }));
-        parts.join(t::SEPARATOR)
+        parts.push(self.engine.queue_text().unwrap_or_else(|| if self.engine.queue_running() { t::QUEUE_RUNNING().into() } else { t::QUEUE_STOPPED().into() }));
+        parts.join(t::SEPARATOR())
     }
 
     /// What runs whether or not the window shows (eframe calls it while hidden too, when asked to repaint): the list
@@ -499,7 +514,7 @@ impl MainWindow {
             self.notice = None;
         }
         let search = self.search.clone().unwrap_or_default();
-        let shown = list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort);
+        let shown = list::shown(&self.rows, self.layout.filter, self.layout.category.as_ref(), &search, self.layout.sort);
         let ids: Vec<u64> = shown.iter().map(|r| r.id).collect();
         self.selection.keep(&ids);
         let popup_before = egui::Popup::is_any_open(&ctx);
@@ -599,7 +614,7 @@ impl MainWindow {
         if files_over || crate::drops::hovering() {
             match at.and_then(|p| self.drop_row(p)).and_then(|(id, _)| self.row_rects.iter().find(|(r, _)| *r == id).copied()) {
                 Some((id, rect)) => {
-                    mirror_highlight(ui, rect, self.name_right, t::DROP_AS_MIRRORS);
+                    mirror_highlight(ui, rect, self.name_right, t::DROP_AS_MIRRORS());
                     if self.mirror_row != Some(id) {
                         self.mirror_row = Some(id);
                         ui.ctx().request_repaint();
@@ -642,7 +657,7 @@ impl MainWindow {
         };
         let links = hd_core::links::find(&text);
         if links.is_empty() {
-            self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
+            self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE().into(), body: t::MIRRORS_NONE_BODY().into() });
         } else {
             let one = fill(&crate::text::text("model.addedAsMirror"), &[("name", &name)]);
             self.mirrors_added(id, &name, &links, &one);
@@ -654,17 +669,17 @@ impl MainWindow {
         let added = self.engine.add_mirrors(id, links);
         let n = added.to_string();
         let text = match (added, links.len()) {
-            (0, 1) => fill(t::MIRRORS_ALREADY_ONE, &[("name", name)]),
-            (0, _) => fill(t::MIRRORS_ALREADY, &[("name", name)]),
+            (0, 1) => fill(t::MIRRORS_ALREADY_ONE(), &[("name", name)]),
+            (0, _) => fill(t::MIRRORS_ALREADY(), &[("name", name)]),
             (1, _) => one.to_string(),
-            _ => fill(t::MIRRORS_ADDED, &[("n", &n), ("name", name)]),
+            _ => fill(t::MIRRORS_ADDED(), &[("n", &n), ("name", name)]),
         };
         self.notice = Some(Notice { text, at: Instant::now(), undo: false });
     }
 
     /// What the drop overlay says: with Add Links open, what is dropped joins its list (§5.3).
     pub(crate) fn drop_words(&self) -> String {
-        if self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_))) { crate::text::text("desktop.add.dropLinks") } else { t::DROP_LINKS_HERE.into() }
+        if self.windows.iter().any(|w| matches!(w.kind, Kind::AddLinks(_))) { crate::text::text("desktop.add.dropLinks") } else { t::DROP_LINKS_HERE().into() }
     }
 
     /// The links in dropped files: text, web pages, Markdown (§5.7), or a message when there are none.
@@ -755,30 +770,30 @@ impl MainWindow {
         let s = self.system;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            tool(ui, Icon::NewDownload, t::NEW_DOWNLOAD, Command::NewDownload, f, s, false, command);
+            tool(ui, Icon::NewDownload, t::NEW_DOWNLOAD(), Command::NewDownload, f, s, false, command);
             divider(ui);
-            tool(ui, Icon::Resume, t::RESUME, Command::Resume, f, s, false, command);
-            tool(ui, Icon::Pause, t::PAUSE, Command::Pause, f, s, false, command);
+            tool(ui, Icon::Resume, t::RESUME(), Command::Resume, f, s, false, command);
+            tool(ui, Icon::Pause, t::PAUSE(), Command::Pause, f, s, false, command);
             divider(ui);
-            tool(ui, Icon::StartQueue, t::START_QUEUE, Command::StartQueue, f, s, false, command);
-            tool(ui, Icon::StopQueue, t::STOP_QUEUE, Command::StopQueue, f, s, false, command);
+            tool(ui, Icon::StartQueue, t::START_QUEUE(), Command::StartQueue, f, s, false, command);
+            tool(ui, Icon::StopQueue, t::STOP_QUEUE(), Command::StopQueue, f, s, false, command);
             divider(ui);
-            tool(ui, Icon::StopAll, t::STOP_ALL, Command::StopAll, f, s, false, command);
+            tool(ui, Icon::StopAll, t::STOP_ALL(), Command::StopAll, f, s, false, command);
             divider(ui);
-            tool(ui, Icon::Delete, t::DELETE, Command::DeleteSelected, f, s, false, command);
+            tool(ui, Icon::Delete, t::DELETE(), Command::DeleteSelected, f, s, false, command);
             divider(ui);
-            tool(ui, Icon::Settings, t::SETTINGS, Command::Settings, f, s, false, command);
+            tool(ui, Icon::Settings, t::SETTINGS(), Command::Settings, f, s, false, command);
             ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
                 self.main_menu(ui, f, command);
                 let on = self.layout.keep_on_top;
                 let pin = icon_button(ui, if on { Icon::PinOn } else { Icon::Pin }, true, on);
-                pin.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t::KEEP_ON_TOP));
-                let hover = if on { t::KEEP_ON_TOP_ON_HOVER } else { t::KEEP_ON_TOP_HOVER };
+                pin.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t::KEEP_ON_TOP()));
+                let hover = if on { t::KEEP_ON_TOP_ON_HOVER() } else { t::KEEP_ON_TOP_HOVER() };
                 let key = Command::KeepOnTop.key_text(s);
-                if pin.on_hover_text(fill(t::WITH_KEY, &[("hover", hover), ("key", &key)])).clicked() {
+                if pin.on_hover_text(fill(t::WITH_KEY(), &[("hover", hover), ("key", &key)])).clicked() {
                     *command = Some(Command::KeepOnTop);
                 }
-                tool(ui, Icon::Search, t::SEARCH, Command::ToggleSearch, f, s, self.search.is_some(), command);
+                tool(ui, Icon::Search, t::SEARCH(), Command::ToggleSearch, f, s, self.search.is_some(), command);
             });
         });
     }
@@ -798,14 +813,14 @@ impl MainWindow {
             menu_style(ui);
             ui.set_min_width(240.0);
             let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
-            submenu(ui, t::FILE, |ui| {
+            submenu(ui, t::FILE(), |ui| {
                 for c in [Command::NewDownload, Command::ImportLinks, Command::AddFromClipboard, Command::Batch, Command::ExportLinks] {
                     item(ui, c, command);
                 }
                 ui.separator();
                 item(ui, Command::CloseWindow, command);
             });
-            submenu(ui, t::EDIT, |ui| {
+            submenu(ui, t::EDIT(), |ui| {
                 let undo = if self.typing { None } else { self.undo_hover() };
                 menu_item_hover(ui, Command::Undo, f, s, None, undo, command);
                 item(ui, Command::Redo, command);
@@ -816,7 +831,7 @@ impl MainWindow {
                 ui.separator();
                 item(ui, Command::Find, command);
             });
-            submenu(ui, t::TASKS, |ui| {
+            submenu(ui, t::TASKS(), |ui| {
                 item(ui, Command::Resume, command);
                 item(ui, Command::Pause, command);
                 ui.separator();
@@ -832,27 +847,27 @@ impl MainWindow {
                 item(ui, Command::MoveTo, command);
                 item(ui, Command::Note, command);
                 ui.separator();
-                submenu(ui, t::DELETE, |ui| {
+                submenu(ui, t::DELETE(), |ui| {
                     for c in [Command::DeleteSelected, Command::DeleteFinished, Command::DeleteUnfinished, Command::DeleteMissing, Command::DeleteAll] {
                         item(ui, c, command);
                     }
                 })
-                .on_hover_text(t::DELETE_MENU_HOVER);
+                .on_hover_text(t::DELETE_MENU_HOVER());
             });
-            submenu(ui, t::VIEW, |ui| {
-                let sidebar = if self.layout.sidebar_shown { t::HIDE_SIDEBAR } else { t::SHOW_SIDEBAR };
+            submenu(ui, t::VIEW(), |ui| {
+                let sidebar = if self.layout.sidebar_shown { t::HIDE_SIDEBAR() } else { t::SHOW_SIDEBAR() };
                 menu_item(ui, Command::ToggleSidebar, f, s, Some((sidebar, None)), command);
-                menu_item(ui, Command::KeepOnTop, f, s, Some((t::KEEP_ON_TOP, Some(self.layout.keep_on_top))), command);
-                submenu(ui, t::COLUMNS, |ui| self.column_items(ui, f, command)).on_hover_text(t::COLUMNS_HOVER);
+                menu_item(ui, Command::KeepOnTop, f, s, Some((t::KEEP_ON_TOP(), Some(self.layout.keep_on_top))), command);
+                submenu(ui, t::COLUMNS(), |ui| self.column_items(ui, f, command)).on_hover_text(t::COLUMNS_HOVER());
                 item(ui, Command::DownloadWindow, command);
             });
-            submenu(ui, t::WINDOW, |ui| {
+            submenu(ui, t::WINDOW(), |ui| {
                 item(ui, Command::Minimize, command);
                 item(ui, Command::Zoom, command);
                 ui.separator();
                 item(ui, Command::BringAllToFront, command);
             });
-            submenu(ui, t::HELP, |ui| {
+            submenu(ui, t::HELP(), |ui| {
                 item(ui, Command::Help, command);
                 ui.separator();
                 item(ui, Command::CheckForUpdates, command);
@@ -872,8 +887,8 @@ impl MainWindow {
             self.menu_open.set(inner.is_some());
             ui.ctx().request_repaint();
         }
-        menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::MAIN_MENU));
-        menu.on_hover_text(t::MAIN_MENU_HOVER);
+        menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t::MAIN_MENU()));
+        menu.on_hover_text(t::MAIN_MENU_HOVER());
     }
 
     /// View ▸ Columns and the column titles' right-click: every column but Name, ticked when shown.
@@ -886,28 +901,41 @@ impl MainWindow {
     fn undo_hover(&self) -> Option<String> {
         match self.undo_count {
             0 => None,
-            1 => Some(t::UNDO_REMOVED_ONE.to_string()),
-            n => Some(fill(t::UNDO_REMOVED_MANY, &[("n", &n.to_string())])),
+            1 => Some(t::UNDO_REMOVED_ONE().to_string()),
+            n => Some(fill(t::UNDO_REMOVED_MANY(), &[("n", &n.to_string())])),
         }
     }
 
+    /// The categories as Settings has them (§21), for the sidebar's groups.
+    fn categories(&self) -> Categories {
+        self.manager.as_ref().map(|m| m.settings().categories).unwrap_or_default()
+    }
+
     fn sidebar(&mut self, ui: &mut Ui) {
-        let counts = list::counts(&self.rows);
+        let categories = self.categories();
+        let groups = categories.ids();
+        let save_to = self.manager.as_ref().map(crate::save_folder).unwrap_or_else(crate::downloads_folder);
+        // A category chosen and then removed in Settings leaves the filter's whole list showing.
+        if self.layout.category.as_ref().is_some_and(|c| !groups.contains(c)) {
+            self.layout.category = None;
+        }
+        let counts = list::counts(&self.rows, &groups);
         let palette = theme::of(ui);
+        let mut menu: Option<CategoryMenu> = None;
         ui.spacing_mut().item_spacing.y = 2.0;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (i, filter) in Filter::ALL.into_iter().enumerate() {
                 let open = self.layout.open_groups[i];
-                let on = self.layout.filter == filter && self.layout.kind.is_none();
-                let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter.title(), counts[i].0, on, 0.0, Some(open), palette);
-                let label = fill(t::COUNT_LABEL, &[("title", filter.title()), ("count", &counts[i].0.to_string())]);
+                let on = self.layout.filter == filter && self.layout.category.is_none();
+                let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter_name(filter), counts[i].0, on, 0.0, Some(open), palette);
+                let label = fill(t::COUNT_LABEL(), &[("title", filter_name(filter)), ("count", &counts[i].0.to_string())]);
                 row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
                 if row.on_hover_text(filter_hover(filter)).clicked() {
                     self.layout.filter = filter;
-                    self.layout.kind = None;
+                    self.layout.category = None;
                 }
                 if let Some(chevron) = chevron {
-                    let groups = fill(t::GROUPS_HOVER, &[("filter", filter.title())]);
+                    let groups = fill(t::GROUPS_HOVER(), &[("filter", filter_name(filter))]);
                     chevron.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &groups));
                     if chevron.on_hover_text(&groups).clicked() {
                         self.layout.open_groups[i] = !open;
@@ -916,20 +944,55 @@ impl MainWindow {
                 if !open {
                     continue;
                 }
-                for (k, kind) in FileKind::ALL.into_iter().enumerate() {
-                    let on = self.layout.filter == filter && self.layout.kind == Some(kind);
+                for (k, group) in groups.iter().enumerate() {
+                    let on = self.layout.filter == filter && self.layout.category.as_ref() == Some(group);
                     let n = counts[i].1[k];
-                    let (row, _) = sidebar_row(ui, Icon::of_kind(kind), kind.title(), n, on, 22.0, None, palette);
-                    let label = fill(t::COUNT_LABEL, &[("title", &format!("{} {}", filter.title(), kind.title())), ("count", &n.to_string())]);
+                    let name = group.name();
+                    let (row, _) = sidebar_row(ui, category_icon(group), &name, n, on, 22.0, None, palette);
+                    let label = fill(t::COUNT_LABEL(), &[("title", &format!("{} {name}", filter_name(filter))), ("count", &n.to_string())]);
                     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
-                    let hover = fill(t::KIND_HOVER, &[("kind", kind_words(kind)), ("filter", filter.title())]);
-                    if row.on_hover_text(hover).clicked() {
+                    let row = row.on_hover_text(category_hover(&categories, group, &save_to));
+                    if row.clicked() {
                         self.layout.filter = filter;
-                        self.layout.kind = Some(kind);
+                        self.layout.category = Some(group.clone());
                     }
+                    // The row whose menu is open, outlined in the accent.
+                    if row.context_menu_opened() {
+                        ui.painter().rect_stroke(row.rect, 6.0, Stroke::new(1.5, theme::accent(ui.visuals().dark_mode)), egui::StrokeKind::Inside);
+                    }
+                    row.context_menu(|ui| {
+                        menu_style(ui);
+                        if let Some(chosen) = category_menu(ui, &categories, group, self.system, &save_to) {
+                            menu = Some(chosen);
+                            ui.close();
+                        }
+                    });
                 }
             }
         });
+        match menu {
+            Some(CategoryMenu::Show(folder)) => {
+                let _ = std::fs::create_dir_all(&folder);
+                let _ = open::that_detached(folder);
+            }
+            Some(CategoryMenu::Edit(id)) => self.open_categories(Some(id)),
+            Some(CategoryMenu::New) => self.open_categories(None),
+            None => {}
+        }
+    }
+
+    /// Settings ▸ Categories, with this category chosen, or with a new one named in place (P13).
+    fn open_categories(&mut self, id: Option<Category>) {
+        self.open_window(Window::Settings);
+        if let Some(open) = self.windows.iter_mut().find(|o| matches!(o.kind, Kind::Settings(_)))
+            && let Kind::Settings(w) = &mut open.kind
+        {
+            match id {
+                Some(id) => w.choose_category(&id),
+                None => w.new_category(),
+            }
+            open.focus = true;
+        }
     }
 
     fn find_bar(&mut self, ui: &mut Ui, shown: usize) {
@@ -941,15 +1004,15 @@ impl MainWindow {
                 let (glyph, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                 icons::paint(ui.painter(), glyph, 15.0, Icon::Search, palette.secondary);
                 let text = self.search.get_or_insert_with(String::new);
-                let field = egui::TextEdit::singleline(text).id(search_id()).hint_text(t::FIND_FIELD).desired_width(320.0);
-                let field = crate::widgets::field(ui, field, t::FIND_FIELD);
-                let field = field.on_hover_text(t::FIND_FIELD_HOVER);
+                let field = egui::TextEdit::singleline(text).id(search_id()).hint_text(t::FIND_FIELD()).desired_width(320.0);
+                let field = crate::widgets::field(ui, field, t::FIND_FIELD());
+                let field = field.on_hover_text(t::FIND_FIELD_HOVER());
                 if std::mem::take(&mut self.focus_search) {
                     field.request_focus();
                 }
-                ui.label(RichText::new(fill(t::SHOWN, &[("shown", &shown.to_string()), ("total", &total.to_string())])).color(palette.secondary));
+                ui.label(RichText::new(fill(t::SHOWN(), &[("shown", &shown.to_string()), ("total", &total.to_string())])).color(palette.secondary));
                 ui.with_layout(EguiLayout::right_to_left(Align::Center), |ui| {
-                    if ui.button(t::DONE).on_hover_text(t::DONE_HOVER).clicked() {
+                    if ui.button(t::DONE()).on_hover_text(t::DONE_HOVER()).clicked() {
                         done = true;
                     }
                 });
@@ -964,9 +1027,9 @@ impl MainWindow {
         let palette = theme::of(ui);
         let (title, hint) = if self.rows.is_empty() {
             let key = Command::Paste.key_text(self.system);
-            (t::NO_DOWNLOADS, fill(t::NO_DOWNLOADS_HINT, &[("key", &key)]))
+            (t::NO_DOWNLOADS(), fill(t::NO_DOWNLOADS_HINT(), &[("key", &key)]))
         } else {
-            (t::NO_MATCH, t::NO_MATCH_HINT.to_string())
+            (t::NO_MATCH(), t::NO_MATCH_HINT().to_string())
         };
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() / 2.0 - 60.0).max(20.0));
@@ -1088,7 +1151,7 @@ impl MainWindow {
                         if cell.drag_started() {
                             dragging = Some(*c);
                         }
-                        let cell = cell.on_hover_text(fill(t::SORT_HOVER, &[("column", c.title())]));
+                        let cell = cell.on_hover_text(fill(t::SORT_HOVER(), &[("column", c.title())]));
                         cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, c.title()));
                         if cell.clicked() {
                             sort = sort.clicked(*c);
@@ -1139,10 +1202,10 @@ impl MainWindow {
                                         let line = torrent.as_ref().filter(|t| *c == Column::Status && !t.line.is_empty());
                                         match (retry, line) {
                                             (Some(retry), _) => ui.label(retry),
-                                            (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
+                                            (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER(), &[("status", &text), ("line", &t.line)])),
                                             // An unpacked archive: where its folder is shown (P20).
                                             (None, None) if *c == Column::Status && r.unpacked.is_some() => {
-                                                ui.label(fill(t::UNPACKED_STATUS_HOVER, &[("status", &text), ("show", window.system.show_in_folder())]))
+                                                ui.label(fill(t::UNPACKED_STATUS_HOVER(), &[("status", &text), ("show", window.system.show_in_folder())]))
                                             }
                                             (None, None) => ui.label(&text),
                                         };
@@ -1245,12 +1308,12 @@ impl MainWindow {
             let line = ui.add(egui::Label::new(RichText::new(&text).color(palette.secondary)).truncate());
             line.on_hover_text(&text);
             if let Some(notice) = &self.notice {
-                ui.label(RichText::new(format!("{}{}", t::SEPARATOR, notice.text)).color(palette.secondary));
+                ui.label(RichText::new(format!("{}{}", t::SEPARATOR(), notice.text)).color(palette.secondary));
                 ui.add_space(8.0);
                 if notice.undo
                     && self.undo_count > 0
-                    && footer_button(ui, t::UNDO_BUTTON)
-                        .on_hover_text(fill(t::WITH_KEY, &[("hover", &self.undo_hover().unwrap_or_default()), ("key", &Command::Undo.key_text(self.system))]))
+                    && footer_button(ui, t::UNDO_BUTTON())
+                        .on_hover_text(fill(t::WITH_KEY(), &[("hover", &self.undo_hover().unwrap_or_default()), ("key", &Command::Undo.key_text(self.system))]))
                         .clicked()
                 {
                     *command = Some(Command::Undo);
@@ -1259,17 +1322,17 @@ impl MainWindow {
             // Waiting for a round of retries (§11.2): start it now, or end the rounds.
             if let Some(round) = self.engine.retry_round() {
                 ui.add_space(16.0);
-                let now_hover = fill(t::RETRY_NOW_HOVER, &[("n", &round.number.to_string()), ("of", &round.times.to_string())]);
-                if footer_button(ui, t::RETRY_NOW).on_hover_text(now_hover).clicked() {
+                let now_hover = fill(t::RETRY_NOW_HOVER(), &[("n", &round.number.to_string()), ("of", &round.times.to_string())]);
+                if footer_button(ui, t::RETRY_NOW()).on_hover_text(now_hover).clicked() {
                     self.engine.retry_now();
                     self.refreshed = None;
                 }
                 ui.add_space(12.0);
                 let stop_hover = match round.to_retry {
-                    1 => t::STOP_RETRYING_HOVER_ONE.to_string(),
-                    n => fill(t::STOP_RETRYING_HOVER, &[("n", &n.to_string())]),
+                    1 => t::STOP_RETRYING_HOVER_ONE().to_string(),
+                    n => fill(t::STOP_RETRYING_HOVER(), &[("n", &n.to_string())]),
                 };
-                if footer_button(ui, t::STOP_RETRYING).on_hover_text(stop_hover).clicked() {
+                if footer_button(ui, t::STOP_RETRYING()).on_hover_text(stop_hover).clicked() {
                     self.engine.stop_retrying();
                     self.refreshed = None;
                 }
@@ -1277,9 +1340,9 @@ impl MainWindow {
             // Later in Software Update leaves the newer version here until the app quits (§18).
             if let Some(version) = self.updater.as_ref().and_then(|u| u.offered()).map(str::to_string) {
                 ui.add_space(24.0);
-                ui.label(fill(t::UPDATE_AVAILABLE, &[("version", &version)]));
+                ui.label(fill(t::UPDATE_AVAILABLE(), &[("version", &version)]));
                 ui.add_space(8.0);
-                if footer_button(ui, t::UPDATE_BUTTON).on_hover_text(fill(t::UPDATE_BUTTON_HOVER, &[("version", &version)])).clicked()
+                if footer_button(ui, t::UPDATE_BUTTON()).on_hover_text(fill(t::UPDATE_BUTTON_HOVER(), &[("version", &version)])).clicked()
                     && let Some(updater) = self.updater.as_mut()
                 {
                     updater.reopen();
@@ -1292,41 +1355,41 @@ impl MainWindow {
         use crate::widgets::{Style, alert};
         let Some(mut dialog) = self.dialog.clone() else { return };
         let trash = self.system.trash();
-        let cancel = (t::CANCEL, t::CANCEL_HOVER, Style::Plain);
+        let cancel = (t::CANCEL(), t::CANCEL_HOVER(), Style::Plain);
         let ctx = ui.ctx().clone();
         // The answer: the button pressed; Cancel (or Esc) is button 0 where there is one.
         let answer = match &mut dialog {
             Dialog::Delete { ids, heading, files_gone } => {
                 let body = if *files_gone {
-                    t::DELETE_GONE_BODY.to_string()
+                    t::DELETE_GONE_BODY().to_string()
                 } else if ids.len() == 1 {
-                    fill(t::DELETE_BODY_ONE, &[("trash", trash)])
+                    fill(t::DELETE_BODY_ONE(), &[("trash", trash)])
                 } else {
-                    fill(t::DELETE_BODY_MANY, &[("trash", trash)])
+                    fill(t::DELETE_BODY_MANY(), &[("trash", trash)])
                 };
                 // The hover texts speak of one file or of several, as the explanation does.
                 let one = ids.len() == 1;
                 let pick = |single: &'static str, many: &'static str| if one { single } else { many };
                 let (too, too_hover, erase_hover) = (
-                    fill(t::MOVE_TO_TRASH_TOO, &[("trash", trash)]),
-                    fill(pick(t::MOVE_TO_TRASH_TOO_HOVER_ONE, t::MOVE_TO_TRASH_TOO_HOVER), &[("trash", trash)]),
-                    fill(pick(t::DELETE_FOR_GOOD_HOVER_ONE, t::DELETE_FOR_GOOD_HOVER), &[("trash", trash)]),
+                    fill(t::MOVE_TO_TRASH_TOO(), &[("trash", trash)]),
+                    fill(pick(t::MOVE_TO_TRASH_TOO_HOVER_ONE(), t::MOVE_TO_TRASH_TOO_HOVER()), &[("trash", trash)]),
+                    fill(pick(t::DELETE_FOR_GOOD_HOVER_ONE(), t::DELETE_FOR_GOOD_HOVER()), &[("trash", trash)]),
                 );
-                let remove_hover = pick(t::REMOVE_FROM_LIST_HOVER_ONE, t::REMOVE_FROM_LIST_HOVER);
-                let mut buttons = vec![cancel, (t::REMOVE_FROM_LIST, remove_hover, Style::Default)];
+                let remove_hover = pick(t::REMOVE_FROM_LIST_HOVER_ONE(), t::REMOVE_FROM_LIST_HOVER());
+                let mut buttons = vec![cancel, (t::REMOVE_FROM_LIST(), remove_hover, Style::Default)];
                 if !*files_gone {
                     buttons.push((too.as_str(), too_hover.as_str(), Style::Plain));
-                    buttons.push((t::DELETE_FOR_GOOD, erase_hover.as_str(), Style::Danger));
+                    buttons.push((t::DELETE_FOR_GOOD(), erase_hover.as_str(), Style::Danger));
                 }
                 alert(&ctx, heading, &body, &buttons, 1, Some(0), |_| {})
             }
             Dialog::Restart { heading, .. } => {
-                alert(&ctx, heading, t::RESTART_BODY, &[cancel, (t::RESTART_BUTTON, t::RESTART_HOVER, Style::Danger)], 0, Some(0), |_| {})
+                alert(&ctx, heading, t::RESTART_BODY(), &[cancel, (t::RESTART_BUTTON(), t::RESTART_HOVER(), Style::Danger)], 0, Some(0), |_| {})
             }
             Dialog::PauseLost { heading, .. } => {
-                alert(&ctx, heading, t::PAUSE_LOST_BODY, &[cancel, (t::PAUSE_BUTTON, t::PAUSE_HOVER, Style::Plain)], 0, Some(0), |_| {})
+                alert(&ctx, heading, t::PAUSE_LOST_BODY(), &[cancel, (t::PAUSE_BUTTON(), t::PAUSE_HOVER(), Style::Plain)], 0, Some(0), |_| {})
             }
-            Dialog::Quit => alert(&ctx, t::QUIT_ASK, t::QUIT_BODY, &[cancel, (t::PAUSE_AND_QUIT, t::QUIT_HOVER, Style::Plain)], 0, Some(0), |_| {}),
+            Dialog::Quit => alert(&ctx, t::QUIT_ASK(), t::QUIT_BODY(), &[cancel, (t::PAUSE_AND_QUIT(), t::QUIT_HOVER(), Style::Plain)], 0, Some(0), |_| {}),
             // As on the Mac, Esc gives no answer: one of the three must be chosen.
             Dialog::NameInUse { heading, body, more, rest } => {
                 let replace_hover = text_with("desktop.add.replace.hover", &[("trash", trash)]);
@@ -1341,23 +1404,23 @@ impl MainWindow {
                     }
                 })
             }
-            Dialog::NotBuilt(w) => alert(&ctx, w.title(), t::NOT_BUILT, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::NotBuilt(w) => alert(&ctx, w.title(), t::NOT_BUILT(), &[(t::OK(), "", Style::Default)], 0, Some(0), |_| {}),
             Dialog::Note { name, text, .. } => {
-                let heading = fill(t::NOTE_HEADING, &[("name", name)]);
-                alert(&ctx, &heading, t::NOTE_BODY, &[cancel, (t::SAVE, "", Style::Default)], 1, Some(0), |ui| {
-                    let edit = egui::TextEdit::singleline(text).hint_text(t::NOTE_HINT).desired_width(f32::INFINITY);
-                    let r = crate::widgets::field(ui, edit, t::NOTE_FIELD).on_hover_text(t::NOTE_FIELD_HOVER);
+                let heading = fill(t::NOTE_HEADING(), &[("name", name)]);
+                alert(&ctx, &heading, t::NOTE_BODY(), &[cancel, (t::SAVE(), "", Style::Default)], 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).hint_text(t::NOTE_HINT()).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::NOTE_FIELD()).on_hover_text(t::NOTE_FIELD_HOVER());
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
                 })
             }
             Dialog::Rename { name, text, fresh, .. } => {
-                let heading = fill(t::RENAME_HEADING, &[("name", name)]);
+                let heading = fill(t::RENAME_HEADING(), &[("name", name)]);
                 let first = std::mem::take(fresh);
-                alert(&ctx, &heading, t::RENAME_BODY, &[cancel, (t::RENAME_BUTTON, "", Style::Default)], 1, Some(0), |ui| {
+                alert(&ctx, &heading, t::RENAME_BODY(), &[cancel, (t::RENAME_BUTTON(), "", Style::Default)], 1, Some(0), |ui| {
                     let edit = egui::TextEdit::singleline(text).desired_width(f32::INFINITY);
-                    let r = crate::widgets::field(ui, edit, t::RENAME_FIELD).on_hover_text(t::RENAME_FIELD_HOVER);
+                    let r = crate::widgets::field(ui, edit, t::RENAME_FIELD()).on_hover_text(t::RENAME_FIELD_HOVER());
                     if first {
                         // The name before its extension selected, as in Finder.
                         let stem = std::path::Path::new(text.as_str()).file_stem().map(|s| s.to_string_lossy().chars().count()).unwrap_or(0);
@@ -1369,23 +1432,23 @@ impl MainWindow {
                     }
                 })
             }
-            Dialog::AddMirror { text, .. } => alert(&ctx, t::MIRROR_HEADING, t::MIRROR_BODY, &[cancel, (t::MIRROR_ADD, "", Style::Default)], 1, Some(0), |ui| {
+            Dialog::AddMirror { text, .. } => alert(&ctx, t::MIRROR_HEADING(), t::MIRROR_BODY(), &[cancel, (t::MIRROR_ADD(), "", Style::Default)], 1, Some(0), |ui| {
                 let edit = egui::TextEdit::multiline(text).desired_rows(3).desired_width(f32::INFINITY);
-                crate::widgets::field(ui, edit, t::MIRROR_FIELD).on_hover_text(t::MIRROR_FIELD_HOVER);
+                crate::widgets::field(ui, edit, t::MIRROR_FIELD()).on_hover_text(t::MIRROR_FIELD_HOVER());
             }),
             Dialog::SignIn { host, name, more, user, password, again } => {
-                let heading = fill(t::SIGN_IN_HEADING, &[("host", host)]);
+                let heading = fill(t::SIGN_IN_HEADING(), &[("host", host)]);
                 let body = match (*again, *more) {
-                    (true, _) => t::SIGN_IN_AGAIN.to_string(),
-                    (false, 0) => fill(t::SIGN_IN_BODY, &[("name", name)]),
-                    (false, n) => fill(t::SIGN_IN_BODY_MORE, &[("name", name), ("more", &n.to_string())]),
+                    (true, _) => t::SIGN_IN_AGAIN().to_string(),
+                    (false, 0) => fill(t::SIGN_IN_BODY(), &[("name", name)]),
+                    (false, n) => fill(t::SIGN_IN_BODY_MORE(), &[("name", name), ("more", &n.to_string())]),
                 };
                 let first = user.is_empty();
-                alert(&ctx, &heading, &body, &[cancel, (t::SIGN_IN, t::SIGN_IN_HOVER, Style::Default)], 1, Some(0), |ui| {
-                    let edit = egui::TextEdit::singleline(user).hint_text(t::USER_NAME_FIELD).desired_width(f32::INFINITY);
-                    let u = crate::widgets::field(ui, edit, t::USER_NAME_FIELD).on_hover_text(t::USER_NAME_HOVER);
-                    let edit = egui::TextEdit::singleline(password).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);
-                    let p = crate::widgets::field(ui, edit, t::PASSWORD_FIELD).on_hover_text(t::PASSWORD_HOVER);
+                alert(&ctx, &heading, &body, &[cancel, (t::SIGN_IN(), t::SIGN_IN_HOVER(), Style::Default)], 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(user).hint_text(t::USER_NAME_FIELD()).desired_width(f32::INFINITY);
+                    let u = crate::widgets::field(ui, edit, t::USER_NAME_FIELD()).on_hover_text(t::USER_NAME_HOVER());
+                    let edit = egui::TextEdit::singleline(password).password(true).hint_text(t::PASSWORD_FIELD()).desired_width(f32::INFINITY);
+                    let p = crate::widgets::field(ui, edit, t::PASSWORD_FIELD()).on_hover_text(t::PASSWORD_HOVER());
                     // The first empty field has the keys.
                     if !u.has_focus() && !p.has_focus() && !u.lost_focus() && !p.lost_focus() {
                         if first { u.request_focus() } else { p.request_focus() }
@@ -1394,15 +1457,15 @@ impl MainWindow {
             }
             Dialog::Password { name, text, wrong, tries_left, .. } => {
                 let heading = hd_core::unpack::Failure::NeedsPassword.message(name);
-                let skip_hover = fill(t::SKIP_UNPACK_HOVER, &[("name", name)]);
-                let buttons = [(t::SKIP, skip_hover.as_str(), Style::Plain), (t::UNPACK, t::UNPACK_BUTTON_HOVER, Style::Default)];
+                let skip_hover = fill(t::SKIP_UNPACK_HOVER(), &[("name", name)]);
+                let buttons = [(t::SKIP(), skip_hover.as_str(), Style::Plain), (t::UNPACK(), t::UNPACK_BUTTON_HOVER(), Style::Default)];
                 let wrong = wrong.then(|| match tries_left {
-                    1 => t::PASSWORD_WRONG_ONE.to_string(),
-                    n => fill(t::PASSWORD_WRONG, &[("n", &n.to_string())]),
+                    1 => t::PASSWORD_WRONG_ONE().to_string(),
+                    n => fill(t::PASSWORD_WRONG(), &[("n", &n.to_string())]),
                 });
-                alert(&ctx, &heading, t::PASSWORD_BODY, &buttons, 1, Some(0), |ui| {
-                    let edit = egui::TextEdit::singleline(text).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);
-                    let r = crate::widgets::field(ui, edit, t::PASSWORD_FIELD).on_hover_text(t::PASSWORD_FIELD_HOVER);
+                alert(&ctx, &heading, t::PASSWORD_BODY(), &buttons, 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).password(true).hint_text(t::PASSWORD_FIELD()).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::PASSWORD_FIELD()).on_hover_text(t::PASSWORD_FIELD_HOVER());
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
@@ -1413,7 +1476,7 @@ impl MainWindow {
                     }
                 })
             }
-            Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
+            Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK(), "", Style::Default)], 0, Some(0), |_| {}),
             Dialog::QueueDone { action, until } => {
                 let left = (*until - (self.clock)()).max(0);
                 if left == 0 {
@@ -1422,18 +1485,18 @@ impl MainWindow {
                     ctx.request_repaint_after(Duration::from_millis(250));
                     let body = crate::queue_done::sentence(*action, self.system, left);
                     let now = crate::queue_done::now_button(*action);
-                    let buttons = [(t::CANCEL, t::QUEUE_DONE_CANCEL_HOVER, Style::Default), (now, crate::queue_done::now_hover(*action), Style::Danger)];
+                    let buttons = [(t::CANCEL(), t::QUEUE_DONE_CANCEL_HOVER(), Style::Default), (now, crate::queue_done::now_hover(*action), Style::Danger)];
                     // Cancel is the default: Return pressed by chance never shuts the computer down.
-                    alert(&ctx, t::QUEUE_DONE, &body, &buttons, 0, Some(0), |_| {})
+                    alert(&ctx, t::QUEUE_DONE(), &body, &buttons, 0, Some(0), |_| {})
                 }
             }
             Dialog::Crash { shown, report, .. } => {
-                let body = fill(t::CRASHED_BODY, &[("path", shown)]);
+                let body = fill(t::CRASHED_BODY(), &[("path", shown)]);
                 let show = self.system.show_in_folder();
-                let show_hover = fill(t::SHOW_REPORT_HOVER, &[("show", show)]);
-                let buttons = [(show, show_hover.as_str(), Style::Plain), (t::COPY_REPORT, t::COPY_REPORT_HOVER, Style::Plain), (t::OK, t::CRASH_OK_HOVER, Style::Default)];
+                let show_hover = fill(t::SHOW_REPORT_HOVER(), &[("show", show)]);
+                let buttons = [(show, show_hover.as_str(), Style::Plain), (t::COPY_REPORT(), t::COPY_REPORT_HOVER(), Style::Plain), (t::OK(), t::CRASH_OK_HOVER(), Style::Default)];
                 let first: String = report.lines().take(40).collect::<Vec<_>>().join("\n");
-                crate::widgets::alert_sized(&ctx, t::CRASHED, &body, &buttons, 2, Some(2), 560.0, |ui| {
+                crate::widgets::alert_sized(&ctx, t::CRASHED(), &body, &buttons, 2, Some(2), 560.0, |ui| {
                     let p = theme::of(ui);
                     egui::Frame::new().stroke(Stroke::new(1.0, p.separator)).corner_radius(6).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                         egui::ScrollArea::vertical().max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -1441,7 +1504,7 @@ impl MainWindow {
                             ui.set_min_width(ui.available_width());
                             ui.with_layout(EguiLayout::top_down(Align::Min), |ui| ui.add(egui::Label::new(RichText::new(&first).monospace().color(p.secondary)).wrap()))
                                 .inner
-                                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t::CRASH_REPORT));
+                                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t::CRASH_REPORT()));
                         });
                     });
                 })
@@ -1481,15 +1544,15 @@ impl MainWindow {
                 if text.trim() != name
                     && let Err(e) = self.engine.rename_file(id, &text)
                 {
-                    self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_RENAME, &[("name", &name)]), body: e });
+                    self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_RENAME(), &[("name", &name)]), body: e });
                 }
             }
             (Dialog::AddMirror { id, name, text }, _) => {
                 let links = hd_core::links::find(&text);
                 if links.is_empty() {
-                    self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE.into(), body: t::MIRRORS_NONE_BODY.into() });
+                    self.dialog = Some(Dialog::Tell { heading: t::MIRRORS_NONE().into(), body: t::MIRRORS_NONE_BODY().into() });
                 } else {
-                    self.mirrors_added(id, &name, &links, &fill(t::MIRRORS_ADDED_ONE, &[("name", &name)]));
+                    self.mirrors_added(id, &name, &links, &fill(t::MIRRORS_ADDED_ONE(), &[("name", &name)]));
                 }
             }
             (Dialog::PauseLost { all: true, .. }, _) => self.engine.pause_all(),
@@ -1528,9 +1591,9 @@ impl MainWindow {
             return;
         }
         let search = self.search.clone().unwrap_or_default();
-        if !list::shown(&self.rows, self.layout.filter, self.layout.kind, &search, self.layout.sort).iter().any(|r| r.id == id) {
+        if !list::shown(&self.rows, self.layout.filter, self.layout.category.as_ref(), &search, self.layout.sort).iter().any(|r| r.id == id) {
             self.layout.filter = Filter::All;
-            self.layout.kind = None;
+            self.layout.category = None;
             self.search = None;
         }
         self.selection.only(id);
@@ -1642,9 +1705,9 @@ impl MainWindow {
                 let kept = self.engine.remove_for_good(ids);
                 self.undo_count = 0;
                 let text = match kept.as_slice() {
-                    [] => fill(t::ERASED, &[("n", &n)]),
-                    [one] => fill(t::ERASE_KEPT_ONE, &[("name", &name_of(one))]),
-                    many => fill(t::ERASE_KEPT_MANY, &[("n", &many.len().to_string())]),
+                    [] => fill(t::ERASED(), &[("n", &n)]),
+                    [one] => fill(t::ERASE_KEPT_ONE(), &[("name", &name_of(one))]),
+                    many => fill(t::ERASE_KEPT_MANY(), &[("n", &many.len().to_string())]),
                 };
                 (text, false)
             }
@@ -1652,9 +1715,9 @@ impl MainWindow {
                 let kept = self.engine.remove(ids, how == Removal::Trash);
                 self.undo_count = ids.len();
                 let text = match kept.as_slice() {
-                    [] => fill(t::REMOVED, &[("n", &n)]),
-                    [one] => fill(t::TRASH_KEPT_ONE, &[("name", &name_of(one)), ("trash", trash)]),
-                    many => fill(t::TRASH_KEPT_MANY, &[("n", &many.len().to_string()), ("trash", trash)]),
+                    [] => fill(t::REMOVED(), &[("n", &n)]),
+                    [one] => fill(t::TRASH_KEPT_ONE(), &[("name", &name_of(one)), ("trash", trash)]),
+                    many => fill(t::TRASH_KEPT_MANY(), &[("n", &many.len().to_string()), ("trash", trash)]),
                 };
                 (text, true)
             }
@@ -1667,8 +1730,8 @@ impl MainWindow {
             return;
         }
         let heading = match rows.as_slice() {
-            [one] => fill(t::DELETE_ONE, &[("name", &one.name)]),
-            many => fill(t::DELETE_MANY, &[("n", &many.len().to_string())]),
+            [one] => fill(t::DELETE_ONE(), &[("name", &one.name)]),
+            many => fill(t::DELETE_MANY(), &[("n", &many.len().to_string())]),
         };
         self.dialog = Some(Dialog::Delete { ids: rows.iter().map(|r| r.id).collect(), heading, files_gone });
     }
@@ -1682,9 +1745,9 @@ impl MainWindow {
             return;
         }
         let heading = match (lost.as_slice(), rows.len()) {
-            ([_], 1) => t::PAUSE_LOST_ONE.to_string(),
-            ([one], _) => fill(t::PAUSE_LOST_NAMED, &[("name", &one.name)]),
-            (many, _) => fill(t::PAUSE_LOST_MANY, &[("n", &many.len().to_string())]),
+            ([_], 1) => t::PAUSE_LOST_ONE().to_string(),
+            ([one], _) => fill(t::PAUSE_LOST_NAMED(), &[("name", &one.name)]),
+            (many, _) => fill(t::PAUSE_LOST_MANY(), &[("n", &many.len().to_string())]),
         };
         self.dialog = Some(Dialog::PauseLost { ids, heading, all });
     }
@@ -1730,10 +1793,10 @@ impl MainWindow {
                 }
                 Window::MoveTo => {
                     let start = r.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()).unwrap_or_else(|| r.folder.clone());
-                    if let Some(dir) = crate::widgets::pick_folder(&fill(t::MOVE_TITLE, &[("name", &name)]), &start)
+                    if let Some(dir) = crate::widgets::pick_folder(&fill(t::MOVE_TITLE(), &[("name", &name)]), &start)
                         && let Err(e) = self.engine.move_file(id, &dir.join(&name))
                     {
-                        self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_MOVE, &[("name", &name)]), body: e });
+                        self.dialog = Some(Dialog::Tell { heading: fill(t::CANT_MOVE(), &[("name", &name)]), body: e });
                     }
                     self.refreshed = None;
                     return;
@@ -1880,8 +1943,15 @@ impl MainWindow {
 
     /// Adds these links, asking about names in use (§5.6), then sums up in the footer.
     pub fn add(&mut self, links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool) {
+        self.add_kept(links, folder, connections, start, false);
+    }
+
+    /// `add`, its files kept in `folder` when `stays` (S31 doesn't move them into their category's folder).
+    fn add_kept(&mut self, links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool, stays: bool) {
         let Some(manager) = &self.manager else { return };
-        self.adds.push_back(AddSession::new(manager, links, &folder, connections, start));
+        let mut session = AddSession::new(manager, links, &folder, connections, start);
+        session.stays = stays;
+        self.adds.push_back(session);
     }
 
     /// Whether an add is still under way (the feature tests wait for it).
@@ -2005,7 +2075,11 @@ impl MainWindow {
                     self.selection.only(id);
                     self.open_window(Window::AddMirror);
                 }
-                Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
+                Action::Add { links, folder, connections, start } => {
+                    // A folder other than Save to's, chosen in New Download or Add Links: its files stay there (§21).
+                    let chosen = self.manager.as_ref().is_some_and(|m| !hd_core::names::same_place(&folder, &crate::save_folder(m)));
+                    self.add_kept(links, folder, connections, start, chosen)
+                }
                 Action::AddLinks(links) => self.add_links(links),
                 Action::Quit => self.queued = Some(Command::Quit),
                 Action::CheckForUpdates => {
@@ -2035,7 +2109,7 @@ impl MainWindow {
             Undo => {
                 let back = self.engine.undo_remove();
                 self.undo_count = 0;
-                self.notice = Some(Notice { text: fill(t::PUT_BACK, &[("n", &back.to_string())]), at: Instant::now(), undo: false });
+                self.notice = Some(Notice { text: fill(t::PUT_BACK(), &[("n", &back.to_string())]), at: Instant::now(), undo: false });
             }
             Redo => self.edit_field(ctx, key_event(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT)),
             Cut => self.edit_field(ctx, egui::Event::Cut),
@@ -2109,7 +2183,7 @@ impl MainWindow {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
             }
             BringAllToFront => ctx.send_viewport_cmd(egui::ViewportCommand::Focus),
-            Help => ctx.open_url(egui::OpenUrl::new_tab(t::HELP_URL)),
+            Help => ctx.open_url(egui::OpenUrl::new_tab(t::HELP_URL())),
             CheckForUpdates => {
                 if let (Some(updater), Some(manager)) = (self.updater.as_mut(), self.manager.as_ref()) {
                     updater.check_now(ctx, manager);
@@ -2146,8 +2220,8 @@ impl MainWindow {
             }
             Restart => {
                 let heading = match selected {
-                    [one] => fill(t::RESTART_ONE, &[("name", &one.name)]),
-                    many => fill(t::RESTART_MANY, &[("n", &many.len().to_string())]),
+                    [one] => fill(t::RESTART_ONE(), &[("name", &one.name)]),
+                    many => fill(t::RESTART_MANY(), &[("n", &many.len().to_string())]),
                 };
                 self.dialog = Some(Dialog::Restart { ids: ids_of(selected), heading });
             }
@@ -2279,24 +2353,88 @@ pub fn reveal(path: &std::path::Path) {
 
 fn filter_hover(f: Filter) -> &'static str {
     match f {
-        Filter::All => t::FILTER_ALL_HOVER,
-        Filter::Downloading => t::FILTER_DOWNLOADING_HOVER,
-        Filter::Paused => t::FILTER_PAUSED_HOVER,
-        Filter::Finished => t::FILTER_FINISHED_HOVER,
-        Filter::Unfinished => t::FILTER_UNFINISHED_HOVER,
+        Filter::All => t::FILTER_ALL_HOVER(),
+        Filter::Downloading => t::FILTER_DOWNLOADING_HOVER(),
+        Filter::Paused => t::FILTER_PAUSED_HOVER(),
+        Filter::Finished => t::FILTER_FINISHED_HOVER(),
+        Filter::Unfinished => t::FILTER_UNFINISHED_HOVER(),
     }
 }
 
-fn kind_words(k: FileKind) -> &'static str {
-    match k {
-        FileKind::Compressed => t::KIND_COMPRESSED,
-        FileKind::Documents => t::KIND_DOCUMENTS,
-        FileKind::Music => t::KIND_MUSIC,
-        FileKind::Pictures => t::KIND_PICTURES,
-        FileKind::Video => t::KIND_VIDEO,
-        FileKind::Programs => t::KIND_PROGRAMS,
-        FileKind::Other => t::KIND_OTHER,
+/// A status filter's name in the sidebar, in the language in use.
+fn filter_name(f: Filter) -> &'static str {
+    crate::text::interned(f.key())
+}
+
+/// A kind of file's name in the sidebar, in the language in use.
+fn category_icon(id: &Category) -> Icon {
+    match id {
+        Category::Builtin(b) => Icon::of_kind(b.kind()),
+        Category::Own(_) => Icon::Tag,
+        Category::Other => Icon::Other,
     }
+}
+
+/// "mp3, flac and wav": a few of a list, the rest as "…".
+fn some_of(items: &[String]) -> String {
+    const SHOWN: usize = 6;
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        _ if items.len() > SHOWN => format!("{}…", items[..SHOWN].join(", ")),
+        [rest @ .., last] => fill(t::CATEGORY_AND(), &[("list", &rest.join(", ")), ("last", last)]),
+    }
+}
+
+/// What a category takes, and where its files go while S31 is on (P12): "Courses: downloads from learn.example.edu
+/// and courses.example.org, whatever their type, in ~/Courses".
+fn category_hover(categories: &Categories, id: &Category, save_to: &std::path::Path) -> String {
+    let Some(c) = categories.get(id) else { return t::CATEGORY_OTHER().to_string() };
+    let name = c.name();
+    let (sites, types) = (some_of(&c.sites), some_of(&c.types));
+    let what = match (sites.is_empty(), types.is_empty()) {
+        (false, false) => fill(t::CATEGORY_SITES_AND_TYPES(), &[("name", &name), ("sites", &sites), ("types", &types)]),
+        (false, true) => fill(t::CATEGORY_SITES(), &[("name", &name), ("sites", &sites)]),
+        (true, false) => fill(t::CATEGORY_TYPES(), &[("name", &name), ("types", &types)]),
+        (true, true) => return fill(t::CATEGORY_EMPTY(), &[("name", &name)]),
+    };
+    if !categories.move_finished {
+        return what;
+    }
+    let folder = list::tilde(&c.folder(save_to), list::home().as_deref());
+    fill(t::CATEGORY_IN(), &[("what", &what), ("folder", &folder)])
+}
+
+/// What a category's menu asked for.
+enum CategoryMenu {
+    Show(std::path::PathBuf),
+    Edit(Category),
+    New,
+}
+
+/// A category's right-click menu (P13): Show in Finder (its folder; dimmed while S31 is off), Edit Category…, a
+/// separator and New Category….
+fn category_menu(ui: &mut Ui, categories: &Categories, id: &Category, system: System, save_to: &std::path::Path) -> Option<CategoryMenu> {
+    let mut chosen = None;
+    let folder = categories.get(id).map(|c| c.folder(save_to)).unwrap_or_else(|| save_to.to_path_buf());
+    let show = if system == System::Mac { t::SHOW_IN_FINDER() } else { t::SHOW_IN_FOLDER() };
+    let shown = list::tilde(&folder, list::home().as_deref());
+    let on = categories.move_finished || *id == Category::Other;
+    let hover = if on { fill(t::CATEGORY_SHOW_HOVER(), &[("show", show), ("folder", &shown)]) } else { fill(t::CATEGORY_SHOW_OFF(), &[("show", show)]) };
+    if ui.add_enabled(on, egui::Button::new(show)).on_hover_text(&hover).on_disabled_hover_text(&hover).clicked() {
+        chosen = Some(CategoryMenu::Show(folder));
+    }
+    let editable = *id != Category::Other;
+    let name = id.name();
+    let hover = if editable { fill(t::CATEGORY_EDIT_HOVER(), &[("name", &name)]) } else { t::CATEGORY_EDIT_OTHER().to_string() };
+    if ui.add_enabled(editable, egui::Button::new(t::CATEGORY_EDIT())).on_hover_text(&hover).on_disabled_hover_text(&hover).clicked() {
+        chosen = Some(CategoryMenu::Edit(id.clone()));
+    }
+    ui.separator();
+    if ui.button(t::CATEGORY_NEW()).on_hover_text(t::CATEGORY_NEW_HOVER()).clicked() {
+        chosen = Some(CategoryMenu::New);
+    }
+    chosen
 }
 
 /// A framed icon button of the header row.
@@ -2331,7 +2469,7 @@ fn tool(ui: &mut Ui, icon: Icon, name: &str, c: Command, f: &Facts, s: System, o
     let response = icon_button(ui, icon, why.is_none(), on);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, why.is_none(), on, name));
     let hover = c.hover_with_key(s);
-    let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
+    let disabled = why.map(|w| fill(t::WITH_WHY(), &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
     if response.on_hover_text(hover).on_disabled_hover_text(disabled).clicked() {
         *command = Some(c);
     }
@@ -2384,7 +2522,7 @@ fn menu_item_hover(ui: &mut Ui, c: Command, f: &Facts, s: System, custom: Option
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, why.is_none(), on, label));
     }
     let hover = hover.unwrap_or_else(|| c.hover_with_key(s));
-    let disabled = why.map(|w| fill(t::WITH_WHY, &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
+    let disabled = why.map(|w| fill(t::WITH_WHY(), &[("hover", &hover), ("why", w)])).unwrap_or_else(|| hover.clone());
     // In the ☰ menu its hover text wraps to its menu's width (the items fill it), so it never spreads over the menu
     // beside it. A context menu has none beside it, and wrapped there its hover grows down over the rows below.
     let ctx = ui.ctx().clone();
@@ -2471,16 +2609,16 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
     let rows = f.selected;
     let item = |ui: &mut Ui, c: Command, command: &mut Option<Command>| menu_item(ui, c, f, s, None, command);
     item(ui, Command::Open, command);
-    submenu(ui, t::OPEN_WITH, |ui| {
+    submenu(ui, t::OPEN_WITH(), |ui| {
         let path = rows.first().and_then(|r| r.path.as_ref()).filter(|_| Command::OpenWith.enabled(f));
         let Some(path) = path else {
-            ui.add_enabled(false, Button::new(t::NO_FILE_YET));
+            ui.add_enabled(false, Button::new(t::NO_FILE_YET()));
             return;
         };
         // The system's apps for the file, the default first and marked; then its own chooser where it has one.
         let apps = crate::open_with::apps(path);
         for (n, app) in apps.iter().enumerate() {
-            if ui.button(app.label()).on_hover_text(fill(t::OPEN_WITH_APP_HOVER, &[("app", &app.name)])).clicked() {
+            if ui.button(app.label()).on_hover_text(fill(t::OPEN_WITH_APP_HOVER(), &[("app", &app.name)])).clicked() {
                 *command = Some(Command::OpenWithApp(n as u8));
             }
         }
@@ -2490,10 +2628,10 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
             }
             item(ui, Command::OpenWith, command);
         } else if apps.is_empty() {
-            ui.add_enabled(false, Button::new(t::NO_APPS));
+            ui.add_enabled(false, Button::new(t::NO_APPS()));
         }
     })
-    .on_hover_text(t::OPEN_WITH_HOVER);
+    .on_hover_text(t::OPEN_WITH_HOVER());
     item(ui, Command::ShowInFolder, command);
     // Only for finished archives (§20).
     if rows.iter().any(|r| engine.can_unpack(r.id)) {
@@ -2511,7 +2649,7 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
         _ => None,
     };
     if let Some(ratio) = torrent.as_ref().filter(|t| t.sharing).map(|t| t.ratio) {
-        let hover = fill(t::STOP_SHARING_HOVER, &[("ratio", &format!("{ratio:.1}"))]);
+        let hover = fill(t::STOP_SHARING_HOVER(), &[("ratio", &format!("{ratio:.1}"))]);
         menu_item_hover(ui, Command::StopSharing, f, s, None, Some(hover), command);
     } else {
         item(ui, Command::Resume, command);
@@ -2523,25 +2661,25 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
         item(ui, Command::AddMirror, command);
     }
     if torrent.is_none() && !rows.iter().any(|r| r.status == Status::Finished) {
-        submenu(ui, t::CONNECTIONS, |ui| {
+        submenu(ui, t::CONNECTIONS(), |ui| {
             item(ui, Command::AddConnection, command);
             item(ui, Command::RemoveConnection, command);
             if let [r] = rows {
                 ui.separator();
-                let in_use = fill(t::CONNECTIONS_IN_USE, &[("active", &r.active_connections.to_string()), ("allowed", &r.allowed_connections.to_string())]);
+                let in_use = fill(t::CONNECTIONS_IN_USE(), &[("active", &r.active_connections.to_string()), ("allowed", &r.allowed_connections.to_string())]);
                 ui.add_enabled(false, Button::new(in_use));
                 for line in &r.live {
                     ui.add_enabled(false, Button::new(line.as_str()));
                 }
             }
         })
-        .on_hover_text(t::CONNECTIONS_HOVER);
+        .on_hover_text(t::CONNECTIONS_HOVER());
     }
     ui.separator();
     item(ui, Command::CopyLink, command);
     item(ui, Command::Properties, command);
     ui.separator();
-    menu_item(ui, Command::DeleteSelected, f, s, Some((t::DELETE_ASK, None)), command);
+    menu_item(ui, Command::DeleteSelected, f, s, Some((t::DELETE_ASK(), None)), command);
 }
 
 /// One line of the sidebar: a filter (with its disclosure triangle) or a file type under it. Returns the line's
@@ -2586,7 +2724,7 @@ fn name_cell(ui: &mut Ui, r: &Row, many_files: bool, segments: &[hd_core::segmen
     icons::paint(ui.painter(), icon_rect, 15.0, icon, palette.secondary);
     let name = |ui: &mut Ui| {
         let label = ui.add(egui::Label::new(&r.name).truncate());
-        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL, &[("name", &r.name), ("status", &r.status_text)])));
+        label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, fill(t::ROW_LABEL(), &[("name", &r.name), ("status", &r.status_text)])));
         label.on_hover_text(&r.url);
     };
     if !list::shows_bar(r) && unpack.is_none() {

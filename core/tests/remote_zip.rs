@@ -77,7 +77,7 @@ fn only_the_picked_files_are_downloaded_and_unpacked_into_a_folder() {
     let size = zip.len() as u64;
     let (_rt, s) = served("/photos.zip", MockFile::new(zip.clone()));
     let dir = folder("picked");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     // S27 is off: picks are unpacked all the same, since the files were asked for, not the zip.
     assert!(!m.settings().unpack.on);
 
@@ -109,7 +109,7 @@ fn only_the_picked_files_are_downloaded_and_unpacked_into_a_folder() {
     assert!(fetched < 420_000 && fetched >= 400_000, "fetched {fetched} of {size}");
     // Kept across a restart of the app.
     drop(m);
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let r = row(&m, id);
     assert_eq!((r.name.as_str(), r.status_text.as_str()), ("photos.zip (2 files)", "Finished · unpacked into photos"));
 }
@@ -122,7 +122,7 @@ fn a_paused_pick_goes_on_from_where_it_stopped() {
     slow.rate = Some(400_000);
     let (_rt, s) = served("/photos.zip", slow);
     let dir = folder("paused");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
     let chosen = picked(&l, &["a.jpg", "c.jpg", "notes.txt"]);
     let id = add(&m, &s, &dir, &l, &chosen, true);
@@ -154,7 +154,7 @@ fn a_zip_changed_on_the_server_fails_rather_than_mixing_two_zips() {
     let size = zip.len() as u64;
     let (_rt, s) = served("/photos.zip", MockFile::new(zip));
     let dir = folder("changed");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
     s.change("/photos.zip", zip_of(&[("other.bin", 900_000)]));
     let id = add(&m, &s, &dir, &l, &picked(&l, &["a.jpg"]), true);
@@ -175,7 +175,7 @@ fn a_zip_changed_on_a_server_that_gives_no_validator_fails_too() {
     file.validators = false;
     let (_rt, s) = served("/photos.zip", file);
     let dir = folder("changed-no-validator");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
     assert_eq!(l.validator, None);
     s.change("/photos.zip", zip_of(&[("other.bin", 900_000)]));
@@ -195,7 +195,7 @@ fn a_pick_added_without_a_name_takes_the_links_and_fetches_only_the_picks() {
     let size = zip.len() as u64;
     let (_rt, s) = served("/photos.zip", MockFile::new(zip));
     let dir = folder("no-name");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
     let link = PendingLink { url: s.url("/photos.zip"), name: None, size: Some(size), zip: Some(l.pick(&picked(&l, &["a.jpg"]))), ..Default::default() };
     let mut session = AddSession::new(&m, vec![link], &dir.join("files"), 4, true);
@@ -214,7 +214,7 @@ fn a_pick_added_without_a_name_takes_the_links_and_fetches_only_the_picks() {
 fn a_zip_of_no_bytes_is_unlisted_without_asking() {
     let (_rt, s) = served("/photos.zip", MockFile::new(Vec::new()));
     let dir = folder("empty");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.list_zip(&s.url("/photos.zip"), 0).unwrap_err(), Unlisted::Unreadable);
     assert_eq!(m.list_zip(&s.url("/photos.zip"), 21).unwrap_err(), Unlisted::Unreadable);
 }
@@ -225,7 +225,7 @@ fn a_locked_pick_asks_for_its_password() {
     let size = locked.len() as u64;
     let (_rt, s) = served("/photos.zip", MockFile::new(locked));
     let dir = folder("locked");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     let l = m.list_zip(&s.url("/photos.zip"), size).unwrap();
     let id = add(&m, &s, &dir, &l, &[0], true);
     let until = Instant::now() + Duration::from_secs(30);
@@ -248,7 +248,7 @@ fn a_server_without_ranges_or_a_file_that_isnt_a_zip_isnt_listed() {
     let (_rt, s) = served("/photos.zip", whole);
     s.put("/notes.zip", MockFile::new(pattern(100_000, 9)));
     let dir = folder("unlisted");
-    let m = Manager::open(&dir).unwrap();
+    let m = common::unsorted(&dir);
     assert_eq!(m.list_zip(&s.url("/photos.zip"), size), Err(Unlisted::WholeOnly));
     assert_eq!(m.list_zip(&s.url("/notes.zip"), 100_000), Err(Unlisted::Unreadable));
     assert_eq!(m.list_zip("ftp://example.com/a.zip", 100), Err(Unlisted::Unreadable));
