@@ -50,11 +50,11 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
       installed === undefined ? '' : `case "$*" in *"dumpsys package"*) printf 'Packages:\\r\\n    versionCode=${installed} minSdk=26 targetSdk=36\\r\\n';; esac`,
     ].join('\n'));
     const home = join(dir, 'home');
-    // On Linux (env.sh's HDM_CACHE) there is no ~/Library/Caches: the lock goes in ~/.cache.
-    if (cache) mkdirSync(join(home, '.cache'), { recursive: true });
-    else mkdirSync(join(home, 'Library/Caches'), { recursive: true });
-    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, SLOT_HELD: '1' };
-    if (cache) env.HDM_CACHE = join(home, '.cache');
+    // The lock goes in env.sh's HDM_CACHE (the cut-down env.sh here sets none): on the Mac a folder in Application
+    // Support, since a cleaner app empties ~/Library/Caches (2026-12-11); on Linux ~/.cache.
+    const lockDir = join(home, cache ? '.cache' : 'Library/Application Support/hdm-android');
+    mkdirSync(lockDir, { recursive: true });
+    const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, SLOT_HELD: '1', HDM_CACHE: lockDir };
     if (pyEncoding) env.PYTHONIOENCODING = pyEncoding;
     Object.assign(env, extra);
     const r = spawnSync('sh', [join(dir, 'android/scripts/test-app.sh')], { env, encoding: 'utf8', timeout: 30000 });
@@ -100,7 +100,7 @@ test('a failed test still fails the run', () => {
   assert.match(r.out, /FAIL AboutTest\.shows/);
 });
 
-test('on Linux the emulator lock goes in env.sh\'s cache folder (there is no ~/Library/Caches)', () => {
+test('on Linux the emulator lock goes in env.sh\'s ~/.cache (there is no ~/Library)', () => {
   const r = run({ xml: ONE_TEST, cache: true });
   assert.equal(r.status, 0, r.out);
 });
