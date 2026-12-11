@@ -1140,6 +1140,10 @@ impl MainWindow {
                                         match (retry, line) {
                                             (Some(retry), _) => ui.label(retry),
                                             (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
+                                            // An unpacked archive: where its folder is shown (P20).
+                                            (None, None) if *c == Column::Status && r.unpacked.is_some() => {
+                                                ui.label(fill(t::UNPACKED_STATUS_HOVER, &[("status", &text), ("show", window.system.show_in_folder())]))
+                                            }
                                             (None, None) => ui.label(&text),
                                         };
                                     });

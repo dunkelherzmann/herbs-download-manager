@@ -158,6 +158,7 @@ mod tests {
             live: Vec::new(),
             resumable: true,
             needs_login: None,
+            unpacked: None,
             note: String::new(),
         }
     }
