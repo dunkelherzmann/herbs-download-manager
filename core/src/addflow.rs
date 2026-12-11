@@ -26,6 +26,8 @@ pub struct PendingLink {
     pub choice: Option<crate::media::StreamChoice>,
     /// How the browser asked for it (the extension): its User-Agent and page.
     pub dress: Option<crate::transfer::Dress>,
+    /// Files picked from inside a zip online (§22): only their parts are downloaded.
+    pub zip: Option<crate::unpack::remote::Pick>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +259,7 @@ impl AddSession {
             stream: link.stream,
             choice: link.choice,
             dress: link.dress,
+            zip: link.zip,
         });
         match added {
             Added::MirrorOf(_) => self.summary.mirrored += 1,

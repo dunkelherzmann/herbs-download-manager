@@ -574,6 +574,7 @@ impl DownloadManager {
             stream,
             choice,
             dress,
+            zip: None,
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }

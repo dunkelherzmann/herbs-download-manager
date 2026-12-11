@@ -1,0 +1,7 @@
+{
+  "zip.changed": "The zip changed on the server since its files were listed: pick them again",
+  "zip.cutShort": "The server sent less of the zip than asked for",
+  "zip.picked.one": "{name} ({n} file)",
+  "zip.picked.other": "{name} ({n} files)",
+  "zip.unreadable": "The zip's list of files doesn't read"
+}

@@ -6,6 +6,7 @@
 //! it was.
 
 mod formats;
+pub mod remote;
 pub mod safety;
 mod split;
 
