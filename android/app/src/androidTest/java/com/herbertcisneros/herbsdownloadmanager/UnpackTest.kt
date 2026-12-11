@@ -191,12 +191,14 @@ class UnpackTest : Base() {
         rule.onNodeWithTag("archive-field").inSight()
         waitFor("Unpacking")
         picture("info-unpacking", large = true) { rule.onNodeWithTag("archive-field").inSight() }
-        waitFor("Unpacked into Many", 300)
-        assertEquals(30_000, File(dl, "Many").list()!!.size)
+        waitFor("Unpacked into Many", 600)
+        assertEquals(60_000, File(dl, "Many").list()!!.size)
     }
 
     @Test fun anArchiveWithAPartMissingWaitsForIt() {
         model.setSettings(model.settings.value.copy(unpackOn = true))
+        // Part 3 is in the list, not downloaded yet, as the core's own test has it.
+        addDirect("$L/big.7z.003", start = false)
         addDirect("$L/big.7z.001")
         addDirect("$L/big.7z.002")
         waitFor("Waiting for part 3", 60)

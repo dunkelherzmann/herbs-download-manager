@@ -69,7 +69,7 @@ impl MockFile {
 }
 
 /// Bytes that differ at every offset, so a misplaced range shows up in a comparison.
-/// A zip whose `count` entries are small stored files under `Many/` (no compression, so it's made here, not kept).
+/// A zip whose `count` (at most 65,535) entries are small stored files under `Many/` (no compression, so it's made here, not kept).
 pub fn many_files_zip(count: u32) -> Vec<u8> {
     fn crc32(data: &[u8]) -> u32 {
         let mut crc = !0u32;
@@ -84,7 +84,7 @@ pub fn many_files_zip(count: u32) -> Vec<u8> {
     let (mut out, mut central) = (Vec::new(), Vec::new());
     for i in 0..count {
         let name = format!("Many/f{i:05}.txt");
-        let data = format!("file {i}\n").repeat(10).into_bytes();
+        let data = format!("file {i}\n").repeat(50).into_bytes();
         let (crc, len, offset) = (crc32(&data), data.len() as u32, out.len() as u32);
         let common = |v: &mut Vec<u8>| {
             v.extend_from_slice(&20u16.to_le_bytes()); // version needed
@@ -511,11 +511,12 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         server.put("/locked-aes.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/locked-aes.zip").to_vec()));
         // A zip cut short after its first bytes: its unpack fails (the row's red line).
         server.put("/broken.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip")[..60].to_vec()));
-        // Two of a 7z's three parts: the set waits for part 3.
+        // A 7z in three parts: while part 3 waits in the list, the set waits for it.
         server.put("/big.7z.001", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/big.7z.001").to_vec()));
         server.put("/big.7z.002", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/big.7z.002").to_vec()));
-        // 30,000 small files: an unpack slow enough to be seen partway ("Unpacking 45%").
-        server.put("/many.zip", MockFile::new(many_files_zip(30_000)));
+        server.put("/big.7z.003", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/big.7z.003").to_vec()));
+        // 60,000 small files: an unpack slow enough to be seen partway ("Unpacking 45%").
+        server.put("/many.zip", MockFile::new(many_files_zip(60_000)));
         // A streamed video (SPECIFICATION.md §15): core/tests/media/h264-ts, at /clip/.
         for (name, bytes) in [
             ("index.m3u8", &include_bytes!("../../../core/tests/media/h264-ts/index.m3u8")[..]),
