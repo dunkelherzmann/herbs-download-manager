@@ -3,6 +3,8 @@
   "torrent.files.other": "{chosen} of {n} files · {size}",
   "torrent.peers.one": "{n} peer ({sending} sending)",
   "torrent.peers.other": "{n} peers ({sending} sending)",
+  "torrentWindow.peerCount.one": "{n} peer",
+  "torrentWindow.peerCount.other": "{n} peers",
   "torrent.noPeers": "No peers",
   "torrent.noDetails": "No peer sent the torrent's details: try again later",
   "torrent.damaged": "The torrent file is damaged",

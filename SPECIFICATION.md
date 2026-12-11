@@ -928,7 +928,7 @@ desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android
 - **Choosing files.** Only the files chosen are written, also when chosen or unchosen while it runs. A piece shared by
   a chosen file and one not chosen keeps the other file's part in the hidden `.hdparts` folder in the torrent's
   folder, and that part moves into place when its file is chosen later. Progress and size count the chosen files only.
-- **Progress:** bytes and pieces it has, ↓ and ↑ speeds, the peers connected and how many sent something
+- **Progress:** bytes and pieces it has (and which ones, in up to 400 runs of pieces, for a bar of them), ↓ and ↑ speeds, the peers connected and how many sent something
   ("↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)"; "No peers" with none; finished, only "↑ 180 KB/s · …"; nothing
   while paused), and per peer its address, client and speeds.
 - **Checking.** Every piece is checked against the torrent's hash as it arrives. A torrent added again (after a
@@ -1091,7 +1091,7 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 | L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none) |
 | L4 | Speed | current speed |
 | L5 | Time Left | estimated time left |
-| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data |
+| L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data. A torrent's peers: "14 peers", with "14 peers (3 sending)" in its hover text |
 | L7 | Mirrors | while it runs, sources in use / known ("2 / 3"); otherwise how many of its sources gave it data, of those known ("2 of 3"; a finished download from an older list counts its link) |
 | L8 | Date Added | default sort, newest first; "Today at 10:48", "Yesterday at 09:02" or "3 Nov 2026 at 17:20", in the language in use (L9 too) |
 | L9 | Date Finished | |
@@ -1189,15 +1189,17 @@ Download….
 
 **A torrent** (`design/desktop/mdm-features/torrent-add.svg`): a `magnet:` link, or a link or path ending in
 `.torrent`, turns the window into New Download for a torrent. The Link field then wraps a long magnet link over several
-lines (Return still adds; pasted line breaks are dropped). While a magnet link waits for its details the window says
-"Getting the torrent's details from peers…" (up to a minute) with the tree, Download and Add dimmed. Then it shows
-Torrent: its name, Files: "3.8 GB · 14 files", and the files as a tree (Name, Size): folders first with ▸ / ▾ and
-their size, each folder and file with a checkbox, all ticked; a folder's box ticks or unticks all it holds and shows a
+lines (Return still adds; pasted line breaks are dropped). While a magnet link waits for its details a framed panel
+where the tree goes says "Getting the torrent's details from peers…" (up to a minute) under a spinner, with Download
+and Add dimmed. Then it shows Torrent: a magnet glyph, its name, "3.8 GB · 14 files", and Files: the files as a tree
+(Name, Size), as tall as its lines up to 8 and ending on a whole line: folders first with ▸ / ▾ and their size, each
+folder and file with a checkbox and a monochrome icon (a folder, or the file's kind as in the list), all ticked; a folder's box ticks or unticks all it holds and shows a
 dash when only some are ticked. Under the tree: "3.1 GB chosen of 3.8 GB (12 of 14 files)". Save to is the folder the
 torrent's own folder goes in, with a line saying a folder named after the torrent is made there. Download and Add are
 dimmed while no file is ticked ("Tick at least one file"), and while a file of the torrent is already in that folder,
 named in red under the form (§19 of Part I: a new torrent never writes over a file). When the details can't be had
-("No peer sent the torrent's details: try again later", "The torrent file is damaged") only Cancel is left.
+("No peer sent the torrent's details: try again later", "The torrent file is damaged") the panel says so in red under
+the magnet glyph, and only Cancel is left, as the default button.
 
 ### 5.2 Add from Clipboard (⇧⌘V, or ⌘V in the main window)
 
@@ -1244,11 +1246,13 @@ Opens for a download from the list (double-click or ⌘O). Its title is the file
 
 - **Buttons**: Resume / Pause (one toggling button), Close. Closing the window never stops the download.
 - **A torrent** (`design/desktop/mdm-features/torrent-details.svg`) has the tabs Info · Files · Peers · Trackers ·
-  Options (no Connections or Mirrors; asked for one of those, it opens on Info), and its header shows the core's
-  transfer line (§19 of Part I). **Info** adds Hash: with **Copy**, Pieces: "1,204 of 3,120" and Shared: "Shared 1.2 GB
-  · ratio 0.31". **Files** is New Download's tree with a Progress column ("47%", "Skipped" for a file not chosen); its
+  Options (no Connections or Mirrors; asked for one of those, it opens on Info). Its bar shows the pieces it has
+  (green, one mark per piece or run of pieces), and its header the core's transfer line (§19 of Part I), broken at a
+  " · " onto a second line when it doesn't fit beside the buttons, never cut short. **Info** adds Hash: with **Copy**, Pieces: "1,204 of 3,120" and Shared: "Shared 1.2 GB
+  · ratio 0.31". **Files** is New Download's tree with a Progress column ("47%", its bar green once the file is all there, "Skipped"
+  for a file not chosen); its
   boxes choose files while it runs, and unticking the last one is refused ("Tick at least one file"). **Peers** lists
-  Address, Client, ↓ Speed and ↑ Speed ("No peers connected yet. It keeps looking while it runs."), with "Peers that
+  Address, Client, ↓ Speed and ↑ Speed ("0 B/s" for a peer not sending; "No peers connected yet. It keeps looking while it runs."), with "Peers that
   take only encrypted connections are left out" under it. **Trackers** lists their addresses and "Peers also come from
   the DHT and from other peers" (librqbit gives neither a peer's pieces nor a tracker's status). **Options** has the
   speed limit and "No checksum to set: every piece is checked against the torrent's hash as it arrives". While it

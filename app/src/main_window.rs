@@ -1092,17 +1092,22 @@ impl MainWindow {
                         let r = &shown[row.index()];
                         row.set_selected(selection.contains(r.id));
                         let name_at = columns.iter().position(|c| *c == Column::Name);
+                        // Asked once a row: a torrent's name, Connections and Status hover differ (§19).
+                        let torrent = window.engine.torrent(r.id);
                         for (i, c) in columns.iter().enumerate() {
                             row.col(|ui| {
                                 if window.mirror_row == Some(r.id) && name_at.is_some_and(|n| i > n) {
                                     return;
                                 }
                                 if *c == Column::Name {
-                                    let many_files = window.engine.torrent(r.id).is_some_and(|t| t.files.len() > 1);
+                                    let many_files = torrent.as_ref().is_some_and(|t| t.files.len() > 1);
                                     name_cell(ui, r, many_files, self.segments.get(&r.id).map_or(&[][..], |s| s), palette);
                                     return;
                                 }
-                                let text = list::cell_text(*c, r, now, home.as_deref());
+                                let text = match (*c, &torrent) {
+                                    (Column::Connections, Some(_)) => list::torrent_peers(r),
+                                    _ => list::cell_text(*c, r, now, home.as_deref()),
+                                };
                                 let mut rich = RichText::new(&text);
                                 if *c == Column::Status && matches!(r.status, Status::Failed(_)) {
                                     rich = rich.color(palette.danger);
@@ -1111,15 +1116,18 @@ impl MainWindow {
                                     rich = rich.color(palette.secondary);
                                 }
                                 let label = ui.add(egui::Label::new(rich).truncate());
-                                if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
+                                // A torrent's peers in full: "14 peers (3 sending)".
+                                if *c == Column::Connections && torrent.is_some() && text != r.connections_text {
+                                    label.on_hover_text(&r.connections_text);
+                                } else if matches!(c, Column::Status | Column::Location | Column::Note) && !text.is_empty() {
                                     // A failed download waiting for its round: its reason and when the round starts (read
                                     // only while the hover text shows).
                                     let failed = *c == Column::Status && matches!(r.status, Status::Failed(_));
                                     label.on_hover_ui(|ui| {
                                         let retry = if failed { window.engine.retry_hover(r.id) } else { None };
                                         // A torrent's status then its transfer line (P18).
-                                        let torrent = (*c == Column::Status).then(|| window.engine.torrent(r.id)).flatten().filter(|t| !t.line.is_empty());
-                                        match (retry, torrent) {
+                                        let line = torrent.as_ref().filter(|t| *c == Column::Status && !t.line.is_empty());
+                                        match (retry, line) {
                                             (Some(retry), _) => ui.label(retry),
                                             (None, Some(t)) => ui.label(fill(t::TORRENT_STATUS_HOVER, &[("status", &text), ("line", &t.line)])),
                                             (None, None) => ui.label(&text),

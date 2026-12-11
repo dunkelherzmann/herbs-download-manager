@@ -106,7 +106,7 @@ pub fn peers(ui: &mut Ui, view: &TorrentView, running: bool) {
     let rows: Vec<[String; 4]> = view
         .peers
         .iter()
-        .map(|p| [p.address.clone(), p.client.clone().unwrap_or_default(), format::bytes(p.down) + "/s", format::bytes(p.up) + "/s"])
+        .map(|p| [p.address.clone(), p.client.clone().unwrap_or_default(), speed(p.down), speed(p.up)])
         .collect();
     let height = ui.available_height() - 30.0;
     widgets::framed(ui, height, |ui| {
@@ -117,6 +117,12 @@ pub fn peers(ui: &mut Ui, view: &TorrentView, running: bool) {
     });
     ui.add_space(8.0);
     widgets::dim(ui, text("torrentWindow.encrypted"));
+}
+
+/// A peer's speed: "820 KB/s", and "0 B/s" rather than the core's "0 bytes/s", which reads long in a column of
+/// speeds (`format::bytes` names bytes in full for sizes everywhere else).
+fn speed(bytes_per_second: u64) -> String {
+    if bytes_per_second < 1_000 { format!("{bytes_per_second} B/s") } else { format!("{}/s", format::bytes(bytes_per_second)) }
 }
 
 /// Trackers: by address (librqbit tells nothing of each tracker's state, §19). Peers also come from the DHT and

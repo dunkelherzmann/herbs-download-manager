@@ -11,12 +11,15 @@ use hd_core::manager::{Manager, NewTorrent};
 use hd_core::torrent::{Details, Node, summary, tree};
 
 use super::tree::{self as files_tree, Folders};
+use crate::icons::{self, Icon};
 use crate::text::{plural, text, text_with};
 use crate::work::Job;
 use crate::{theme, widgets};
 
-/// The tree's height in the window.
-const TREE: f32 = 290.0;
+/// The most lines the tree shows before it scrolls; it's as tall as its lines up to this, ending on a whole line.
+const TREE_LINES: usize = 9;
+/// The height of the place the details come into while they're asked for (torrent-add-magnet.png).
+const WAITING: f32 = 272.0;
 
 pub struct TorrentAdd {
     /// The link its details were asked for.
@@ -114,6 +117,8 @@ impl TorrentAdd {
             let size = text_with("torrentWindow.sizeFiles", &[("size", &format::bytes(d.size())), ("files", &files)]);
             widgets::form_row(ui, &text("torrentWindow.torrent"), labels, |ui| {
                 ui.allocate_ui_with_layout(line, Layout::left_to_right(Align::Center), |ui| {
+                    let (glyph, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+                    icons::paint(ui.painter(), glyph, 16.0, Icon::Magnet, theme::of(ui).secondary);
                     ui.add(egui::Label::new(theme::bold(RichText::new(&d.name))).truncate()).on_hover_text(&d.name);
                     ui.add_space(10.0);
                     widgets::dim(ui, &size);
@@ -121,10 +126,11 @@ impl TorrentAdd {
             });
             ui.add_space(gap);
             let mut changed = None;
+            let height = files_tree::fitted_height(ui, nodes, folders, TREE_LINES);
             widgets::form_row(ui, &text("torrentWindow.files"), labels, |ui| {
                 // Top down: in the row's left-to-right layout the table's rows went beside its titles.
-                ui.allocate_ui_with_layout(vec2(width, TREE), Layout::top_down(Align::Min), |ui| {
-                    changed = files_tree::show(ui, "torrent add files", nodes, chosen, folders, None, TREE);
+                ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
+                    changed = files_tree::show(ui, "torrent add files", nodes, chosen, folders, None, height);
                 });
             });
             if let Some(c) = changed {
@@ -154,25 +160,32 @@ impl TorrentAdd {
             });
             return;
         }
-        // Waiting for the details, or none came: the tree's place says so.
+        // Waiting for the details, or none came: a framed panel where the tree goes says so (torrent-add-magnet.png).
+        let p = theme::of(ui);
         widgets::form_row(ui, "", labels, |ui| {
-            ui.allocate_ui_with_layout(vec2(width, TREE), Layout::top_down(Align::Center), |ui| {
-                ui.add_space(TREE / 2.0 - 40.0);
-                let magnet = asked.to_ascii_lowercase().starts_with("magnet:");
-                match error {
-                    Some(e) => {
-                        ui.label(RichText::new(e.as_str()).color(theme::of(ui).danger));
-                    }
-                    None => {
-                        ui.add(egui::Spinner::new().size(20.0));
-                        ui.add_space(8.0);
-                        let words = if magnet { text("torrentUi.gettingDetails") } else { text("torrentUi.reading") };
-                        ui.label(words);
-                        if magnet {
-                            widgets::dim(ui, text("torrentUi.upToAMinute"));
+            egui::Frame::new().fill(p.bar).stroke(egui::Stroke::new(1.0, p.separator)).corner_radius(8).show(ui, |ui| {
+                ui.allocate_ui_with_layout(vec2(width - 2.0, WAITING - 2.0), Layout::top_down(Align::Center), |ui| {
+                    ui.set_min_size(vec2(width - 2.0, WAITING - 2.0));
+                    ui.add_space(WAITING / 2.0 - 48.0);
+                    let magnet = asked.to_ascii_lowercase().starts_with("magnet:");
+                    match error {
+                        Some(e) => {
+                            let (glyph, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
+                            icons::paint(ui.painter(), glyph, 26.0, Icon::Magnet, p.secondary);
+                            ui.add_space(12.0);
+                            ui.add(egui::Label::new(RichText::new(e.as_str()).color(p.danger)).wrap());
+                        }
+                        None => {
+                            ui.add(egui::Spinner::new().size(24.0));
+                            ui.add_space(12.0);
+                            let words = if magnet { text("torrentUi.gettingDetails") } else { text("torrentUi.reading") };
+                            ui.label(words);
+                            if magnet {
+                                widgets::dim(ui, text("torrentUi.upToAMinute"));
+                            }
                         }
                     }
-                }
+                });
             });
         });
     }

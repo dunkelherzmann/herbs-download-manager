@@ -160,7 +160,11 @@ impl DownloadWindow {
         let finished = r.status == Status::Finished;
         // The bar.
         let (rect, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
-        segments_bar::paint(ui.painter(), rect, r, &d.segments, segments_bar::Colors::of(ui));
+        // A torrent's bar shows the parts of it there, piece by piece (§19), while it's in the engine.
+        match self.torrent.as_ref().filter(|t| !t.piece_map.is_empty() && !finished) {
+            Some(t) => segments_bar::paint_map(ui.painter(), rect, &t.piece_map, segments_bar::Colors::of(ui)),
+            None => segments_bar::paint(ui.painter(), rect, r, &d.segments, segments_bar::Colors::of(ui)),
+        }
         bar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &text("desktop.download.bar")));
         bar.on_hover_text(&text("desktop.download.bar.hover"));
         ui.add_space(8.0);
@@ -178,15 +182,15 @@ impl DownloadWindow {
                 Some(t) => t.line.clone(),
                 None => format::speed_text(r.speed),
             };
-            let numbers = [
+            let numbers: Vec<String> = [
                 format::size_text(r.downloaded, r.size, finished),
                 speeds,
                 if left.is_empty() || self.torrent.is_some() { String::new() } else { text_with("desktop.download.left", &[("time", &left)]) },
             ]
-            .into_iter()
+            .iter()
+            .flat_map(|s| s.split(SEPARATOR).map(String::from).collect::<Vec<_>>())
             .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(SEPARATOR);
+            .collect();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::button(ui, &text("desktop.download.close")).on_hover_text(&text("desktop.download.close.hover")).clicked() {
                     action = Some(Action::Close);
@@ -198,9 +202,7 @@ impl DownloadWindow {
                         self.engine.stop_sharing(self.id);
                         self.read_at = None;
                     }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.add(egui::Label::new(RichText::new(&numbers).color(theme::of(ui).secondary)).truncate());
-                    });
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers));
                     return;
                 }
                 let (label, hover) = if running {
@@ -214,9 +216,7 @@ impl DownloadWindow {
                 if toggle.on_hover_text(hover).on_disabled_hover_text(why).clicked() {
                     action = Some(if running { Action::Pause(self.id) } else { Action::Resume(self.id) });
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(numbers).color(theme::of(ui).secondary)).truncate());
-                });
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| numbers_label(ui, &numbers));
             });
         });
         ui.add_space(10.0);
@@ -694,6 +694,27 @@ fn text_table<const N: usize>(ui: &mut Ui, id: &str, titles: &[&str; N], widths:
             }
         });
     widgets::title_lines(ui, left, &drawn, band, 1);
+}
+
+/// The numbers beside the percent: on one line when they fit, else broken after the last " · " that fits onto a
+/// second line, so a torrent's long line is never cut short (Linux's and Windows' fonts are wider, Spanish longer).
+fn numbers_label(ui: &mut Ui, parts: &[String]) {
+    let color = theme::of(ui).secondary;
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let width = ui.available_width();
+    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), color).size().x <= width;
+    let whole = parts.join(SEPARATOR);
+    let words = if parts.len() < 2 || fits(&whole) {
+        whole
+    } else {
+        let mut first = 1;
+        while first + 1 < parts.len() && fits(&parts[..first + 1].join(SEPARATOR)) {
+            first += 1;
+        }
+        format!("{}\n{}", parts[..first].join(SEPARATOR), parts[first..].join(SEPARATOR))
+    };
+    // Wrapped, not cut, should even a part alone be wider than the room.
+    ui.add(egui::Label::new(RichText::new(words).color(color)).wrap());
 }
 
 fn host(url: &str) -> String {

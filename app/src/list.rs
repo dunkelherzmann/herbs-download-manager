@@ -185,6 +185,14 @@ pub fn cell_text(column: Column, r: &Row, now: i64, home: Option<&Path>) -> Stri
     }
 }
 
+/// A torrent's Connections cell: "14 peers", with "14 peers (3 sending)" left to its hover text (main-torrent.png).
+pub fn torrent_peers(r: &Row) -> String {
+    if r.connections_text.is_empty() || r.connections_sort == 0 {
+        return r.connections_text.clone();
+    }
+    crate::text::plural("torrentWindow.peerCount", u64::from(r.connections_sort), &[])
+}
+
 /// The bar under a name: shown while a download is unfinished and has something to show.
 pub fn shows_bar(r: &Row) -> bool {
     // A failed download too: its bar starts red (the mockup's main window).

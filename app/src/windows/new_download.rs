@@ -374,12 +374,14 @@ impl NewDownload {
                     action = self.submit_torrent(false);
                 }
             }
-            if widgets::button(ui, &text("desktop.add.cancel")).on_hover_text(text("desktop.add.cancel.hover")).clicked() {
+            // With nothing else to do, Cancel is the default (Return presses it).
+            let cancel = if failed { widgets::default_button(ui, &text("desktop.add.cancel")) } else { widgets::button(ui, &text("desktop.add.cancel")) };
+            if cancel.on_hover_text(text("desktop.add.cancel.hover")).clicked() {
                 action = Some(Action::Close);
             }
         });
         if action.is_none() && !ui.ctx().egui_wants_keyboard_input() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-            action = self.submit_torrent(true);
+            action = if failed { Some(Action::Close) } else { self.submit_torrent(true) };
         }
         action
     }

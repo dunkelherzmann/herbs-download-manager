@@ -1,14 +1,16 @@
 //! A torrent's files as a tree with checkboxes (New Download for a torrent, and its Files tab; Part I §19): folders
 //! first, each with the size of what's in it and a box that ticks all of it (a dash while only some of it is ticked),
-//! ▸ and ▾ to close and open it. In the Files tab each line also has its progress, or "Skipped".
+//! ▸ and ▾ to close and open it, and a monochrome icon on each line (a folder, or the file's kind as in the list's
+//! Name column). In the Files tab each line also has its progress (green once it's all there), or "Skipped".
 
 use std::collections::{HashMap, HashSet};
 
 use egui::{Align, Layout, RichText, Sense, Ui, vec2};
 use egui_extras::{Column, TableBuilder};
-use hd_core::format;
+use hd_core::format::{self, FileKind};
 use hd_core::torrent::Node;
 
+use crate::icons::{self, Icon};
 use crate::text::{plural, text_with};
 use crate::{theme, widgets};
 
@@ -48,6 +50,15 @@ fn lines<'a>(nodes: &'a [Node], depth: usize, parent: &str, folders: &Folders, o
 
 /// Each file's bytes it has, for the Files tab's progress.
 pub type Progress = HashMap<usize, u64>;
+
+/// The tree's height for its lines, `most` at the most, so it ends on a whole line: its titles, its lines and its
+/// frame (each line is `LINE` and the table's spacing).
+pub fn fitted_height(ui: &Ui, nodes: &[Node], folders: &Folders, most: usize) -> f32 {
+    let mut shown = Vec::new();
+    lines(nodes, 0, "", folders, &mut shown);
+    let spacing = ui.spacing().item_spacing.y;
+    (shown.len().clamp(1, most.max(1)) + 1) as f32 * (LINE + spacing) - spacing + 2.0
+}
 
 /// Draws the tree in `height`; returns the files chosen once a box was ticked or unticked.
 pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &mut Folders, progress: Option<&Progress>, height: f32) -> Option<Vec<usize>> {
@@ -122,6 +133,9 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                                 next.sort_unstable();
                                 changed = Some(next);
                             }
+                            let icon = if n.file.is_none() { Icon::Folder } else { Icon::of_kind(FileKind::of(&n.name)) };
+                            let (glyph, _) = ui.allocate_exact_size(vec2(18.0, LINE), Sense::hover());
+                            icons::paint(ui.painter(), glyph, 15.0, icon, p.secondary);
                             ui.add(egui::Label::new(&label).truncate().selectable(false)).on_hover_text(&label);
                         });
                         row.col(|ui| {
@@ -175,7 +189,9 @@ fn progress_cell(ui: &mut Ui, n: &Node, chosen: &std::collections::HashSet<usize
     ui.painter().rect_filled(rect, 3.0, p.capsule);
     let mut done = rect;
     done.set_width(rect.width() * fraction as f32);
-    ui.painter().rect_filled(done, 3.0, theme::accent(ui.visuals().dark_mode));
+    // Green once all of it is there, as the segments bar shows a finished part.
+    let fill = if got >= size { p.success } else { theme::accent(ui.visuals().dark_mode) };
+    ui.painter().rect_filled(done, 3.0, fill);
     ui.add_space(6.0);
     ui.add(egui::Label::new(percent).selectable(false));
 }
