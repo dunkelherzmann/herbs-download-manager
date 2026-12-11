@@ -124,14 +124,13 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("link").performTextInput(url)
     }
 
-    /** Puts the keyboard away through the window's own controller (as AutofillTest), so a picture shows the sheet. */
+    /**
+     * Puts the keyboard away so a picture shows the sheet: Back, only while it shows (Back then closes the keyboard,
+     * not the sheet). The sheet's keyboard belongs to the sheet's own window, which the activity's controller misses.
+     */
     private fun hideKeyboard() {
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).firstOrNull()?.window?.let {
-                    androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
-                }
-        }
+        if (!keyboardShown()) return
+        androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
         waitUntil(10) { !keyboardShown() }
         Thread.sleep(700)
     }
@@ -192,7 +191,7 @@ class Gd3Test : Base() {
         rule.onNodeWithText("Connections").performClick()
         waitUntil { model.core.detail(id)?.speedUp != null }
         val line = model.core.detail(id)!!.speedUp!!
-        waitFor(line.substringBefore(":"))
+        waitFor("of 32 connections in use")  // the count before it changes as connections are added
         rule.onNodeWithTag("connections-line").assertExists()
         picture("connections-line")
         rule.onNodeWithText("Options").performClick()
