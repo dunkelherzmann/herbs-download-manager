@@ -64,9 +64,9 @@ SPEED_ROW = {"mac": "Dock:", "linux": "Status area:", "windows": "Notification a
 SPEED_TIP = {
     "mac": "Show the download speed: while anything downloads, the Dock icon shows the total speed, as ↓ 2.1 MB/s",
     "linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon "
-             "(GNOME), or in place of its picture as 2.1, in MB/s (KDE); its hover text gives ↓ 2.1 MB/s in full",
+             "as 2.1 MB/s (GNOME), or as the icon itself, in MB/s (other desktops)",
     "windows": "Show the download speed: while anything downloads, the notification area icon shows the total speed "
-               "in place of its picture as 2.1, in MB/s; its hover text gives ↓ 2.1 MB/s in full",
+               "in MB/s, as 2.1",
 }
 
 CATS = [("Music", "music", "~/Downloads/Music", "mp3 m4a aac flac wav ogg opus wma", ""),
@@ -132,7 +132,7 @@ def settings_body(c, page, state, tips, badges, h, system):
         row("Start:", lambda yy: checkbox(p, fx, yy + 5, False, "Open at login"), 18, "login")
         row("Notifications:", lambda yy: checkbox(p, fx, yy + 5, True, "Show a notification when a download "
                                                    "finishes"), 18)
-        row("Clipboard:", lambda yy: checkbox(p, fx, yy + 5, False, "Watch the clipboard for links"), 18)
+        row("Clipboard:", lambda yy: checkbox(p, fx, yy + 5, False, "Monitor the clipboard for links"), 18)
         row(SPEED_ROW[system], lambda yy: checkbox(p, fx, yy + 5, True, "Show the download speed"), 18, "speed")
         y += 8
         row("Updates:", lambda yy: (checkbox(p, fx, yy + 5, True, "Check for updates"),

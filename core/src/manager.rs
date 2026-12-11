@@ -414,6 +414,8 @@ struct Inner {
     torrents: torrent::Torrents,
     /// Unpacks under way and the passwords asked for (§20).
     unpacks: unpack::Unpacks,
+    /// Downloads just finished whose S31 move (§21) hasn't run yet: a split archive waits for these to come.
+    sorting: Mutex<std::collections::HashSet<u64>>,
 }
 
 /// The queue (§11): whether it starts waiting downloads, and how many may run at once.
@@ -582,6 +584,7 @@ impl Manager {
                 early: Mutex::new(Vec::new()),
                 torrents: Default::default(),
                 unpacks: Default::default(),
+                sorting: Default::default(),
                 clock_offset: std::sync::atomic::AtomicI64::new(0),
                 ticking: Mutex::new(()),
                 saving: Mutex::new(()),
@@ -1158,6 +1161,7 @@ impl Manager {
                     e.size = Some(e.downloaded);
                     e.status = Status::Finished;
                     e.finished = Some(now());
+                    self.inner.sorting.lock().unwrap().insert(id);
                 }
                 Outcome::Paused if running.to_queue.load(Ordering::SeqCst) => e.status = Status::Waiting,
                 Outcome::Paused => e.status = Status::Paused,
@@ -1178,6 +1182,7 @@ impl Manager {
         if done {
             // Moved first, so an archive unpacks beside where it ends up and its folder is there with it (§21).
             self.sort_finished(id);
+            self.inner.sorting.lock().unwrap().remove(&id);
             self.unpack_finished(id);
         }
     }
@@ -1699,15 +1704,8 @@ impl Manager {
             return Ok(dest);
         }
         let shown = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        // A file whose name only changes case is the same file on case-insensitive drives.
-        let same_file = target.parent() == dest.parent()
-            && target.to_string_lossy().to_lowercase() == dest.to_string_lossy().to_lowercase();
-        if target.exists() && !same_file {
-            return Err(crate::language::text_with("error.fileExists", &[("name", &shown)]));
-        }
-        // Never onto a file another move put there since the check above: a case-only rename is the one rename left.
-        let moved = if same_file { std::fs::rename(&dest, target) } else { crate::names::move_new(&dest, target) };
-        if let Err(e) = moved {
+        // Never onto another file, even one put there a moment ago; a new spelling of its own name is a rename.
+        if let Err(e) = crate::names::move_to(&dest, target) {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
                 return Err(crate::language::text_with("error.fileExists", &[("name", &shown)]));
             }

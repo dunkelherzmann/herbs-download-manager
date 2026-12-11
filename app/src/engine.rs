@@ -20,6 +20,10 @@ pub trait Engine {
     fn watch_clipboard(&self) -> bool {
         false
     }
+    /// Settings ▸ Show the download speed (S30).
+    fn show_speed(&self) -> bool {
+        true
+    }
     /// The scheduler's "When the queue is done" (§11.1), once, when the queue has just finished.
     fn take_queue_done(&self) -> Option<hd_core::schedule::WhenDone> {
         None
@@ -131,6 +135,9 @@ impl Engine for Manager {
     }
     fn watch_clipboard(&self) -> bool {
         self.settings().watch_clipboard
+    }
+    fn show_speed(&self) -> bool {
+        self.settings().show_speed
     }
     fn retry_round(&self) -> Option<hd_core::manager::RetryRound> {
         Manager::retry_round(self)

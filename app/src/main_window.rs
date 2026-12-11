@@ -55,6 +55,8 @@ const GIVE_FIRST: [Column; 4] = [Column::Added, Column::Finished, Column::Locati
 
 /// How often the list is read from the engine (about four times a second).
 pub const REFRESH: Duration = Duration::from_millis(250);
+/// How often the speed on the Dock or the icon changes (S30).
+const SPEED_EVERY: Duration = Duration::from_secs(1);
 /// How long a note stays in the footer.
 const NOTICE_FOR: Duration = Duration::from_secs(8);
 const ROW_HEIGHT: f32 = 34.0;
@@ -181,6 +183,8 @@ pub struct MainWindow {
     batches: crate::desktop::Batches,
     /// Whether the computer is being kept awake, as last asked.
     awake: Option<bool>,
+    /// When the speed was last handed to the Dock or the icon (S30), and what it was.
+    speed_shown: Option<(Instant, Option<crate::desktop::Speed>)>,
     /// The language change the desktop's own menus last took (`text::changes`).
     language: u64,
     /// A command asked for outside a frame (`run_command`), run in the next.
@@ -240,6 +244,7 @@ impl MainWindow {
             desktop: Box::new(crate::desktop::Plain),
             batches: crate::desktop::Batches::default(),
             awake: None,
+            speed_shown: None,
             language: crate::text::changes(),
             queued: None,
             columns_fitted: false,
@@ -372,6 +377,13 @@ impl MainWindow {
             if self.awake != Some(downloading) {
                 self.awake = Some(downloading);
                 self.desktop.keep_awake(downloading);
+            }
+            if self.speed_shown.is_none_or(|(at, _)| at.elapsed() >= SPEED_EVERY) {
+                let speed = if self.engine.show_speed() { crate::desktop::Speed::of(&self.rows) } else { None };
+                if self.speed_shown.is_none_or(|(_, shown)| shown != speed) {
+                    self.desktop.speed(speed.as_ref());
+                }
+                self.speed_shown = Some((Instant::now(), speed));
             }
             if self.language != crate::text::changes() {
                 self.language = crate::text::changes();
