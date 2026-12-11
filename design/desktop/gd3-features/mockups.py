@@ -64,9 +64,9 @@ SPEED_ROW = {"mac": "Dock:", "linux": "Status area:", "windows": "Notification a
 SPEED_TIP = {
     "mac": "Show the download speed: while anything downloads, the Dock icon shows the total speed, as ↓ 2.1 MB/s",
     "linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon "
-             "(GNOME), or in place of its picture as 2.1, in MB/s (KDE); its hover text gives ↓ 2.1 MB/s in full",
+             "(GNOME) or as the icon itself (KDE), as 2.1 MB/s",
     "windows": "Show the download speed: while anything downloads, the notification area icon shows the total speed "
-               "in place of its picture as 2.1, in MB/s; its hover text gives ↓ 2.1 MB/s in full",
+               "in MB/s, as 2.1",
 }
 
 CATS = [("Music", "music", "~/Downloads/Music", "mp3 m4a aac flac wav ogg opus wma", ""),
