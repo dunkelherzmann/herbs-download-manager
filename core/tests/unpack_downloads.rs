@@ -237,3 +237,18 @@ fn restart_forgets_what_the_unpack_said() {
     assert_eq!(row(&m, id).status_text, "Finished");
     assert_eq!(row(&m, id).unpacked, None);
 }
+
+#[test]
+fn a_wrong_password_skipped_past_isnt_tried_again_by_unpack() {
+    let (_rt, s) = server(&["locked-aes.zip"]);
+    let dir = folder("skip-wrong");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-aes.zip", true);
+    wait_ask(&m);
+    m.answer_password(id, Some("wrong".into()));
+    assert!(wait_ask(&m).wrong);
+    m.answer_password(id, None);
+    // Unpack asks afresh: no wrong password said, every try left.
+    m.unpack(&[id]);
+    assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
+}

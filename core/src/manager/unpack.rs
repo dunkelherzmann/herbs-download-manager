@@ -56,8 +56,10 @@ struct Job {
     /// The downloads whose rows show it: the parts of a split archive, or the one download.
     members: Vec<u64>,
     sets: Vec<Set>,
-    /// A torrent's archives: no password asked, and S28 leaves them, since the torrent shares them.
+    /// A torrent's archives: S28 leaves them, since the torrent shares them.
     torrent: bool,
+    /// A password is asked for: not for the archives in a torrent of several files.
+    ask: bool,
     origin: (String, Option<String>),
 }
 
@@ -66,6 +68,7 @@ impl Manager {
     pub fn unpack(&self, ids: &[u64]) {
         for &id in ids {
             self.inner.unpacks.wrong.lock().unwrap().remove(&id);
+            self.inner.unpacks.passwords.lock().unwrap().remove(&id);
             self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
             self.start_unpack(id);
         }
@@ -109,7 +112,9 @@ impl Manager {
                 self.start_unpack(id);
             }
             None => {
+                // A wrong password skipped past isn't tried again by the next Unpack.
                 self.inner.unpacks.wrong.lock().unwrap().remove(&id);
+                self.inner.unpacks.passwords.lock().unwrap().remove(&id);
                 self.set_unpacking(&[id], None);
                 self.save();
             }
@@ -133,10 +138,12 @@ impl Manager {
         if folder.is_none() {
             return;
         }
+        // A waiting part's set may hold this download too: it is unpacked once, with them.
+        let mut started = Vec::new();
         for other in waiting {
-            self.start_unpack(other);
+            started.extend(self.start_unpack(other));
         }
-        if self.inner.settings.lock().unwrap().unpack.on {
+        if self.inner.settings.lock().unwrap().unpack.on && !started.contains(&id) {
             self.start_unpack(id);
         }
     }
@@ -185,8 +192,9 @@ impl Manager {
         }
     }
 
-    /// Plans and starts unpacking download `id`, unless it or a part of its set already unpacks.
-    fn start_unpack(&self, id: u64) {
+    /// Plans and starts unpacking download `id`, unless it or a part of its set already unpacks; the downloads the
+    /// unpack it started covers.
+    fn start_unpack(&self, id: u64) -> Vec<u64> {
         let Some(job) = self.plan_job(id) else {
             // Nothing left to unpack (an unpack the app quit in whose archive is gone): the row stops saying it.
             let mut slots = self.inner.slots.lock().unwrap();
@@ -195,12 +203,12 @@ impl Manager {
                 drop(slots);
                 self.save();
             }
-            return;
+            return Vec::new();
         };
         {
             let mut progress = self.inner.unpacks.progress.lock().unwrap();
             if job.members.iter().any(|m| progress.contains_key(m)) {
-                return;
+                return Vec::new();
             }
             for m in &job.members {
                 progress.insert(*m, 0);
@@ -208,6 +216,7 @@ impl Manager {
         }
         self.set_unpacking(&job.members, Some(Unpacking::Running));
         self.save();
+        let members = job.members.clone();
         let this = self.detached();
         std::thread::Builder::new()
             .name("unpack".into())
@@ -217,6 +226,7 @@ impl Manager {
                 self.inner.unpacks.progress.lock().unwrap().remove(&id);
                 self.set_unpacking(&[id], Some(Unpacking::Failed(e.to_string())));
             });
+        members
     }
 
     /// What unpacking `id` takes now; `None` when there's nothing to do (and a split archive's wait recorded).
@@ -230,7 +240,7 @@ impl Manager {
         let origin = (e.url.clone(), e.dress.as_ref().and_then(|d| d.referer.clone()));
         if e.torrent.is_some() && dest.is_dir() {
             let sets = torrent_sets(&dest);
-            return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, origin });
+            return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, ask: false, origin });
         }
         let folder = dest.parent().map(Path::to_path_buf);
         // The names of the downloads in its folder not finished yet: a split archive waits for them.
@@ -259,7 +269,8 @@ impl Manager {
                         }
                         v
                     });
-                Some(Job { members, sets: vec![set], torrent, origin })
+                // A torrent of one file asks for its password like any download (§20).
+                Some(Job { members, sets: vec![set], torrent, ask: true, origin })
             }
             Plan::Waiting(missing) => {
                 drop(slots);
@@ -293,10 +304,12 @@ impl Manager {
             };
             match unpack::unpack(set, &options, &mut report) {
                 Ok(done) => {
-                    first.get_or_insert(done.folder);
-                    // S28 is dimmed, and holds, only while S27 is on.
+                    // S28 is dimmed, and holds, only while S27 is on. Entries left out live only in the archive, so
+                    // it stays then.
                     let trash = self.inner.settings.lock().unwrap().unpack == unpack::Settings { on: true, then: unpack::Then::Trash };
-                    if trash && !job.torrent {
+                    let whole = done.left_out.is_empty();
+                    first.get_or_insert(done.folder);
+                    if trash && whole && !job.torrent {
                         for part in &set.parts {
                             // It stays where it was: the row still says where it went, and nothing was lost.
                             if let Err(e) = self.trash(part) {
@@ -307,28 +320,39 @@ impl Manager {
                 }
                 Err(f) => {
                     failure.get_or_insert((f, set.name()));
-                    if !job.torrent {
+                    if job.ask {
                         break;
                     }
                 }
             }
         }
-        let state = match failure {
-            None => first.map(Unpacking::Done),
-            Some((f @ (Failure::NeedsPassword | Failure::WrongPassword), name)) if !job.torrent => Some(self.ask_password(id, f, &name)),
-            Some((f, name)) => Some(Unpacking::Failed(f.message(&name))),
+        let (state, ask) = match failure {
+            None => (first.map(Unpacking::Done), None),
+            Some((f @ (Failure::NeedsPassword | Failure::WrongPassword), name)) if job.ask => {
+                let (state, ask) = self.ask_password(id, f, &name);
+                (Some(state), ask)
+            }
+            Some((f, name)) => (Some(Unpacking::Failed(f.message(&name))), None),
         };
         // Saved before the row shows it, so what the row says is what the list keeps.
         self.set_unpacking(&job.members, state);
         self.save();
-        let mut progress = self.inner.unpacks.progress.lock().unwrap();
-        for m in &job.members {
-            progress.remove(m);
+        {
+            let mut progress = self.inner.unpacks.progress.lock().unwrap();
+            for m in &job.members {
+                progress.remove(m);
+            }
+        }
+        // Asked only once it stopped: an answer then starts the unpack again.
+        if let Some(ask) = ask {
+            let mut asks = self.inner.unpacks.asks.lock().unwrap();
+            asks.retain(|a| a.id != id);
+            asks.push(ask);
         }
     }
 
-    /// A locked archive, or a wrong password: asks again while tries are left, else it stays packed.
-    fn ask_password(&self, id: u64, failure: Failure, name: &str) -> Unpacking {
+    /// A locked archive, or a wrong password: the ask while tries are left, else it stays packed.
+    fn ask_password(&self, id: u64, failure: Failure, name: &str) -> (Unpacking, Option<PasswordAsk>) {
         let wrong = failure == Failure::WrongPassword;
         let made = {
             let mut tries = self.inner.unpacks.wrong.lock().unwrap();
@@ -341,13 +365,10 @@ impl Manager {
         if made >= unpack::PASSWORD_TRIES {
             self.inner.unpacks.passwords.lock().unwrap().remove(&id);
             self.inner.unpacks.wrong.lock().unwrap().remove(&id);
-            return Unpacking::Failed(failure.message(name));
+            return (Unpacking::Failed(failure.message(name)), None);
         }
         let ask = PasswordAsk { id, name: name.to_string(), wrong, tries_left: unpack::PASSWORD_TRIES - made };
-        let mut asks = self.inner.unpacks.asks.lock().unwrap();
-        asks.retain(|a| a.id != id);
-        asks.push(ask);
-        Unpacking::Failed(Failure::NeedsPassword.message(name))
+        (Unpacking::Failed(Failure::NeedsPassword.message(name)), Some(ask))
     }
 
     fn set_unpacking(&self, ids: &[u64], state: Option<Unpacking>) {

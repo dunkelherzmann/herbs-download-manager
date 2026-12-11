@@ -971,7 +971,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **When:** S27 (Unpack archives when they finish; off by default) unpacks each archive as it finishes; **Unpack** in
   its menu does it at any time, whatever S27 is. S28 (Then the archive: Stays, the default, or Goes to the Trash, so
   it can be put back) holds only while S27 is on, so an archive unpacked by hand stays. A failed unpack always keeps
-  the archive. S27 and S28 are kept in `settings.json` under `unpack`.
+  the archive, and so does one that left entries out (they exist only in it). S27 and S28 are kept in `settings.json` under `unpack`.
 - **Torrents:** a torrent's archives never go to the Trash, since the torrent shares them. Archives in a torrent of
   several files are unpacked without asking for a password; a locked one fails with "Photos.zip needs a password". A
   torrent of one file is unpacked like any download.
