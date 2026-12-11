@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -83,6 +84,7 @@ fun SettingsScreen(ui: Ui) {
     var problem by remember { mutableStateOf<String?>(null) }
     var dns by remember { mutableStateOf(false) }
     var customDns by remember { mutableStateOf(false) }
+    var thenArchive by remember { mutableStateOf(false) }
     // Read again each time Settings shows: the way back from Android's notification settings comes here.
     var notificationsOn by remember { mutableStateOf(true) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -135,6 +137,13 @@ fun SettingsScreen(ui: Ui) {
             Toggle(t("settings.checksum"), t("settings.checksumLine"), s.lookForChecksumFiles) { set { copy(lookForChecksumFiles = it) } }
             Toggle(t("settings.serverDate"), t("settings.serverDateLine"), s.keepServerDate) { set { copy(keepServerDate = it) } }
             Toggle(t("settings.thumbnails"), t("settings.thumbnailsLine"), thumbnails) { model.setShowThumbnails(it) }
+            // S27 and S28 (§20, mdm-features P9); Then the archive is dimmed while S27 is off, as on the desktop.
+            Toggle(t("unpackUi.whenFinished"), t("unpackUi.whenFinishedLine"), s.unpackOn) { set { copy(unpackOn = it) } }
+            ListItem(
+                headlineContent = { Text(t("unpackUi.then")) },
+                supportingContent = { Text(t(if (s.unpackTrash) "unpackUi.toTrash" else "unpackUi.stays")) },
+                modifier = Modifier.clickable(enabled = s.unpackOn) { thenArchive = true }.alpha(if (s.unpackOn) 1f else 0.38f).testTag("then-archive"),
+            )
             Group(t("settings.group.notifications"))
             if (!notificationsOn) Item(t("settings.notificationsOff"), t("settings.notificationsOffLine")) {
                 model.ctx.startActivity(com.herbertcisneros.herbsdownloadmanager.notificationSettingsIntent(model.ctx))
@@ -242,6 +251,17 @@ fun SettingsScreen(ui: Ui) {
             }
         },
         confirmButton = { TextButton(colors = mainTextButton(), onClick = { dns = false }) { Text(t("common.cancel")) } },
+    )
+    // Then the archive (S28): Stays, or Goes to the trash with its line.
+    if (thenArchive) TopAlertDialog(
+        onDismissRequest = { thenArchive = false }, title = { Text(t("unpackUi.then")) },
+        text = {
+            Column {
+                Choice(t("unpackUi.stays"), null, !s.unpackTrash) { thenArchive = false; set { copy(unpackTrash = false) } }
+                Choice(t("unpackUi.toTrash"), t("unpackUi.toTrashLine"), s.unpackTrash) { thenArchive = false; set { copy(unpackTrash = true) } }
+            }
+        },
+        confirmButton = { TextButton(colors = mainTextButton(), onClick = { thenArchive = false }) { Text(t("common.cancel")) } },
     )
     if (customDns) CustomDns(s.secureDns.takeIf { it.startsWith("http") } ?: "", onDone = { customDns = false }) { key -> set { copy(secureDns = key) } }
 }

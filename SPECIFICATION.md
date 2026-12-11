@@ -1791,6 +1791,17 @@ says to use Remove instead. Peers: address, then ↓ and ↑, then the client (c
 out". Trackers: their addresses. Options: the speed limit only, and "No checksum to set: every piece is checked
 against the torrent's hash as it arrives."
 
+**Unpacking** (Part I §20; `design/android/gd3-features` unpack-command, unpack-rows; `mdm-features` archive-password,
+settings-files). A finished archive's long-press menu has **Unpack** under Open file, whatever S27 is, and its Info
+ends with an **Archive** row: "Zip · not unpacked" with a tonal Unpack at its end, "Unpacking 45%" over a slim bar
+meanwhile (the title row says it too), then "Unpacked into Photos", or why it failed, in red. A row unpacking shows
+"Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red and leaves out the archive's name, and the
+finished notification says it again with §20's whole message. An archive that needs a password asks for it over any
+screen, near the top: Skip · Unpack after an automatic unpack ("Skip leaves it packed"), Cancel · Unpack after Unpack
+from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries left". Settings ▸ Files has Unpack
+archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
+dimmed while S27 is off).
+
 ## 7. Mirrors
 
 In the Mirrors tab a tap picks a source; Make main link, Remove (dimmed for the main link) and Add mirror… sit under

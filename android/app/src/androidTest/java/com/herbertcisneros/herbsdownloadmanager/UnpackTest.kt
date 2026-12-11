@@ -1,0 +1,97 @@
+package com.herbertcisneros.herbsdownloadmanager
+
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import com.herbertcisneros.herbsdownloadmanager.ui.Screen
+import com.herbertcisneros.herbsdownloadmanager.ui.Ui
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Unpacking finished archives on Android (SPECIFICATION.md Part I §20; mockups design/android/mdm-features P9 and P11,
+ * gd3-features P1 to P6): Unpack in a finished archive's long-press menu and on its Info, S27 and S28 in Settings ▸
+ * Files, and the password asked over Downloads. The archives are the core's fixtures, served by hd-mock.
+ */
+class UnpackTest : Base() {
+    private fun finished(id: ULong) = waitUntil(60) { model.rows.value.any { it.id == id && it.status.isFinished } }
+
+    private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
+
+    @Test fun unpackFromTheMenuAndInfoSaysWhereItWent() {
+        val id = addDirect("$L/album.zip")
+        finished(id)
+        waitFor("album.zip")
+        // S27 is off by default: it stays packed until Unpack is asked for.
+        assertFalse(File(dl, "Album").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor("Zip · not unpacked")
+        rule.runOnUiThread { Ui.last!!.back() }
+        // Unpack sits under Open file in the long-press menu.
+        rule.onNodeWithText("album.zip").performTouchInput { longClick() }
+        val menu = rule.onAllNodes(hasClickAction() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("row-menu")))
+            .fetchSemanticsNodes().map { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().joinToString { it.text } }
+        assertEquals("Open file", menu[0])
+        assertEquals("Unpack", menu[1])
+        button("Unpack").performClick()
+        waitFor("unpacked into Album", 60)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+        assertTrue("the archive stays (S28's default)", File(dl, "album.zip").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor("Unpacked into Album")
+        assertTrue(rule.onAllNodes(hasTestTag("unpack-button")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun settingsTurnOnUnpackingAndSendTheArchiveToTheTrash() {
+        rule.runOnUiThread { Ui.last!!.go(Screen.Settings) }
+        waitFor("Unpack archives when they finish")
+        // Then the archive is dimmed while unpacking is off.
+        rule.onNodeWithTag("then-archive").performClick()
+        assertTrue(rule.onAllNodes(hasText("Goes to the trash")).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Unpack archives when they finish").performClick()
+        waitUntil { model.settings.value.unpackOn }
+        rule.onNodeWithTag("then-archive").performClick()
+        waitFor("Herb's DM's own trash")
+        button("Goes to the trash").performClick()
+        waitUntil { model.settings.value.unpackTrash }
+        rule.runOnUiThread { Ui.last!!.back() }
+
+        val id = addDirect("$L/album.zip")
+        waitFor("unpacked into Album", 60)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+        waitUntil { !File(dl, "album.zip").exists() }
+        assertTrue(model.rows.value.single { it.id == id }.unpacked!!.endsWith("/Album"))
+    }
+
+    @Test fun aLockedArchiveAsksForItsPasswordAndUnpackAsksAgain() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/locked-aes.zip")
+        waitFor("locked-aes.zip needs a password", 60)
+        waitFor("Skip leaves it packed")
+        rule.onNodeWithTag("archive-password-field").performTextInput("wrong")
+        button("Unpack").performClick()
+        waitFor("Wrong password: 2 tries left", 60)
+        // Skip leaves it packed, its row no longer red.
+        button("Skip").performClick()
+        waitUntil { model.passwordAsks.value.isEmpty() && model.rows.value.single { it.id == id }.let { it.statusText == "Finished" && !it.unpackFailed } }
+        // Unpack from its menu asks again, with Cancel in Skip's place, and the right one unpacks it.
+        rule.onNodeWithText("locked-aes.zip").performTouchInput { longClick() }
+        button("Unpack").performClick()
+        waitFor("locked-aes.zip needs a password", 60)
+        assertTrue(rule.onAllNodes(hasText("Skip")).fetchSemanticsNodes().isEmpty())
+        button("Cancel").assertExists()
+        rule.onNodeWithTag("archive-password-field").performTextInput("secret")
+        button("Unpack").performClick()
+        waitFor("unpacked into Album", 60)
+        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+    }
+}

@@ -157,6 +157,7 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     assert_eq!(wait_ask(&m).tries_left, 1);
     m.answer_password(id, Some("secret".into()));
     wait_text(&m, id, "Finished · unpacked into Album");
+    assert!(!row(&m, id).unpack_failed);
     assert!(m.password_asks().is_empty());
     assert_eq!(read(dir.join("files/Album/hello.txt")), "hello from the archive\n");
 
@@ -173,10 +174,12 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     }
     assert!(m.password_asks().is_empty());
     assert_eq!(row(&m, other).status_text, "Wrong password");
+    assert!(row(&m, other).unpack_failed, "a failed unpack is marked, for Android's red row");
     m.unpack(&[other]);
     assert_eq!(wait_ask(&m).tries_left, 3);
     m.answer_password(other, None);
     assert_eq!(row(&m, other).status_text, "Finished");
+    assert!(!row(&m, other).unpack_failed);
     assert!(m.password_asks().is_empty());
     assert!(!dir.join("files/Album 2").exists());
 }

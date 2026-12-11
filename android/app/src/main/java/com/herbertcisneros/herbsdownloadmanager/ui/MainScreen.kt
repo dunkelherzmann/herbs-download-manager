@@ -68,6 +68,7 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.DropdownMenu
@@ -476,11 +477,18 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
             if (!row.status.isFinished && !row.status.isFailed) {
                 SegmentBar(segments[row.id].orEmpty(), row.size, row.fraction, Modifier.padding(vertical = 5.dp), height = 4)
             }
+            // An archive unpacking (§20, P5): the slim bar in the accent, filled to the share of the archive read.
+            row.unpackPercent?.let { p ->
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { p.toFloat() / 100f }, drawStopIndicator = {}, gapSize = 0.dp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).height(4.dp).testTag("unpack-bar"),
+                )
+            }
             // Shrinks a little rather than cut the time left off when a language's words run longer (Spanish); at large
             // text, where it can't shrink, it wraps ("Terminada · 4,2 …" on a 320 dp phone, Designer), each "·" kept
             // with the figure after it, never left at a line's end.
             Text(rowLine(row).replace(" · ", " ·\u00A0"), maxLines = if (largeText()) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-                 color = if (row.status.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                 color = if (row.status.isFailed || row.unpackFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
         // 12 dp between the bar and the button. Selection mode acts through its own row of commands: the rows'
@@ -501,6 +509,11 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
     DropdownMenu(menu, { menu = false }, offset = DpOffset(56.dp, 0.dp), modifier = Modifier.testTag("row-menu")) {
         DropdownMenuItem(text = { Text(t("main.openFile")) }, enabled = fileThere, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
             onClick = { menu = false; openFile(ctx, row.path!!) })
+        // Unpack (§20, P1): only for a finished archive the core reads, whatever S27 is.
+        if (ui.model.core.canUnpack(row.id)) {
+            DropdownMenuItem(text = { Text(t("unpackUi.unpack")) }, leadingIcon = { Icon(Icons.Outlined.Unarchive, null) },
+                onClick = { menu = false; ui.unpack(row.id) })
+        }
         DropdownMenuItem(text = { Text(t("main.shareFile")) }, enabled = fileThere, leadingIcon = { Icon(Icons.Outlined.Share, null) },
             onClick = { menu = false; shareFiles(ctx, listOf(row.path!!)) })
         DropdownMenuItem(text = { Text(t("main.shareLink")) }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
@@ -547,6 +560,8 @@ fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, wide: Boolean = fals
 fun rowLine(row: DownloadRow): String {
     // Nothing fetched and no size known yet: "0 bytes / Unknown" says nothing (round 3), so it's left out.
     val size = if (row.downloaded == 0uL && row.size == null) "" else row.sizeText
+    // A failed unpack's row leaves out the archive's name, which the row already shows (§20, P6).
+    if (row.unpackFailed) return listOf(row.statusText.removeSuffix(" ${row.name}"), size).filter { it.isNotEmpty() }.joinToString(" · ")
     return when (row.status) {
         is DownloadStatus.Failed -> listOf(row.statusText, size).filter { it.isNotEmpty() }.joinToString(" · ")
         DownloadStatus.Downloading -> listOfNotNull(

@@ -170,6 +170,10 @@ pub struct Row {
     pub note: String,
     /// The folder a finished archive was unpacked into: Show in Finder shows it (§20).
     pub unpacked: Option<PathBuf>,
+    /// Unpacking it failed: `status_text` says why, and Android's row says it in red (§20).
+    pub unpack_failed: bool,
+    /// The share of the archive read while it unpacks, for Android's slim bar under the row (§20).
+    pub unpack_percent: Option<u8>,
 }
 
 impl Row {
@@ -2182,6 +2186,8 @@ fn row(slot: &Slot) -> Row {
         needs_login: if slot.running.is_none() { e.needs_login.clone() } else { None },
         note: e.note.clone().unwrap_or_default(),
         unpacked: None,
+        unpack_failed: false,
+        unpack_percent: None,
     }
 }
 

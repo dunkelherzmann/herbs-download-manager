@@ -177,6 +177,7 @@ impl Manager {
         let percent = self.inner.unpacks.progress.lock().unwrap().get(&r.id).copied();
         if let Some(p) = percent {
             r.status_text = unpack::progress_text(p);
+            r.unpack_percent = Some(p);
             return;
         }
         // A torrent sending to others says so; what its unpack did is in the row once it stops.
@@ -185,13 +186,19 @@ impl Manager {
             return;
         }
         match &e.unpack {
-            Some(Unpacking::Running) => r.status_text = unpack::progress_text(0),
+            Some(Unpacking::Running) => {
+                r.status_text = unpack::progress_text(0);
+                r.unpack_percent = Some(0);
+            }
             Some(Unpacking::Waiting(missing)) => r.status_text = Plan::Waiting(missing.clone()).waiting_text().unwrap_or_default(),
             Some(Unpacking::Done(folder)) => {
                 r.status_text = unpack::Unpacked { folder: folder.clone(), files: Vec::new(), left_out: Vec::new() }.text();
                 r.unpacked = Some(folder.clone());
             }
-            Some(Unpacking::Failed(message)) => r.status_text = message.clone(),
+            Some(Unpacking::Failed(message)) => {
+                r.status_text = message.clone();
+                r.unpack_failed = true;
+            }
             None => {}
         }
     }

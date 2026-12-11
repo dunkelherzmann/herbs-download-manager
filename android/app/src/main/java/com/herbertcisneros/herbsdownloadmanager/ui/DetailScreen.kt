@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -199,6 +201,40 @@ private fun InfoTab(ui: Ui, d: DownloadDetail) {
         ).joinToString(" · "))
         Field(t("detail.note"), row.note.ifEmpty { t("detail.none") }) {
             TipButton(Icons.Outlined.Edit, t("detail.editNote"), t("detail.editNoteTip")) { ui.ask = Ask.Note(row.id) }
+        }
+        if (row.status.isFinished) ArchiveField(ui, row)
+    }
+}
+
+/**
+ * The Archive row at the end of Info (§20; gd3-features P2 and P4): "Zip · not unpacked" with a tonal Unpack at its end,
+ * "Unpacking 45%" over a slim bar meanwhile (no Unpack), "Unpacked into Photos" after, or why it failed, in red.
+ */
+@Composable
+private fun ArchiveField(ui: Ui, row: DownloadRow) {
+    val kind = com.herbertcisneros.herbsdownloadmanager.core.archiveKind(row.name) ?: return
+    val percent = row.unpackPercent
+    val folder = row.unpacked?.let { File(it).name }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("archive-field"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Secondary(t("unpackUi.archive"))
+            when {
+                percent != null -> {
+                    Text(row.statusText, style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { percent.toFloat() / 100f }, drawStopIndicator = {}, gapSize = 0.dp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp),
+                    )
+                }
+                folder != null && File(row.unpacked!!).exists() -> Text(t("unpackUi.unpackedInto", "folder" to folder), style = MaterialTheme.typography.bodyMedium)
+                row.unpackFailed -> Text(row.statusText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                else -> Text(t("unpackUi.notUnpacked", "kind" to kind), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (percent == null && (folder == null || !File(row.unpacked!!).exists()) && ui.model.core.canUnpack(row.id)) {
+            androidx.compose.material3.FilledTonalButton(onClick = { ui.unpack(row.id) }, modifier = Modifier.padding(start = 12.dp).testTag("unpack-button")) {
+                Text(t("unpackUi.unpack"))
+            }
         }
     }
 }
@@ -380,7 +416,8 @@ fun stateText(row: DownloadRow, sharing: Boolean = false): String = when (row.st
     DownloadStatus.Downloading -> t("detail.stateDownloading")
     DownloadStatus.Finishing -> t("detail.stateFinishing")
     DownloadStatus.Paused -> t("detail.statePaused")
-    DownloadStatus.Finished -> t(if (sharing) "detail.stateSharing" else "detail.stateFinished")
+    // An archive unpacking says so in the title row (§20, P4).
+    DownloadStatus.Finished -> if (row.unpackPercent != null && !sharing) row.statusText else t(if (sharing) "detail.stateSharing" else "detail.stateFinished")
     // A failed download says why.
     is DownloadStatus.Failed -> row.statusText
 }
