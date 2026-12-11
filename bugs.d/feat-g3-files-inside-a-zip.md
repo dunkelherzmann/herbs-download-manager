@@ -1,4 +1,0 @@
-- [ ] 2026-12-11: **New Download's file trees (zip and torrent): siblings out of line, a short folder hover text, and uneven gaps above the buttons.** *Found in review* (the Designer of #400, lows left for later). In the tree shared by the zip and torrent pickers, a file's checkbox sits 8 pt left of a sibling folder's: give file rows the folder's indent so siblings share one column, as the mockups do. A folder's hover text names only the folder; the mockup adds how many files it holds and their size. The gap above Cancel · Add · Download is 44 pt with files to pick, 30 pt with none ticked and 24 pt in the usual form: one gap in every state. No picture shows the dimmed Download's hover text with no file ticked.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
