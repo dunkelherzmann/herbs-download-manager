@@ -1109,7 +1109,8 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 
 Double-clicking a finished download opens the file; an unfinished one opens its Download window (§6).
 
-The window first opens 1272 by 700 (Status is 196 wide for the torrent texts). On a screen narrower than 1272 plus 40
+The window first opens 1312 by 700 (Status fits the torrent texts and "Finished · unpacked into Photos" in each
+system's font). On a screen narrower than 1312 plus 40
 it first opens 40 narrower than the screen, so it keeps its borders on a 1280-wide screen; after that its size is kept.
 
 ## 3. Toolbar
