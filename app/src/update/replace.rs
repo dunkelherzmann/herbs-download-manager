@@ -167,11 +167,16 @@ pub fn prepare(install: &Install, file: &Path) -> Result<Ready, String> {
     }
 }
 
-/// The app's program and `hdm` beside it, by this system's names; the first is the app's own.
+/// The app's program and `hdm` beside it, by this system's names, and on Linux `hdm-pages` (pages out of sight, Part
+/// II §15); the first is the app's own.
 fn program_names(exe: &Path) -> Vec<String> {
     let own = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let hdm = if cfg!(windows) { "hdm.exe" } else { "hdm" };
-    vec![own, hdm.to_string()]
+    let mut names = vec![own, hdm.to_string()];
+    if cfg!(target_os = "linux") {
+        names.push("hdm-pages".to_string());
+    }
+    names
 }
 
 /// Finds `name` in `folder` or one level down (the Linux archive holds a folder named for its version).
@@ -824,6 +829,19 @@ mod tests {
         assert!(swap(&missing).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new app", "the program in place is kept");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_portable_update_swaps_every_program_the_archive_holds() {
+        let names = program_names(Path::new("/opt/hdm/herbs-download-manager"));
+        let expected: &[&str] = if cfg!(windows) {
+            &["herbs-download-manager", "hdm.exe"]
+        } else if cfg!(target_os = "linux") {
+            &["herbs-download-manager", "hdm", "hdm-pages"]
+        } else {
+            &["herbs-download-manager", "hdm"]
+        };
+        assert_eq!(names, expected);
     }
 
     #[test]

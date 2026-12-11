@@ -84,6 +84,7 @@ test("the release notes promise the glibc build-linux.sh holds the binary to", (
     const notes = fs.readFileSync(path.join(root, "scripts/release-notes.md"), "utf8");
     assert.ok(notes.includes(`glibc ${floor[1]} or later`), "the notes name the same glibc");
     assert.ok(notes.includes("Herbs-Download-Manager-VERSION-Linux-x86_64.tar.gz"), "the notes name the archive");
+    assert.ok(notes.includes("`hdm-pages`"), "the notes name every program in the archive");
 });
 
 test("release.sh checksums and publishes the same files, the portable Linux archive among them", () => {

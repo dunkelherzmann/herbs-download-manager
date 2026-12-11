@@ -1622,7 +1622,7 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
     the old one's place, and the old one goes to the Trash;
   - Windows: an installed copy runs the new installer silently (asking for administrator rights only for an
     all-users install); a portable `.exe` is swapped for the new one;
-  - the portable Linux binary: the new program from the archive is swapped in.
+  - the portable Linux binary: the new programs from the archive (the app, `hdm` and `hdm-pages`) are swapped in.
   A new portable program is tried (`--self-check`) before the swap; the old copy is set aside and put back if the
   swap fails, and the next start removes what was set aside. On Windows a file held for a moment (a virus scan of
   the new copy) is tried again for up to 10 s before the swap counts as failed.
