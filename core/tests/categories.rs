@@ -264,3 +264,20 @@ fn an_archive_moves_first_and_unpacks_in_its_categorys_folder() {
     }
     assert!(into.starts_with(files.join("Archives")), "unpacked into {}", into.display());
 }
+
+#[test]
+fn a_chosen_folder_is_kept_and_a_blank_one_means_the_usual_folder() {
+    let save_to = Path::new("/downloads");
+    let chosen = Category { folder: Some("/elsewhere/Plans".into()), ..Category::own("Plans") };
+    assert_eq!(chosen.folder(save_to), Path::new("/elsewhere/Plans"));
+    let blank = Category { folder: Some("  ".into()), ..Category::own("Plans") };
+    assert_eq!(blank.folder(save_to), save_to.join("Plans"));
+}
+
+#[test]
+fn ones_own_category_is_kept_under_its_trimmed_name() {
+    let mut c = Categories::default();
+    c.list.push(Category { name: "  Plans ".into(), ..Category::default() });
+    let c = c.tidied();
+    assert!(c.list.iter().any(|x| x.name == "Plans"), "{:?}", c.list.iter().map(|x| &x.name).collect::<Vec<_>>());
+}
