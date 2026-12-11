@@ -33,6 +33,6 @@
 {"role": "Label", "label": "Añadir una conexión ahora; desde entonces esta descarga mantiene el número que elijas", "x": 40.0, "y": 374.0, "w": 274.3, "h": 32.0},
 {"role": "Button", "label": "Añadir una conexión ahora", "x": 33.0, "y": 417.0, "w": 30.3, "h": 28.0},
 {"role": "Button", "label": "Quitar una conexión ahora", "x": 71.3, "y": 417.0, "w": 30.3, "h": 28.0},
-{"role": "Label", "label": "6 de 8 conexiones en uso: una 7.ª no la hizo más rápida", "x": 115.6, "y": 423.0, "w": 306.8, "h": 16.0},
-{"role": "TextRun", "label": "6 de 8 conexiones en uso: una 7.ª no la hizo más rápida", "x": 115.6, "y": 423.0, "w": 306.8, "h": 16.0}
+{"role": "Label", "label": "2 de 8 conexiones en uso: una 3.ª no la hizo más rápida", "x": 115.6, "y": 423.0, "w": 307.7, "h": 16.0},
+{"role": "TextRun", "label": "2 de 8 conexiones en uso: una 3.ª no la hizo más rápida", "x": 115.6, "y": 423.0, "w": 307.7, "h": 16.0}
 ]
