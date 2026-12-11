@@ -29,6 +29,13 @@ use librqbit::{Session, SessionOptions};
 use serde::{Deserialize, Serialize};
 
 pub use storage::PARTS;
+
+/// Tests: every read of a torrent's files takes `ms` longer (0: as fast as the disk), which widens librqbit's gap
+/// between taking a piece out of its in-flight list and checking it (Engine::resume).
+#[doc(hidden)]
+pub fn slow_reads(ms: u64) {
+    storage::SLOW_READS_MS.store(ms, std::sync::atomic::Ordering::SeqCst);
+}
 pub use tree::{File, Node, summary, tree};
 
 /// How long a magnet link may wait for a peer to send the torrent's details.
