@@ -16,8 +16,20 @@ $mockOut = Join-Path $work 'mock.txt'
 $mock = Start-Process -FilePath (Join-Path $target 'debug\hd-mock.exe') -ArgumentList '--features', '--port', $port `
     -RedirectStandardOutput $mockOut -PassThru -WindowStyle Hidden
 try {
-    for ($i = 0; $i -lt 50 -and -not ((Test-Path $mockOut) -and (Select-String -Path $mockOut -Pattern '^sha256' -Quiet)); $i++) { Start-Sleep -Milliseconds 100 }
+    # hd-mock prints its sha256 line last, once every server listens; a debug build takes several seconds to make its
+    # test files, and the old 5 s limit carried on with $sum empty (as features.sh, 2026-12-11). Wait while it runs, up
+    # to 120 s, and stop with the cause rather than test without the checksum.
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not ((Test-Path $mockOut) -and (Select-String -Path $mockOut -Pattern '^sha256' -Quiet))) {
+        if ($mock.HasExited -or $sw.Elapsed.TotalSeconds -ge 120) {
+            $last = if (Test-Path $mockOut) { Get-Content $mockOut -Tail 1 } else { '' }
+            Write-Error "features.ps1: hd-mock printed no sha256 line after $([int]$sw.Elapsed.TotalSeconds) s on ports $port-$($port + 3): $last" -ErrorAction Continue
+            exit 2
+        }
+        Start-Sleep -Milliseconds 100
+    }
     $sum = ((Select-String -Path $mockOut -Pattern '^sha256').Line -split ' ')[2]
+    if (-not $sum) { Write-Error "features.ps1: hd-mock's sha256 line has no checksum" -ErrorAction Continue; exit 2 }
     $env:HD_DATA_DIR = Join-Path $work 'data'
     $env:HD_DOWNLOADS_DIR = Join-Path $work 'dl'
     $report = Join-Path $work 'report.txt'
