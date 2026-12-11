@@ -33,7 +33,8 @@ const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_HEAD: usize = 32 * 1024;
 /// Connections answered at once; more are closed at once (a flood can't take the app's threads).
 const MAX_CONNECTIONS: usize = 32;
-/// The most calls one request holds, in a batch or a system.multicall: far more than any app made for aria2 sends.
+/// The most calls one request holds, a batch's and its system.multicalls' together: far more than any app made
+/// for aria2 sends.
 const MAX_CALLS: usize = 1000;
 
 /// One open connection's place among MAX_CONNECTIONS, given back when dropped.
@@ -487,8 +488,11 @@ pub fn answer(manager: &Manager, downloads: &Path, token: &str, body: &[u8]) -> 
     let refused = Cell::new(false);
     let reply = match serde_json::from_slice::<Value>(body) {
         Err(_) => error_reply(Value::Null, (-32700, "Parse error.".into())),
-        Ok(Value::Array(calls)) if calls.is_empty() || calls.len() > MAX_CALLS => error_reply(Value::Null, (-32600, "Invalid Request.".into())),
+        Ok(Value::Array(calls)) if calls.is_empty() || calls.iter().map(calls_in).sum::<usize>() > MAX_CALLS => {
+            error_reply(Value::Null, (-32600, "Invalid Request.".into()))
+        }
         Ok(Value::Array(calls)) => Value::Array(calls.iter().map(|c| one(manager, downloads, token, c, &refused)).collect()),
+        Ok(call) if calls_in(&call) > MAX_CALLS => error_reply(call.get("id").cloned().unwrap_or(Value::Null), fault(format!("At most {MAX_CALLS} calls in one request."))),
         Ok(call) => one(manager, downloads, token, &call, &refused),
     };
     // A wrong guess costs time, so trying many takes long; once per request, so a batch of them can't hold a
@@ -497,6 +501,14 @@ pub fn answer(manager: &Manager, downloads: &Path, token: &str, body: &[u8]) -> 
         std::thread::sleep(Duration::from_millis(100));
     }
     serde_json::to_vec(&reply).unwrap_or_default()
+}
+
+/// How many calls one call of a request makes: itself, and a system.multicall's calls too.
+fn calls_in(call: &Value) -> usize {
+    match (call.get("method").and_then(Value::as_str), call.get("params").and_then(|p| p.get(0))) {
+        (Some("system.multicall"), Some(Value::Array(inner))) => 1 + inner.len(),
+        _ => 1,
+    }
 }
 
 fn error_reply(id: Value, (code, message): Fault) -> Value {
@@ -529,9 +541,6 @@ fn call_method(manager: &Manager, downloads: &Path, token: &str, method: &str, m
         "system.listNotifications" => return Ok(json!([])),
         "system.multicall" => {
             let Some(Value::Array(calls)) = params.first() else { return Err(fault("system.multicall takes a list of calls.")) };
-            if calls.len() > MAX_CALLS {
-                return Err(fault(format!("At most {MAX_CALLS} calls in one system.multicall.")));
-            }
             let results = calls
                 .iter()
                 .map(|c| {

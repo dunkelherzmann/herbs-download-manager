@@ -286,6 +286,18 @@ fn apps_made_for_aria2_add_and_follow_downloads_with_the_token_only_while_it_is_
     let v: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["error"]["code"], 1, "{v}");
 
+    // The thousand counts every call in the request, a multicall's included: a batch of multicalls of calls that
+    // need no token can't turn a few megabytes into gigabytes of work.
+    let inner: Vec<Value> = (0..100).map(|_| json!({"methodName": "system.listMethods"})).collect();
+    let nested: Vec<Value> = (0..100).map(|i| json!({"jsonrpc": "2.0", "id": i, "method": "system.multicall", "params": [inner]})).collect();
+    let (_, body) = http(port, "localhost", "POST", &Value::Array(nested).to_string());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["error"]["code"], -32600, "{}", &body[..body.len().min(300)]);
+    let fits: Vec<Value> = (0..9).map(|i| json!({"jsonrpc": "2.0", "id": i, "method": "system.multicall", "params": [inner]})).collect();
+    let (_, body) = http(port, "localhost", "POST", &Value::Array(fits).to_string());
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v.as_array().map(Vec::len), Some(9), "{}", &body[..body.len().min(300)]);
+
     // A new token: the old one is refused at once.
     s.aria2.token = "OtherToken123456".into();
     m.set_settings(s.clone());
