@@ -137,9 +137,10 @@ impl Category {
         self.id().name()
     }
 
-    /// The folder its finished files go to: the one chosen, or one named after it in `save_to` (S1's folder).
+    /// The folder its finished files go to: the one chosen, or one named after it in `save_to` (S1's folder), its
+    /// name made safe as a file's is (".." or "a/b" stays one folder inside `save_to`).
     pub fn folder(&self, save_to: &Path) -> PathBuf {
-        self.folder.as_deref().filter(|f| !f.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| save_to.join(self.name()))
+        self.folder.as_deref().filter(|f| !f.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| save_to.join(crate::names::fit(save_to, &self.name())))
     }
 
     /// Whether a download from `site` (a host, lower case) comes here: one of its websites, or a subdomain of one.

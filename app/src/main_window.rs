@@ -1943,8 +1943,15 @@ impl MainWindow {
 
     /// Adds these links, asking about names in use (§5.6), then sums up in the footer.
     pub fn add(&mut self, links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool) {
+        self.add_kept(links, folder, connections, start, false);
+    }
+
+    /// `add`, its files kept in `folder` when `stays` (S31 doesn't move them into their category's folder).
+    fn add_kept(&mut self, links: Vec<PendingLink>, folder: PathBuf, connections: u32, start: bool, stays: bool) {
         let Some(manager) = &self.manager else { return };
-        self.adds.push_back(AddSession::new(manager, links, &folder, connections, start));
+        let mut session = AddSession::new(manager, links, &folder, connections, start);
+        session.stays = stays;
+        self.adds.push_back(session);
     }
 
     /// Whether an add is still under way (the feature tests wait for it).
@@ -2068,7 +2075,11 @@ impl MainWindow {
                     self.selection.only(id);
                     self.open_window(Window::AddMirror);
                 }
-                Action::Add { links, folder, connections, start } => self.add(links, folder, connections, start),
+                Action::Add { links, folder, connections, start } => {
+                    // A folder other than Save to's, chosen in New Download or Add Links: its files stay there (§21).
+                    let chosen = self.manager.as_ref().is_some_and(|m| !hd_core::names::same_place(&folder, &crate::save_folder(m)));
+                    self.add_kept(links, folder, connections, start, chosen)
+                }
                 Action::AddLinks(links) => self.add_links(links),
                 Action::Quit => self.queued = Some(Command::Quit),
                 Action::CheckForUpdates => {

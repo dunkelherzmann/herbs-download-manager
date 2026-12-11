@@ -315,3 +315,30 @@ fn a_scenario_step_that_fails_fails_its_feature() {
     assert_eq!(got, [("Sorted", true), ("Missing", false)], "{}", hd_core::scenario::report(&results));
     assert!(!m.settings().categories.move_finished, "the setting step ran");
 }
+
+#[test]
+fn a_move_never_replaces_a_file_that_came_since_the_check() {
+    // Two same-named files sorted at one moment: the second move finds the first one's file and fails, leaving both.
+    let dir = common::Scratch::new("categories-no-replace");
+    let (a, b, to) = (dir.join("one/a.jpg"), dir.join("two/a.jpg"), dir.join("Pictures/a.jpg"));
+    for (p, body) in [(&a, b"first".as_slice()), (&b, b"second".as_slice())] {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, body).unwrap();
+    }
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    hd_core::names::move_new(&a, &to).unwrap();
+    assert!(!a.exists());
+    let e = hd_core::names::move_new(&b, &to).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read(&to).unwrap(), b"first");
+    assert_eq!(std::fs::read(&b).unwrap(), b"second");
+}
+
+#[test]
+fn ones_own_categorys_folder_stays_inside_the_downloads_folder() {
+    let save_to = Path::new("/downloads");
+    for name in ["..", "a/b", "/x", "c:\\d"] {
+        let folder = Category::own(name).folder(save_to);
+        assert_eq!(folder.parent(), Some(save_to), "{name} → {}", folder.display());
+    }
+}

@@ -1641,6 +1641,7 @@ impl Manager {
                 return;
             }
             let saved_in = e.saved_in.clone().unwrap_or_else(|| e.folder.clone());
+            let mark = (e.url.clone(), e.dress.as_ref().and_then(|d| d.referer.clone()));
             // Free when no file there and no other download has it; else numbered as Keep Both numbers it.
             let plain = folder.join(&name);
             let held = plain.exists()
@@ -1650,16 +1651,20 @@ impl Manager {
                         || s.entry.name.as_ref().is_some_and(|n| crate::names::same_place(&s.entry.folder.join(n), &plain))
                 });
             let target = if held { folder.join(kept_name(&folder, &name, &slots)) } else { plain };
-            (target, saved_in, folder)
+            (target, saved_in, folder, mark)
         };
-        let (target, saved_in, folder) = target;
+        let (target, saved_in, folder, (url, referer)) = target;
         if let Err(e) = std::fs::create_dir_all(&folder) {
             eprintln!("Categories: couldn't make {}: {e}", folder.display());
             self.edit_entry(id, |e| e.stays = true);
             return;
         }
         match self.relocate(id, &target) {
-            Ok(_) => self.edit_entry(id, |e| e.saved_in = Some(saved_in)),
+            Ok(moved) => {
+                // A copy to another drive doesn't carry the from-the-internet mark: put it on again.
+                crate::web_mark::mark(&moved, &url, referer.as_deref());
+                self.edit_entry(id, |e| e.saved_in = Some(saved_in));
+            }
             Err(why) => {
                 // It stays where it is from now on, so a split archive's other parts don't wait for it to come.
                 eprintln!("Categories: {why}");
@@ -1680,31 +1685,16 @@ impl Manager {
         if target.exists() && !same_file {
             return Err(crate::language::text_with("error.fileExists", &[("name", &shown)]));
         }
-        if let Err(e) = std::fs::rename(&dest, target) {
-            // Another drive: copy, then remove the original once the copy is whole.
-            let copied = std::fs::copy(&dest, target).and_then(|n| {
-                let size = std::fs::metadata(&dest)?.len();
-                if n != size {
-                    return Err(std::io::Error::other(crate::language::text("error.copyIncomplete")));
-                }
-                if let Ok(t) = std::fs::metadata(&dest).and_then(|m| m.modified())
-                    && let Ok(f) = std::fs::OpenOptions::new().write(true).open(target)
-                {
-                    let _ = f.set_modified(t);
-                }
-                std::fs::remove_file(&dest)
-            });
-            if let Err(copy) = copied {
-                // The original is still there: drop a partial (or extra) copy.
-                if dest.exists() {
-                    let _ = std::fs::remove_file(target);
-                }
-                let cause = if e.kind() == std::io::ErrorKind::CrossesDevices { copy } else { e };
-                return Err(crate::language::text_with(
-                    "error.cantMove",
-                    &[("name", &dest.file_name().unwrap_or_default().to_string_lossy()), ("error", &cause.to_string())],
-                ));
+        // Never onto a file another move put there since the check above: a case-only rename is the one rename left.
+        let moved = if same_file { std::fs::rename(&dest, target) } else { crate::names::move_new(&dest, target) };
+        if let Err(e) = moved {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                return Err(crate::language::text_with("error.fileExists", &[("name", &shown)]));
             }
+            return Err(crate::language::text_with(
+                "error.cantMove",
+                &[("name", &dest.file_name().unwrap_or_default().to_string_lossy()), ("error", &e.to_string())],
+            ));
         }
         {
             let mut slots = self.inner.slots.lock().unwrap();

@@ -335,6 +335,32 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(SITES).hover();
         h.run_steps(4);
     });
+    // The longest built-in list of types (Documents) wraps inside its box; Choose…'s hover, on and dimmed with S31
+    // off; File types' hover; a field dimmed while a new one is named.
+    both("categories_documents", &mut results, Page::Categories, true, |h| {
+        h.get_by_label("Documents").click();
+        h.run_steps(2);
+    });
+    both("hover_categories_choose", &mut results, Page::Categories, true, |h| {
+        h.get_by_label(t::CHOOSE()).hover();
+        h.run_steps(4);
+    });
+    both("hover_categories_choose_off", &mut results, Page::Categories, true, |h| {
+        click(h, MOVE);
+        h.get_by_label(t::CHOOSE()).hover();
+        h.run_steps(4);
+    });
+    both("hover_categories_types", &mut results, Page::Categories, true, |h| {
+        h.get_by_label(TYPES).hover();
+        h.run_steps(4);
+    });
+    both("hover_categories_naming", &mut results, Page::Categories, true, |h| {
+        click(h, ADD_CATEGORY);
+        h.get_by_label(NEW_NAME).type_text("Podcasts");
+        h.run_steps(2);
+        h.get_by_label(SITES).hover();
+        h.run_steps(4);
+    });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
         h.get_by_label(t::WATCH_CLIPBOARD()).hover();
         h.run_steps(4);

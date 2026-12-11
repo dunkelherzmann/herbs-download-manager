@@ -1047,7 +1047,8 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   its category's folder once it finishes and its checksum is checked. It moves before §20 unpacks it, so the unpacked
   folder is made beside it there; a split archive's parts each move as they finish and the set waits there for the
   parts still in the list. A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
-  follows it. A file stays where it was saved when its folder was chosen in New Download or Add Links, when it was
+  follows it. A move never replaces a file, even one put there by another move a moment before. A file stays where it
+  was saved when its folder was changed from Save to's in New Download or Add Links, when it was
   moved by hand (Move To…), when it is a torrent (it shares from where it is), when it fits no category, or when it
   can't be moved (a message in the log; it stays there from then on). Off, categories only group the sidebar's list,
   and files stay where they were saved. Turning it on or off moves no file already finished.
@@ -1386,12 +1387,13 @@ has no Site Logins window: a server's login is asked for when a download needs i
   in ~/Downloads." under it. Then the list of categories at the left in the sidebar's order (each one's icon and
   name; "Other: stays in ~/Downloads" at its foot), with + and − under it; − is dimmed on a built-in one. At its
   right are the chosen category's **Name** (a built-in one's follows the app's language), **Folder** (Choose…, dimmed
-  while S31 is off), **File types** and **Websites**, each with its help line. A file type another category has turns
+  while S31 is off), **File types** and **Websites** (boxes to the page's right edge that wrap their words onto more
+  lines), each with its help line. A file type another category has turns
   the field red, with "mp3 and m4a are in Music too: a file type belongs to one category" under it, and isn't kept
   until fixed; a name in use does the same. Under them: "Order: a category's websites first, then its file types. A
   file no category takes (Other), or one whose Save to was changed in New Download or Add Links, stays where it was
   saved." + adds a category named in place, in its alphabetical place after the built-ins, with its folder named
-  after it; while it is named, the pane beside shows its name and folder, its other fields dimmed until Return keeps
+  after it (made safe as a file's name is, so it stays inside Save to's folder); while it is named, the pane beside shows its name and folder, its other fields dimmed until Return keeps
   it.
 - **Connections**: S2, S3, S5, S6, S10 and S24 (§9.3), whose Custom… shows an address field under the row,
   checked on Return; while the check fails the field has a red frame and the message right under it.
