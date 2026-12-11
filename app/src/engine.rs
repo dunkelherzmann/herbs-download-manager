@@ -57,6 +57,8 @@ pub trait Engine {
         None
     }
     fn set_speed_limit(&self, _id: u64, _limit: Option<u64>) {}
+    /// A download's own proxy (the Options tab, Part II §9.2); a running one reconnects through it.
+    fn set_proxy(&self, _id: u64, _proxy: hd_core::http::DownloadProxy) {}
     fn set_checksum(&self, _id: u64, _checksum: Option<hd_core::checksum::Checksum>) {}
     /// Add Mirror… (§7.1): returns how many were new.
     fn add_mirrors(&self, _id: u64, _urls: &[String]) -> usize {
@@ -180,6 +182,9 @@ impl Engine for Manager {
     }
     fn set_speed_limit(&self, id: u64, limit: Option<u64>) {
         Manager::set_speed_limit(self, id, limit)
+    }
+    fn set_proxy(&self, id: u64, proxy: hd_core::http::DownloadProxy) {
+        Manager::set_proxy(self, id, proxy)
     }
     fn set_checksum(&self, id: u64, checksum: Option<hd_core::checksum::Checksum>) {
         Manager::set_checksum(self, id, checksum)

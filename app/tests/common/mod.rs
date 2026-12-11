@@ -160,6 +160,10 @@ pub struct State {
     pub unpackable: std::collections::HashSet<u64>,
     pub asks: Vec<hd_core::manager::PasswordAsk>,
     pub unpack_percent: std::collections::HashMap<u64, u8>,
+    /// Each download's own proxy (§9.2), the ones reconnecting through a new one, and auto speed-up's line (§8).
+    pub proxy: std::collections::HashMap<u64, hd_core::http::DownloadProxy>,
+    pub reconnecting: std::collections::HashSet<u64>,
+    pub speed_up: std::collections::HashMap<u64, String>,
 }
 
 /// What the Download window shows of a download: the main link, a mirror and one that served a different file;
@@ -330,7 +334,14 @@ impl Engine for Fake {
     fn detail(&self, id: u64) -> Option<hd_core::manager::Detail> {
         let s = self.0.lock().unwrap();
         let row = s.rows.iter().find(|r| r.id == id)?.clone();
-        Some(detail_of(row, s.segments.get(&id).cloned().unwrap_or_default(), s.speed_limit.get(&id).copied(), s.checksum.get(&id).cloned()))
+        let mut d = detail_of(row, s.segments.get(&id).cloned().unwrap_or_default(), s.speed_limit.get(&id).copied(), s.checksum.get(&id).cloned());
+        d.proxy = s.proxy.get(&id).cloned().unwrap_or_default();
+        d.reconnecting = s.reconnecting.contains(&id);
+        d.speed_up = s.speed_up.get(&id).cloned();
+        if d.reconnecting {
+            d.row.status_text = d.proxy.reconnecting_text();
+        }
+        Some(d)
     }
     fn torrent(&self, id: u64) -> Option<hd_core::manager::TorrentView> {
         self.0.lock().unwrap().torrents.get(&id).cloned()
@@ -365,6 +376,10 @@ impl Engine for Fake {
         if let Some(t) = self.0.lock().unwrap().torrents.get_mut(&id) {
             t.sharing = false;
         }
+    }
+    fn set_proxy(&self, id: u64, proxy: hd_core::http::DownloadProxy) {
+        self.call(format!("set_proxy {id} {proxy:?}"));
+        self.0.lock().unwrap().proxy.insert(id, proxy);
     }
     fn set_speed_limit(&self, id: u64, limit: Option<u64>) {
         self.call(format!("set_speed_limit {id} {limit:?}"));
