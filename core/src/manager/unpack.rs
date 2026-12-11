@@ -284,6 +284,7 @@ impl Manager {
 
     /// What unpacking `id` takes now; `None` when there's nothing to do (and a split archive's wait recorded).
     fn plan_job(&self, id: u64) -> Option<Job> {
+        let settings = self.settings();
         let slots = self.inner.slots.lock().unwrap();
         let e = &slots.iter().find(|s| s.entry.id == id && s.running.is_none())?.entry;
         if e.status != Status::Finished {
@@ -297,14 +298,24 @@ impl Manager {
         }
         let folder = dest.parent().map(Path::to_path_buf);
         let here = |p: &Path| folder.as_deref().is_some_and(|f| crate::names::same_place(p, f));
-        // A split archive waits for its parts still in the list, in any folder: those not finished yet, and those just
-        // finished whose S31 move (§21) hasn't run (marked Finished a moment before their own thread moves them).
-        // Whether a download moves was decided when it finished, so one that finished before S31 went on is never
-        // waited for; it is read where it lies (§20).
+        // A split archive waits for its parts still to come into its folder: those not finished yet that are saved or
+        // sorted there (S31, §21), and those just finished whose move there hasn't run (marked Finished a moment
+        // before their own thread moves them). Whether a download moves was decided when it finished, so one that
+        // finished before S31 went on is never waited for: it is read where it lies (§20). A part waiting in another
+        // folder isn't waited for, so a same-named download there never holds a set back.
         let sorting = self.inner.sorting.lock().unwrap();
         let pending: Vec<String> = slots
             .iter()
-            .filter(|s| s.entry.status != Status::Finished || sorting.contains_key(&s.entry.id))
+            .filter(|s| {
+                let e = &s.entry;
+                let saved_here = e.dest.as_ref().and_then(|d| d.parent()).map_or_else(|| here(&e.folder), here);
+                match sorting.get(&e.id) {
+                    // Moving away, it is still beside it until it has gone.
+                    Some(to) => here(to) || saved_here,
+                    None if e.status == Status::Finished => false,
+                    None => saved_here || super::sorted_folder(e, &settings).is_some_and(|f| here(&f)),
+                }
+            })
             .map(|s| {
                 // One not started yet has no name of its own: the list shows the link's.
                 let e = &s.entry;

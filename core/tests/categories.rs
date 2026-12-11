@@ -338,7 +338,8 @@ fn a_split_archive_whose_parts_lie_apart_unpacks_beside_its_first_part() {
 
 #[test]
 fn two_whole_sets_of_one_name_in_two_folders_stay_apart() {
-    // A set beside its first part is never mixed with a same-named set elsewhere in the list (§20).
+    // A set beside its first part is never mixed with a same-named set elsewhere in the list (§20), nor held back by
+    // a same-named part that waits in another folder.
     let dir = common::Scratch::new("categories-unpack-two-sets");
     let fixture = |n: &str| std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/unpack").join(n)).unwrap();
     let (p1, p2, p3) = (fixture("big.7z.001"), fixture("big.7z.002"), fixture("big.7z.003"));
@@ -347,6 +348,7 @@ fn two_whole_sets_of_one_name_in_two_folders_stay_apart() {
     let mut st = m.settings();
     st.unpack.on = true;
     m.set_settings(st);
+    let held = m.add(NewDownload { start: false, ..new(s.url("/big.7z.001"), &dir.join("C")) });
     let mut sets = Vec::new();
     for folder in [dir.join("A"), dir.join("B")] {
         let three = m.add(NewDownload { start: false, ..new(s.url("/big.7z.003"), &folder) });
@@ -364,6 +366,7 @@ fn two_whole_sets_of_one_name_in_two_folders_stay_apart() {
         sets.push(into);
     }
     assert_ne!(sets[0], sets[1]);
+    assert_eq!(row(&m, held).status, Status::Waiting);
 }
 
 #[test]

@@ -1002,7 +1002,8 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   download in the list that lies in another folder (one left in Save to's folder while the others moved, §21): each
   part is read where it is, and the set is unpacked beside its first part. A part beside it wins over a same-named one
   elsewhere, so two whole sets of one name in two folders stay apart. Until then: "Waiting for parts 3 and 4" (the
-  parts not there yet, up to the highest one there or still downloading in any folder). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
+  parts not there yet, up to the highest one there or still downloading into its folder; a part waiting in another
+  folder holds no set back). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
   the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed,
