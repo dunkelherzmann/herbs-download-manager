@@ -562,8 +562,9 @@ fun rowLine(row: DownloadRow): String {
     // Nothing fetched and no size known yet: "0 bytes / Unknown" says nothing (round 3), so it's left out.
     val size = if (row.downloaded == 0uL && row.size == null) "" else row.sizeText
     // A failed unpack's row leaves out the archive's name, which the row already shows (§20, P6): "The archive is
-    // damaged. Restart downloads it again". The core's texts never start with the name.
-    if (row.unpackFailed) return listOf(row.statusText.replaceFirst(" ${row.name}", ""), size).filter { it.isNotEmpty() }.joinToString(" · ")
+    // damaged. Restart downloads it again". The core's texts never start with the name; only the whole name goes, so
+    // an archive named "a" doesn't take the "a" of "archive".
+    if (row.unpackFailed) return listOf(row.statusText.replaceFirst(Regex(" " + Regex.escape(row.name) + "(?=[\\s.,:;]|$)"), ""), size).filter { it.isNotEmpty() }.joinToString(" · ")
     return when (row.status) {
         is DownloadStatus.Failed -> listOf(row.statusText, size).filter { it.isNotEmpty() }.joinToString(" · ")
         DownloadStatus.Downloading -> listOfNotNull(

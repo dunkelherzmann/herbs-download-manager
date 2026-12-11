@@ -687,6 +687,8 @@ fn another_sets_parts_dont_count() {
 #[test]
 fn a_failure_says_what_to_do_next() {
     assert_eq!(Failure::Io("Permission denied".into()).message("Photos.zip"), "Couldn't unpack Photos.zip: Permission denied. Unpack tries again");
+    // A reason that ends its own sentence isn't given a second period.
+    assert_eq!(Failure::Io("Disk full.".into()).message("Photos.zip"), "Couldn't unpack Photos.zip: Disk full. Unpack tries again");
     assert_eq!(Failure::NeedsPassword.message("Photos.zip"), "Photos.zip needs a password");
     assert_eq!(Failure::WrongPassword.message("Photos.zip"), "Wrong password");
     for f in [Failure::Damaged, Failure::Unsupported, Failure::NoSpace, Failure::TooBig(1), Failure::TooManyEntries(1), Failure::Io("x".into())] {

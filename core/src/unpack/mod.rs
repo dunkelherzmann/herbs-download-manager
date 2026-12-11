@@ -257,7 +257,8 @@ impl Failure {
                 text_with("unpack.tooBig", &[("name", name), ("size", &size)])
             }
             Failure::TooManyEntries(most) => text_with("unpack.tooMany", &[("name", name), ("n", &most.to_string())]),
-            Failure::Io(error) => text_with("unpack.failed", &[("name", name), ("error", error)]),
+            // The next step follows the reason as a sentence of its own: a reason's own period isn't doubled.
+            Failure::Io(error) => text_with("unpack.failed", &[("name", name), ("error", error.trim().trim_end_matches('.'))]),
         }
     }
 }

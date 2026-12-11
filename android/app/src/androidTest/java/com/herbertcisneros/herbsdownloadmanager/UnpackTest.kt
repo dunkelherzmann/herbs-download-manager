@@ -168,6 +168,9 @@ class UnpackTest : Base() {
         val why = "The archive is damaged. Restart downloads it again"
         val line = com.herbertcisneros.herbsdownloadmanager.ui.rowLine(model.rows.value.single { it.id == id })
         assertTrue("the row's line repeats the name or drops the next step: \"$line\"", line.startsWith("$why ·"))
+        // Only the whole name goes: an archive named "a" keeps the "a" of "archive".
+        val short = model.rows.value.single { it.id == id }.let { it.copy(name = "a", statusText = "The archive a is damaged. Restart downloads it again") }
+        assertTrue(com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short), com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short).startsWith("$why ·"))
         waitFor(why)
         picture("row-failed", large = true)
         assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())

@@ -981,7 +981,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
   crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
-  "The archive Photos.rar uses a kind of compression Herb's DM can't read: open it with another app". A ZIP or 7z packed with a method these crates don't
+  "The archive Photos.rar uses a kind of compression Herb's DM can't read: open it with another app". A ZIP or 7z packed with a method these crates don't <!-- humanize: ok -->
   read gets the same message, not a damaged one. The format is told by the name's ending.
 - **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
   taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
@@ -1004,10 +1004,10 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app"), or 100,000 entries (the
   same next step). Files that may run (a Unix mode with an x bit) stay runnable.
 - **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
-  "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any
+  "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any <!-- humanize: ok -->
   other error "Couldn't unpack Photos.zip: (the system's reason). Unpack tries again". The password messages need
   none: the app asks for one. These texts never start with the archive's name, so Android's row can leave it out
-  ("The archive is damaged. Restart downloads it again", Part III).
+  ("The archive is damaged. Restart downloads it again", Part III). <!-- humanize: ok -->
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 ## 22. Files from inside a zip online
