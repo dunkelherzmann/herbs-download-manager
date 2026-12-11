@@ -321,7 +321,7 @@ class BrowseTest : Base() {
         // Checked with the page's cookies and address: guarded.bin answers 401 to anything else.
         waitFor("resumable", 60)
         rule.onNodeWithTag("name").assertTextContains("guarded.bin")
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New") and !hasText("64-bit")).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New") and !hasText("64-bit")).performScrollTo().performClick()
         finished(1)
         assertEquals(2L shl 20, File(dl, "guarded.bin").length())
     }
@@ -547,7 +547,7 @@ class BrowseTest : Base() {
         waitFor("YouTube video ·", 120)
         rule.onNodeWithTag("name").assertTextContains("Me at the zoo", substring = true)
         rule.onNode(hasText("YouTube video ·", substring = true) and hasText("0:19", substring = true) and hasTestTag("size")).assertExists()
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
         finished(1, 300)
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
     }

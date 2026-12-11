@@ -123,3 +123,5 @@ summary of its features was the brief). IDM's category dialog was read in its on
 Manager, JDownloader, Motrix's running windows and AriaNg weren't opened. Motrix was read only in its `Advanced.vue`
 source. The Craft investigation wasn't written this round, since the brief limited the work to this folder. The
 sources are named in the table above instead.
+
+Built (G4): the Proxy menu marks its pick with egui's highlight, not a tick, and its hover texts open under the item, as every other pop-up in the app does (design/reviews.md, R1 #403); P18's tick and side placement were left for that reason.

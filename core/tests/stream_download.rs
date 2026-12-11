@@ -662,7 +662,7 @@ async fn a_stream_paused_before_it_begins_doesnt_run() {
     let control = hd_core::transfer::control();
     control.pause();
     let req = hd_core::media::download::StreamRequest { url: s.url("/h264-ts/index.m3u8"), mirrors: Vec::new(), folder: dir.join("files"),
-        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None, proxy: Default::default() };
     let outcome = hd_core::media::download::download(&hd_core::http::client(), req, hd_core::transfer::Progress::new(), control).await;
     assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
     assert_eq!(s.stats("/h264-ts/index.m3u8").requests, 0);
@@ -685,7 +685,7 @@ async fn a_stream_paused_before_it_begins_counts_the_pieces_it_keeps() {
     let control = hd_core::transfer::control();
     control.pause();
     let req = hd_core::media::download::StreamRequest { url: s.url("/h264-ts/index.m3u8"), mirrors: Vec::new(), folder: dir.join("files"),
-        name: "kept.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+        name: "kept.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None, proxy: Default::default() };
     let progress = hd_core::transfer::Progress::new();
     let outcome = hd_core::media::download::download(&hd_core::http::client(), req, progress.clone(), control).await;
     assert_eq!(outcome, hd_core::transfer::Outcome::Paused);

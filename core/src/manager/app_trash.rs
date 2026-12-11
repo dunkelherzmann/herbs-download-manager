@@ -268,7 +268,7 @@ impl Manager {
                     }
                 }
             }
-            slots.push(Slot { entry, running: None });
+            slots.push(Slot { entry, running: None, reconnect: false });
         }
         self.save();
         self.pump();

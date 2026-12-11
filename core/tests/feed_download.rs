@@ -265,7 +265,7 @@ async fn a_fed_stream_paused_before_it_begins_tells_the_browser_to_stop() {
     let control = hd_core::transfer::control();
     control.pause();
     let req = hd_core::media::download::StreamRequest { url: feed::link("feed-early-1", Some(10)), mirrors: Vec::new(), folder: dir.join("files"),
-        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None };
+        name: "early.mp4".into(), connections: 1, retries: 1, limits: Vec::new(), vault: Default::default(), choice: Default::default(), dress: None, proxy: Default::default() };
     let outcome = hd_core::media::download::download(&hd_core::http::client(), req, hd_core::transfer::Progress::new(), control).await;
     assert_eq!(outcome, hd_core::transfer::Outcome::Paused);
     assert_eq!(feed::put("feed-early-1", 0, false, b"a piece"), Err(feed::STOPPED.into()), "the browser is told to stop sending");
