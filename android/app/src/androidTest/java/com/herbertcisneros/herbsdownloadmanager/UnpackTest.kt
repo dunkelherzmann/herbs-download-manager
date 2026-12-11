@@ -164,6 +164,7 @@ class UnpackTest : Base() {
         waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
         val why = model.rows.value.single { it.id == id }.statusText.removeSuffix(" broken.zip")
         assertTrue("no reason given: \"$why\"", why.isNotBlank() && why != "Finished")
+        assertTrue("no next step: \"$why\"", why.endsWith("is damaged. Restart downloads it again"))
         waitFor(why)
         picture("row-failed", large = true)
         assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
@@ -174,8 +175,8 @@ class UnpackTest : Base() {
         if (shotsMode != null) {
             val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
             device.openNotification()
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("damaged")), 10_000)
-                ?: throw AssertionError("no notification saying the archive is damaged")
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Restart downloads it again")), 10_000)
+                ?: throw AssertionError("no notification saying the archive is damaged and what to do")
             save("notification-failed")
             device.pressBack()
         }

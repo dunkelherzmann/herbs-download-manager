@@ -981,7 +981,7 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
 - **Formats:** `.zip` (zip64 too, with AES or ZipCrypto passwords), `.7z` (AES passwords, locked names too), `.tar`,
   `.tar.gz` (`.tgz`), `.tar.bz2` (`.tbz2`, `.tbz`), `.tar.xz` (`.txz`) and `.tar.zst` (`.tzst`), read by pure-Rust
   crates so nothing is installed beside the app (docs/torrents-and-archives.md). `.rar` and `.part1.rar` aren't read:
-  "Photos.rar uses a kind of compression Herb's DM can't read". A ZIP or 7z packed with a method these crates don't
+  "Photos.rar uses a kind of compression Herb's DM can't read: open it with another app". A ZIP or 7z packed with a method these crates don't
   read gets the same message, not a damaged one. The format is told by the name's ending.
 - **Where:** into a folder beside the archive with its name ("Photos.zip" into "Photos"; "Photos 2" when that is
   taken). An archive that holds a single folder at its top doesn't get a second one around it: that folder is moved
@@ -1000,10 +1000,13 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
   is fitted as §5.6 fits names. Links (symbolic and hard), devices and the like aren't made. The entries left out are
   listed in the result. Unpacking stops when what was written would pass the disk's free space less 1 GB ("Not
-  enough space to unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped: Photos.zip would
-  unpack to more than 10 GB"), or 100,000 entries. Files that may run (a Unix mode with an x bit) stay runnable.
-- **Failures** remove what was unpacked and leave the archive as it was, naming the cause: "Photos.zip is damaged",
-  the password and space messages above.
+  enough space: free some, then unpack Photos.zip"), 100 times the archive's size and 10 GB ("Unpacking stopped:
+  Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app"), or 100,000 entries (the
+  same next step). Files that may run (a Unix mode with an x bit) stay runnable.
+- **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
+  "Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any other error
+  "Couldn't unpack Photos.zip: (the system's reason). Unpack tries again". The password messages need none: the app
+  asks for one.
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 ## 22. Files from inside a zip online
