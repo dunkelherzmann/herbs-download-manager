@@ -44,7 +44,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   remove` unregisters it but leaves the folder: remove each junction with plain `rmdir` (no `/s`, and never PowerShell's
   `Remove-Item -Recurse` through one), then the empty folders (2026-12-05).
 - Windows: `powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1` builds the app and `hdm.exe`
-  into `dist\`, the portable zip and the installer (`-Test` makes a test copy's installer, with its own id, name and
+  into `dist\` and the installer (`-Test` makes a test copy's installer, with its own id, name and
   folder, which installs beside his app). Scripts are blocked on the Windows machine, so every `.ps1` runs with
   `-ExecutionPolicy Bypass`, which lifts the block for that one run without changing the system setting.
   Paths with "Herb's" in them don't survive `mc-exec windows '…'`: the apostrophe ends the shell's quoting and

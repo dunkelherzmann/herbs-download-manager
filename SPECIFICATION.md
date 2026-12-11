@@ -1027,7 +1027,7 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
 
 - **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
-  binary's archive, and the Windows zip and installed folder.
+  binary's archive, and the Windows installed folder.
 - **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
   were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
@@ -1648,7 +1648,7 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
   **Download** on the Flatpak). Later leaves a footer note "Version 0.2.40 is available" with **Update…** until the
   app quits; Skip This Version isn't offered again, but a later version is.
 - **Update** downloads this copy's own file from the release (`Herbs-Download-Manager-0.2.40-macOS.zip`, the
-  Windows `-Windows-Setup.exe` or `-Windows.zip`, `-Linux.flatpak`, or the portable Linux binary's
+  Windows `-Windows-Setup.exe`, `-Linux.flatpak`, or the portable Linux binary's
   `-Linux-<arch>.tar.gz`), shows its steps (Downloading "12.4 of 38.0 MB", Checking SHA-256, Replacing, Restarting)
   with **Cancel**, and checks it against both the SHA-256 GitHub publishes for the file and its line in the
   release's `SHA256SUMS.txt`: both must be there and agree. Otherwise the file is thrown away and an alert says why,
@@ -1661,15 +1661,19 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
   - the Mac app: the new `.app` (unpacked with `ditto`, its signature whole and its bundle id Herb's DM's) takes
     the old one's place, and the old one goes to the Trash;
   - Windows: an installed copy runs the new installer silently (asking for administrator rights only for an
-    all-users install); a portable `.exe` is swapped for the new one;
+    all-users install);
   - the portable Linux binary: the new programs from the archive (the app, `hdm` and `hdm-pages`) are swapped in.
   A new portable program is tried (`--self-check`) before the swap; the old copy is set aside and put back if the
-  swap fails, and the next start removes what was set aside. On Windows a file held for a moment (a virus scan of
-  the new copy) is tried again for up to 10 s before the swap counts as failed.
-- **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated) and a copy
-  in a folder the user can't write: the checked file goes to Downloads and "Herb's DM 0.2.40 was downloaded and
-  checked" says what to do ("Open it from Downloads to install it over this copy.", "Move the checked 0.2.40 from
-  Downloads to Applications, in place of this copy, and open it."), with **Show in Finder** (Show in Folder).
+  swap fails, and the next start removes what was set aside.
+- **Can't replace itself.** The Flatpak, a Mac copy opened from where the browser saved it (translocated), a Windows
+  copy the installer didn't install and a copy in a folder the user can't write: the checked file (on Windows the
+  `-Windows-Setup.exe`) goes to Downloads and "Herb's DM 0.2.40 was downloaded and checked" says what to do ("Open it
+  from Downloads to install it over this copy.", "Move the checked 0.2.40 from Downloads to Applications, in place of
+  this copy, and open it.", "Open the checked 0.2.40 installer from Downloads to install it, then use the installed
+  copy in place of this one."), with **Show in Finder** (Show in Folder).
+- Windows has only the installer: no portable zip is published (his words, 2026-12-11: "Moving forward I want all
+  Windows apps to be installable like HDM for windows and you can retire/delete the executable-only version from the
+  repos").
 - Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
 
 # Part III: Android only

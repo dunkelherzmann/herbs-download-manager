@@ -53,8 +53,8 @@ Provided as is.
 ## Notes for certification
 
 The extension works with the free Herb's Download Manager app, which must be installed and opened once (it
-registers itself with Edge): on Windows, `Herbs-Download-Manager-<version>-Windows.zip` from
-github.com/dunkelherzmann/herbs-download-manager/releases/latest; unzip it and run the app. To test: open any page with a direct file link
+registers itself with Edge): on Windows, `Herbs-Download-Manager-<version>-Windows-Setup.exe` from
+github.com/dunkelherzmann/herbs-download-manager/releases/latest; run it and open the app. To test: open any page with a direct file link
 (a .zip or .pdf), click it: the download appears in the app's window instead of Edge's. Open the extension's list
 on a page with a video to see its files with Download buttons. With the app not running, the list says "Herb's Download
 Manager isn't running." and Edge keeps its downloads.
