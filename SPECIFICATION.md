@@ -71,7 +71,7 @@ What both apps do. It is built once, in `core/`, `ffi/` and `extension/`, and ea
   all hosts share one list; the core's own texts (statuses, sizes, times, queue, scheduler, messages) come from it too,
   in the language the host picks (English when it picks none). English and Spanish (`es.json`, neutral Spanish with
   "tú") are built in; a text a language lacks shows in English. A translation of the exported English file is imported
-  after checks: it reads as JSON, has `language.code`, isn't English; texts whose `{…}` places differ from English's
+  after checks: it reads as JSON (else the alert says where and what, in plain words: "line 3, column 3: a comma or a closing } is missing"), has `language.code`, isn't English; texts whose `{…}` places differ from English's
   and keys the app doesn't have are left out and named in the message ("312 of 340 texts translated; the rest show in
   English"). It is kept in the data folder's `languages/` across updates and can be removed; one with a built-in
   code ("es") takes that one's place until removed. Tests fail when `es.json` lacks a key or a `{place}` differs, and
@@ -1297,7 +1297,7 @@ is kept".
 
 The desktop shows §9's settings (Part I) as one window, opened with ⌘, (Ctrl+, on Linux and Windows), with every row
 of its table, S16 (Monitor the clipboard) and S9's Show in Finder (Show in Folder) and Windows toast among them. It
-has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has seven pages, chosen in a centred row at its top, and is as tall as the page shown
+has no Site Logins window: a server's login is asked for when a download needs it (§9.1's Manage… is Android's). The window has seven pages, chosen in a centred row at its top, and is as tall as the page shown, and wider than usual only when a language's words need it
 (`design/desktop/pelican-features/settings-*.png`):
 
 - **General**: Open at login (S19, §1.1), S9, S16, and Check for updates (S20) with **Check Now** beside it and a line
