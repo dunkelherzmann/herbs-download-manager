@@ -1,12 +1,12 @@
-- [x] 2026-12-11: **A move to another drive killed midway left a cut file under the final name.** *Found in #414's review.* S31 and Move To… copy a file when a hard link can't move it (another drive, or one without links), and that copy went straight into a file with the final name, so a quit, a crash or a full disk midway left a damaged file that looked whole. The copy now goes into `<name>.hdpart` and takes the name only once it is whole and synced, never over a file that took the name meanwhile; the copy branch had no test and now has them. (#PR)
+- [x] 2026-12-11: **A move to another drive killed midway left a cut file under the final name.** *Found in #414's review.* S31 and Move To… copy a file when a hard link can't move it (another drive, or one without links), and that copy went straight into a file with the final name, so a quit, a crash or a full disk midway left a damaged file that looked whole. The copy now goes into `<name>.hdpart` and takes the name only once it is whole and synced, never over a file that took the name meanwhile; the copy branch had no test and now has them. (#418)
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] 2026-12-11: **On Linux, Move To… with a name that only changes case could replace another file.** *Found in #414's review.* Renaming `A.txt` to `a.txt` was always taken for the same file, as on the Mac and Windows, whose disks ignore case; on Linux both can exist, and the rename replaced `a.txt`. It is now a rename only when both names are really one file on the disk; otherwise the move refuses, as for any name in use. (#PR)
+- [x] 2026-12-11: **On Linux, Move To… with a name that only changes case could replace another file.** *Found in #414's review.* Renaming `A.txt` to `a.txt` was always taken for the same file, as on the Mac and Windows, whose disks ignore case; on Linux both can exist, and the rename replaced `a.txt`. It is now a rename only when both names are really one file on the disk; otherwise the move refuses, as for any name in use. (#418)
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [x] 2026-12-11: **A split archive's part that finished before S31 was on kept the set waiting.** *Found in #414's review.* A finished part whose category folder was elsewhere counted as about to move there, so later parts kept beside it (their folder chosen in New Download) said "Waiting for part 1" forever. Only a part whose move hasn't run yet is waited for now. (#PR)
+- [x] 2026-12-11: **A split archive's part that finished before S31 was on kept the set waiting.** *Found in #414's review.* A finished part whose category folder was elsewhere counted as about to move there, so later parts kept beside it (their folder chosen in New Download) said "Waiting for part 1" forever. Only a part whose move hasn't run yet is waited for now. (#418)
   - [x] Mac
   - [x] Linux
   - [x] Windows
