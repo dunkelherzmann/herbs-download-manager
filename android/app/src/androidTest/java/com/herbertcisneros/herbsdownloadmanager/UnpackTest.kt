@@ -1,5 +1,6 @@
 package com.herbertcisneros.herbsdownloadmanager
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -49,12 +50,20 @@ class UnpackTest : Base() {
         File(dir, "unpack-$name-$shotsMode.png").outputStream().use {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
+        // Beside it each control's role, label, place and size, for the design check's spacing and targets.
+        val list = (1..10).firstNotNullOfOrNull { runCatching { controlsOnScreen(rule, ctx.resources.displayMetrics.density) }.getOrElse { Thread.sleep(300); null } }
+        list?.let { File(dir, "unpack-$name-$shotsMode.controls.json").writeText(it) }
     }
-    /** A picture as the screen is, and with `large` one more at font scale 1.3. */
-    private fun picture(name: String, large: Boolean = false) {
+    /**
+     * A picture as the screen is, and with `large` one more at font scale 1.3. `ready` runs before each (bringing the
+     * pictured part into sight, or opening again a menu the font change closed).
+     */
+    private fun picture(name: String, large: Boolean = false, ready: () -> Unit = {}) {
         if (shotsMode == null) return
+        ready()
         save(name)
-        if (large) fontScale(1.3f) { save("$name-large") }
+        if (large) fontScale(1.3f) { ready(); save("$name-large") }
+        ready()
     }
 
     @Test fun unpackFromTheMenuAndInfoSaysWhereItWent() {
@@ -65,7 +74,7 @@ class UnpackTest : Base() {
         assertFalse(File(dl, "Album").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor("Zip · not unpacked")
-        picture("info-not-unpacked", large = true)
+        picture("info-not-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         rule.runOnUiThread { Ui.last!!.back() }
         // Unpack sits under Open file in the long-press menu.
         rule.onNodeWithText("album.zip").performTouchInput { longClick() }
@@ -76,12 +85,11 @@ class UnpackTest : Base() {
         picture("menu")
         button("Unpack").performClick()
         waitFor("unpacked into Album", 60)
-        picture("row-unpacked", large = true)
         assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
         assertTrue("the archive stays (S28's default)", File(dl, "album.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor("Unpacked into Album")
-        picture("info-unpacked", large = true)
+        picture("info-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         assertTrue(rule.onAllNodes(hasTestTag("unpack-button")).fetchSemanticsNodes().isEmpty())
     }
 
@@ -96,18 +104,21 @@ class UnpackTest : Base() {
         waitUntil { model.settings.value.unpackOn }
         rule.onNodeWithTag("then-archive").inSight().performClick()
         waitFor("Herb's DM's own trash")
-        picture("settings-then-archive", large = true)
-        // A font scale change (the large picture) rebuilds the screen and closes the menu.
-        if (rule.onAllNodes(hasText("Goes to the trash") and hasClickAction()).fetchSemanticsNodes().isEmpty())
-            rule.onNodeWithTag("then-archive").inSight().performClick()
+        // A font scale change (the large picture) rebuilds the screen and closes the menu: it is opened again.
+        picture("settings-then-archive", large = true) {
+            if (rule.onAllNodes(hasText("Goes to the trash") and hasClickAction()).fetchSemanticsNodes().isEmpty()) {
+                rule.onNodeWithTag("then-archive").inSight().performClick()
+                waitFor("Herb's DM's own trash")
+            }
+        }
         button("Goes to the trash").performClick()
         waitUntil { model.settings.value.unpackTrash }
-        rule.onNodeWithTag("then-archive").inSight()
-        picture("settings-files", large = true)
+        picture("settings-files", large = true) { rule.onNodeWithTag("then-archive").inSight() }
         rule.runOnUiThread { Ui.last!!.back() }
 
         val id = addDirect("$L/album.zip")
         waitFor("unpacked into Album", 60)
+        picture("row-unpacked", large = true)
         assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
         waitUntil { !File(dl, "album.zip").exists() }
         assertTrue(model.rows.value.single { it.id == id }.unpacked!!.endsWith("/Album"))
@@ -122,6 +133,8 @@ class UnpackTest : Base() {
         rule.onNodeWithTag("archive-password-field").performTextInput("wrong")
         button("Unpack").performClick()
         waitFor("Wrong password: 2 tries left", 60)
+        // What was typed stays, to correct: Unpack stays on.
+        button("Unpack").assertIsEnabled()
         picture("password-wrong")
         // Skip leaves it packed, its row no longer red.
         button("Skip").performClick()

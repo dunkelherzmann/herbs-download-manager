@@ -46,19 +46,26 @@ fun ArchivePassword(ui: Ui) {
     androidx.compose.runtime.LaunchedEffect(rows) {
         ui.unpackedByHand.removeAll { id -> rows.none { it.id == id && it.status.isFinished } }
     }
+    // What was typed stays through a wrong try (the box comes back with it, to correct), kept here since the ask
+    // goes while the password is tried; another archive's ask starts empty.
+    var typed by remember { mutableStateOf(0uL to "") }
+    // An archive's password isn't a login: no password manager is asked to save it.
+    val autofill = androidx.compose.ui.platform.LocalAutofillManager.current
     val ask = asks.firstOrNull() ?: return
+    val password = if (typed.first == ask.id) typed.second else ""
     val byHand = ask.id in ui.unpackedByHand
     androidx.compose.runtime.key(ask.id, ask.triesLeft) {
-        PasswordBox(ask, byHand, onLeave = {
+        PasswordBox(ask, byHand, password, { typed = ask.id to it }, onLeave = {
+            autofill?.cancel()
+            typed = 0uL to ""
             ui.unpackedByHand.remove(ask.id)
             ui.model.answerPassword(ask.id, null)
-        }) { password -> ui.model.answerPassword(ask.id, password) }
+        }) { password -> autofill?.cancel(); ui.model.answerPassword(ask.id, password) }
     }
 }
 
 @Composable
-private fun PasswordBox(ask: PasswordAsk, byHand: Boolean, onLeave: () -> Unit, unpack: (String) -> Unit) {
-    var password by remember { mutableStateOf("") }
+private fun PasswordBox(ask: PasswordAsk, byHand: Boolean, password: String, onPassword: (String) -> Unit, onLeave: () -> Unit, unpack: (String) -> Unit) {
     TopAlertDialog(
         onDismissRequest = onLeave,
         modifier = Modifier.testTag("archive-password"),
@@ -74,8 +81,8 @@ private fun PasswordBox(ask: PasswordAsk, byHand: Boolean, onLeave: () -> Unit, 
                     )
                     Text(t(if (byHand) "unpackUi.passwordBodyAsked" else "unpackUi.passwordBody"), Modifier.padding(bottom = 8.dp))
                 }
-                PasswordField(password, { password = it }, t("unpackUi.password"), Modifier.testTag("archive-password-field"),
-                    error = if (ask.wrong) tn("unpackUi.wrong", ask.triesLeft.toLong()) else null)
+                PasswordField(password, onPassword, t("unpackUi.password"), Modifier.testTag("archive-password-field"),
+                    error = if (ask.wrong) tn("unpackUi.wrong", ask.triesLeft.toLong()) else null, login = false)
             }
         },
         // Skip (or Cancel) on the left, Unpack the default.

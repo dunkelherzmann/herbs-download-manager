@@ -257,7 +257,7 @@ fun SettingsScreen(ui: Ui) {
         onDismissRequest = { thenArchive = false }, title = { Text(t("unpackUi.then")) },
         text = {
             Column {
-                Choice(t("unpackUi.stays"), null, !s.unpackTrash) { thenArchive = false; set { copy(unpackTrash = false) } }
+                Choice(t("unpackUi.stays"), t("unpackUi.staysLine"), !s.unpackTrash) { thenArchive = false; set { copy(unpackTrash = false) } }
                 Choice(t("unpackUi.toTrash"), t("unpackUi.toTrashLine"), s.unpackTrash) { thenArchive = false; set { copy(unpackTrash = true) } }
             }
         },

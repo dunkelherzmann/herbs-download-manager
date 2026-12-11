@@ -481,12 +481,13 @@ fun UserNameField(value: String, onValue: (String) -> Unit, modifier: Modifier =
 
 /** A password field with the eye that shows what's typed, which the phone's password manager fills. */
 @Composable
-fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null) {
+/** A password field; [login] false (an archive's password) keeps password managers from offering to save it. */
+fun PasswordField(value: String, onValue: (String) -> Unit, label: String, modifier: Modifier = Modifier, error: String? = null, login: Boolean = true) {
     var shown by remember { mutableStateOf(false) }
     OutlinedTextField(
         value, onValue, label = { FieldLabel(label) }, singleLine = true,
         isError = error != null, supportingText = error?.let { { Text(it) } },
-        modifier = modifier.fillMaxWidth().semantics { contentType = androidx.compose.ui.autofill.ContentType.Password },
+        modifier = modifier.fillMaxWidth().then(if (login) Modifier.semantics { contentType = androidx.compose.ui.autofill.ContentType.Password } else Modifier),
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             TipButton(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, t("browse.prompt.showPassword.label"), t("browse.prompt.showPassword.tip")) { shown = !shown }
