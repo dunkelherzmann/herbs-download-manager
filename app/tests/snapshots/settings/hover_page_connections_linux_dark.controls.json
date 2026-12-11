@@ -7,7 +7,7 @@
 {"role": "Tab", "label": "Streamed Video", "x": 470.1, "y": 18.0, "w": 130.2, "h": 26.0},
 {"role": "Tab", "label": "Browser", "x": 602.3, "y": 18.0, "w": 76.9, "h": 26.0},
 {"role": "Tab", "label": "Torrents", "x": 681.2, "y": 18.0, "w": 77.4, "h": 26.0},
-{"role": "Label", "label": "Connections per download and per server, the speed limit, retries and server limits", "x": 301.0, "y": 55.0, "w": 299.3, "h": 33.0},
+{"role": "Label", "label": "Connections per download and per server, the speed limit, retries, server limits, secure DNS and aria2 compatibility", "x": 301.0, "y": 55.0, "w": 299.3, "h": 49.5},
 {"role": "CheckBox", "label": "Open at login", "x": 204.0, "y": 78.0, "w": 105.9, "h": 22.0},
 {"role": "Label", "label": "Start:", "x": 162.0, "y": 80.8, "w": 34.0, "h": 16.5},
 {"role": "TextRun", "label": "Start:", "x": 162.0, "y": 80.8, "w": 33.9, "h": 16.5},
