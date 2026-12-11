@@ -104,6 +104,8 @@ def record(sha, result, fails, path=None):
         data = json.load(open(path))
     except (OSError, ValueError):
         data = {}
+    if result == "error" and (data.get(NAME) or {}).get("result") == "failed":
+        return   # a run that tested nothing proves nothing: the failure stays until a pass
     data[NAME] = {"sha": sha, "result": result, "fails": fails, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
     with os.fdopen(fd, "w") as fh:
@@ -165,6 +167,8 @@ def test():
         record("abc", "failed", ["A.b"], p)
         data = json.load(open(p))
         ok(data["other"] == {"result": "passed"} and data[NAME]["result"] == "failed", "the record keeps other repos")
+        record("ghi", "error", [], p)
+        ok(json.load(open(p))[NAME]["sha"] == "abc", "an error keeps an earlier failure")
         record("def", "passed", [], p)
         ok(json.load(open(p))[NAME]["sha"] == "def", "a later run replaces it")
     print("main-android.py: all tests passed" if not bad else f"main-android.py: {bad} failed")
