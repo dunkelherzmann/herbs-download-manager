@@ -574,14 +574,15 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.any { it.status.isFinished } }
         waitFor("Finished 1")
         rule.onNodeWithText("All 2").assertIsDisplayed()
-        rule.onNodeWithText("Finished 1").performClick()
+        // The Category chip leads the row, so Finished may start out of sight: scrolled to, as by hand.
+        rule.onNodeWithText("Finished 1").inSight().performClick()
         rule.onNodeWithText("test.bin").assertDoesNotExist()
         rule.onNodeWithText("small.bin").assertIsDisplayed()
         relaunch()
         rule.onNodeWithText("Finished 1").assertIsSelected()
         assertEquals(Filter.FINISHED, model.filter.value)
-        rule.onNodeWithText("Unfinished 1").performClick()
-        rule.onNodeWithText("Downloading 0").performClick()
+        rule.onNodeWithText("Unfinished 1").inSight().performClick()
+        rule.onNodeWithText("Downloading 0").inSight().performClick()
         rule.onNodeWithText("Nothing here").assertIsDisplayed()
     }
 
@@ -607,7 +608,9 @@ class MainScreenTest : Base() {
         fontScale(2f) {
             narrowPhone {
                 waitFor("All 0")
-                rule.onNodeWithText("Downloading 0").performTouchInput { swipeLeft() }
+                // Swiped where the row is in sight (the Category chip pushes Downloading past the edge), twice so
+                // All is pushed partly out.
+                repeat(2) { rule.onNodeWithText("All 0").performTouchInput { swipeLeft() }; rule.waitForIdle() }
                 rule.waitForIdle()
                 Thread.sleep(1000)
                 rule.waitForIdle()

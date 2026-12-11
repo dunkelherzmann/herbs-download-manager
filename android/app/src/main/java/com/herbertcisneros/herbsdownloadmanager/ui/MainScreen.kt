@@ -76,6 +76,17 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.material.icons.filled.ArrowDropDown
+import com.herbertcisneros.herbsdownloadmanager.core.categoryName
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -150,7 +161,13 @@ fun MainScreen(ui: Ui) {
     BackHandler(enabled = searchOpen && !selecting) { closeSearch() }
 
     val matching = if (searchOpen && search.isNotEmpty()) rows.filter { com.herbertcisneros.herbsdownloadmanager.core.searchMatches(it, search) } else rows
-    val shown = matching.filter { filterMatches(filter, it.status) }
+    // The Category chip (P7–P9): only the category picked, and the status chips count inside it.
+    val categories by model.categories.collectAsState()
+    val pickedCategory by model.category.collectAsState()
+    val category = pickedCategory?.takeIf { k -> k == "other" || categories.list.any { it.key == k } }
+    var categorySheet by remember { mutableStateOf(false) }
+    val inCategory = if (category == null) matching else matching.filter { it.category == category }
+    val shown = inCategory.filter { filterMatches(filter, it.status) }
     val running by model.queueRunning.collectAsState()
     val queueText by model.queueText.collectAsState()
     val active = rows.filter { it.status.isRunning }
@@ -187,7 +204,7 @@ fun MainScreen(ui: Ui) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
-            Chips(matching, filter) { model.setFilter(it) }
+            Chips(inCategory, filter, lead = { CategoryChip(category) { categorySheet = true } }) { model.setFilter(it) }
             if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty(), wide = thumbnailsOn) { ui.selectAllShown() }
             VpnNote(ui)
             // "2 of 12 downloads hold “ubuntu”" under the rows (search.png); "0 of 1 download holds …" for a list of one.
@@ -228,6 +245,56 @@ fun MainScreen(ui: Ui) {
         }
     }
     DamagedMessage(ui)
+    if (categorySheet) CategorySheet(ui, matching, category) { categorySheet = false }
+}
+
+/** Category ▾ (P7), the row's first chip: the category picked, tinted, or "Category" for all of them. */
+@Composable
+private fun CategoryChip(category: String?, onClick: () -> Unit) {
+    val name = category?.let { categoryName(it) }
+    val said = t("gd3Ui.categoryChip.said", "category" to (name ?: t("gd3Ui.allCategories")))
+    FilterChip(
+        selected = category != null, onClick = onClick,
+        label = { Text(name ?: t("gd3Ui.category")) },
+        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+        modifier = Modifier.testTag("category-chip").clearAndSetSemantics { contentDescription = said; role = Role.DropdownList },
+    )
+}
+
+/**
+ * The Category sheet (P8): All categories, the six, one's own A to Z and Other, each with its count (empty ones
+ * dimmed), then Edit categories…, which opens Settings ▸ Categories.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategorySheet(ui: Ui, rows: List<DownloadRow>, picked: String?, onClose: () -> Unit) {
+    val categories by ui.model.categories.collectAsState()
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(t("gd3Ui.category"), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
+            @Composable fun choice(key: String?, name: String, n: Int) {
+                val color = if (n == 0) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    leadingContent = { RadioButton(selected = key == picked, onClick = null) },
+                    headlineContent = { Text(name, color = color) },
+                    trailingContent = { Text("$n", color = color, style = MaterialTheme.typography.bodyMedium) },
+                    modifier = Modifier.testTag("category:${key ?: "all"}")
+                        .selectable(selected = key == picked, role = Role.RadioButton) { ui.model.setCategory(key); onClose() },
+                )
+            }
+            choice(null, t("gd3Ui.allCategories"), rows.size)
+            for (c in categories.list) choice(c.key, c.name, rows.count { it.category == c.key })
+            choice("other", categoryName("other"), rows.count { it.category == "other" })
+            HorizontalDivider()
+            ListItem(
+                colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                headlineContent = { Text(t("gd3Ui.editCategories")) },
+                modifier = Modifier.testTag("edit-categories").clickable { onClose(); ui.go(Screen.Categories) },
+            )
+            Spacer(Modifier.navigationBarsPadding())
+        }
+    }
 }
 
 /**
@@ -339,7 +406,7 @@ fun FieldPill(
  * is left alone.
  */
 @Composable
-private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) -> Unit) {
+private fun Chips(rows: List<DownloadRow>, chosen: Filter, lead: @Composable () -> Unit = {}, onChoose: (Filter) -> Unit) {
     val scroll = rememberScrollState()
     val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
     val rtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -369,6 +436,7 @@ private fun Chips(rows: List<DownloadRow>, chosen: Filter, onChoose: (Filter) ->
             .horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        lead()
         for (f in Filter.entries) {
             val n = rows.count { filterMatches(f, it.status) }
             FilterChip(
