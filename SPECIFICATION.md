@@ -110,8 +110,10 @@ being written out and named), Paused 47%, Finished, Failed (reason).
 **Rename…** and **Move To…** work on one finished download whose file is on disk.
 Rename asks for the new name, with the part before the extension selected; Move To asks
 for a folder, and the file keeps its name. The download stays in the list with its new name and folder. An existing
-file is never replaced: the app says "A file named “x” is already there". A move to another drive copies the file,
-checks the copy's size and only then removes the original.
+file is never replaced: the app says "A file named “x” is already there"; a name that differs only in case is the
+same file only on a disk that ignores case (the Mac's, Windows'), so on Linux it is another file and isn't replaced. A
+move to another drive copies the file into its `.hdpart`, checks the copy's size, gives it its name and only then
+removes the original, so a move cut short never leaves a damaged file under the name.
 
 **Description…** works on one download, finished or not: it asks for a line of text,
 shown with the download and found by the search (§2). Line breaks become spaces; a blank description removes it.

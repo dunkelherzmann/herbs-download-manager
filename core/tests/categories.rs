@@ -266,6 +266,31 @@ fn an_archive_moves_first_and_unpacks_in_its_categorys_folder() {
 }
 
 #[test]
+fn a_part_that_finished_before_s31_was_on_doesnt_keep_the_set_waiting() {
+    // Part 1 finishes with S31 off and stays in Downloads; S31 goes on, and parts 2 and 3 are kept there by their
+    // chosen folder. Part 1 never moves now, so the set unpacks in Downloads, not waiting for part 1 to "arrive".
+    let dir = common::Scratch::new("categories-unpack-before");
+    let fixture = |n: &str| std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/unpack").join(n)).unwrap();
+    let (p1, p2, p3) = (fixture("big.7z.001"), fixture("big.7z.002"), fixture("big.7z.003"));
+    let (_rt, s) = server(&[("big.7z.001", &p1), ("big.7z.002", &p2), ("big.7z.003", &p3)]);
+    let files = dir.join("Downloads");
+    let m = open(&dir, |c| c.move_finished = false);
+    let mut st = m.settings();
+    st.unpack.on = true;
+    m.set_settings(st);
+    let first = m.add(new(s.url("/big.7z.001"), &files));
+    at(&m, first, &files.join("big.7z.001"));
+    let mut st = m.settings();
+    st.categories.move_finished = true;
+    m.set_settings(st);
+    let two = m.add(NewDownload { stays: true, ..new(s.url("/big.7z.002"), &files) });
+    at(&m, two, &files.join("big.7z.002"));
+    let three = m.add(NewDownload { stays: true, ..new(s.url("/big.7z.003"), &files) });
+    at(&m, three, &files.join("big.7z.003"));
+    assert_eq!(unpacked(&m, three).parent(), Some(files.as_path()), "{:?}", row(&m, three).status_text);
+}
+
+#[test]
 fn a_chosen_folder_is_kept_and_a_blank_one_means_the_usual_folder() {
     let save_to = Path::new("/downloads");
     let chosen = Category { folder: Some("/elsewhere/Plans".into()), ..Category::own("Plans") };
