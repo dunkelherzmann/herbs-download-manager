@@ -146,13 +146,26 @@ fn each_tab_is_pictured_in_light_and_dark() {
         },
         |_| {},
     );
+    // The longest headers: a long proxy host, and the system's proxy (longer in Spanish).
+    both_from(
+        "reconnecting_long",
+        Tab::Info,
+        &mut results,
+        |fake| {
+            fake.0.lock().unwrap().proxy.insert(1, hd_core::http::DownloadProxy::Custom("http://proxy.corp.example.com:3128".into()));
+            fake.0.lock().unwrap().reconnecting.insert(1);
+        },
+        |_| {},
+    );
+    both_from("reconnecting_system", Tab::Info, &mut results, |fake| _ = fake.0.lock().unwrap().reconnecting.insert(1), |_| {});
     both_from(
         "connections_auto",
         Tab::Connections,
         &mut results,
         |fake| {
-            let next = hd_core::language::text_with("connections.ordinal.th", &[("n", "7")]);
-            let line = hd_core::language::text_with("connections.speedUp.stopped.other", &[("using", "6"), ("ceiling", "8"), ("next", &next)]);
+            // The sample's two connections: a third made it no faster.
+            let next = hd_core::language::text_with("connections.ordinal.rd", &[("n", "3")]);
+            let line = hd_core::language::text_with("connections.speedUp.stopped.other", &[("using", "2"), ("ceiling", "8"), ("next", &next)]);
             fake.0.lock().unwrap().speed_up.insert(1, line);
         },
         |h| {
