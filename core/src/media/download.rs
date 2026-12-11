@@ -13,6 +13,7 @@ use reqwest::Url;
 use super::hls::{self, Key, Playlist, Segment};
 use super::join::{Joiner, Written, decrypt_aes128};
 use super::JoinError;
+use crate::http::Route;
 use crate::limit::Limiter;
 use crate::transfer::{self, Control, Outcome, Progress};
 
@@ -35,6 +36,8 @@ pub struct StreamRequest {
     pub choice: super::StreamChoice,
     /// How the browser asked for it: its User-Agent and page, sent with every request (§13).
     pub dress: Option<transfer::Dress>,
+    /// Its own proxy (Part II §9.2): the client given goes through it.
+    pub proxy: crate::http::DownloadProxy,
 }
 
 /// The most pieces fetched at once: servers that stream rarely like more from one viewer.
@@ -174,6 +177,8 @@ enum Fetch {
 
 /// Downloads the stream into `req.folder/req.name`.
 pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Arc<Progress>, control: Control) -> Outcome {
+    // Every request of it goes through its own proxy (Part II §9.2).
+    let client = &Route::new(client, &req.proxy);
     let stop = control.begin();
     *progress.name.lock().unwrap() = Some(req.name.clone());
     if let Some(outcome) = transfer::stop_outcome(&stop) {
@@ -239,18 +244,18 @@ pub async fn download(client: &reqwest::Client, req: StreamRequest, progress: Ar
     Outcome::Failed(if sources.len() > 1 { crate::language::text_with("error.allSourcesFailed", &[("reason", &reason)]) } else { reason })
 }
 
-async fn text(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, String> {
+async fn text(client: &Route, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, String> {
     fetch_text(client, url, vault, dress).await.map_err(|(_, reason)| reason)
 }
 
 /// `text`, and on failure whether the reason may pass (§11.2): the network, or a busy server.
-async fn fetch_text(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, (bool, String)> {
+async fn fetch_text(client: &Route, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<String, (bool, String)> {
     // A manifest the browser extension found in a page, saved by the app (§15).
     if url.scheme() == "file" {
         let path = url.to_file_path().map_err(|_| (false, crate::language::text("error.notValidLink")))?;
         return std::fs::read_to_string(&path).map_err(|e| (false, crate::language::text_with("error.cantReadPath", &[("file", &path.display().to_string()), ("error", &e.to_string())])));
     }
-    let response = crate::http::send_matching(client, url, |c| transfer::signed_as(c.get(url.clone()), url, vault, dress))
+    let response = crate::http::send_via(client, &client.proxy, url, |c| transfer::signed_as(c.get(url.clone()), url, vault, dress))
         .await
         .map_err(|e| (true, transfer::error_text(&e)))?;
     let status = response.status();
@@ -274,6 +279,7 @@ pub struct Preview {
 /// Makes a stream's preview: the smallest picture's first piece, fetched with the sign-ins in `vault` (the
 /// browser's cookies), reduced to its first whole picture. Nothing is saved.
 pub async fn preview(client: &reqwest::Client, url: &str, vault: &crate::vault::Vault) -> Result<Preview, String> {
+    let client = &Route::new(client, &crate::http::DownloadProxy::System);
     let url = Url::parse(url).map_err(|_| crate::language::text("error.notValidLink"))?;
     let first = text(client, &url, vault, None).await?;
     let (pieces, seconds): (Vec<Segment>, Option<f64>) = if first.contains("<MPD") {
@@ -331,7 +337,7 @@ enum SubtitleSource {
 }
 
 /// Reads one language's subtitles: every WebVTT piece, its cues one after another.
-async fn fetch_subtitles(client: &reqwest::Client, language: &str, source: &SubtitleSource, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<super::subtitles::Subtitles, String> {
+async fn fetch_subtitles(client: &Route, language: &str, source: &SubtitleSource, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<super::subtitles::Subtitles, String> {
     let files = match source {
         SubtitleSource::File(u) => vec![u.clone()],
         SubtitleSource::Hls(list) => match hls::parse(&text(client, list, vault, dress).await?, list)? {
@@ -357,7 +363,7 @@ enum Track {
 }
 
 /// A DASH manifest's best video and its best sound, as pieces like HLS's (an init section, then MP4 fragments).
-async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only: bool, mp3: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
+async fn dash_tracks(client: &Route, url: &Url, text: &str, sound_only: bool, mp3: bool, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Track>, String> {
     let m = super::dash::parse(text, url)?;
     if m.live {
         return Err(crate::language::text("media.liveDash"));
@@ -381,7 +387,7 @@ async fn dash_tracks(client: &reqwest::Client, url: &Url, text: &str, sound_only
 
 /// A DASH quality's pieces. One file per quality (`SegmentBase`) is read through its index (`sidx`): each
 /// subsegment is a piece, after the init section.
-async fn dash_pieces(client: &reqwest::Client, rep: &super::dash::Representation, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Segment>, String> {
+async fn dash_pieces(client: &Route, rep: &super::dash::Representation, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<Segment>, String> {
     use super::dash::Addressing;
     // DASH ranges are inclusive (first-last); HLS's are (length, offset).
     let hls_range = |r: (u64, u64)| (r.1 - r.0 + 1, r.0);
@@ -415,7 +421,7 @@ async fn dash_pieces(client: &reqwest::Client, rep: &super::dash::Representation
 }
 
 /// A media playlist's pieces and whether it has ended (a live stream hasn't), after checking it can be downloaded.
-async fn media_playlist(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<(Vec<Segment>, bool), String> {
+async fn media_playlist(client: &Route, url: &Url, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<(Vec<Segment>, bool), String> {
     match hls::parse(&text(client, url, vault, dress).await?, url)? {
         Playlist::Media { segments, ended } => {
             if segments.iter().any(|s| matches!(s.key, Key::Protected(_))) {
@@ -438,7 +444,7 @@ async fn wait(seconds: f64, stop: &tokio::sync::watch::Receiver<u8>) {
     let _ = tokio::time::timeout(Duration::from_secs_f64(seconds.clamp(1.0, 10.0)), stop.changed()).await;
 }
 
-async fn run(client: &reqwest::Client, req: &StreamRequest, progress: &Arc<Progress>, stop: &tokio::sync::watch::Receiver<u8>) -> Result<Outcome, String> {
+async fn run(client: &Route, req: &StreamRequest, progress: &Arc<Progress>, stop: &tokio::sync::watch::Receiver<u8>) -> Result<Outcome, String> {
     let url = Url::parse(&req.url).map_err(|_| crate::language::text("error.notValidLink"))?;
     // The tracks: HLS playlists (the chosen quality and its sound, read again each round, for live streams), or a DASH manifest's best video and its
     // sound, whose pieces are known at once.
@@ -683,7 +689,7 @@ fn count_parts(parts: &Path) -> (usize, u64) {
 /// Fetches the pieces not already in the parts folder, several at once.
 #[allow(clippy::too_many_arguments)]
 async fn fetch_all(
-    client: &reqwest::Client,
+    client: &Route,
     req: &StreamRequest,
     progress: &Arc<Progress>,
     stop: &tokio::sync::watch::Receiver<u8>,
@@ -762,8 +768,8 @@ async fn fetch_all(
     }
 }
 
-async fn fetch_bytes(client: &reqwest::Client, url: &Url, range: Option<(u64, u64)>, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<u8>, String> {
-    let response = crate::http::send_matching(client, url, |c| {
+async fn fetch_bytes(client: &Route, url: &Url, range: Option<(u64, u64)>, vault: &crate::vault::Vault, dress: Option<&transfer::Dress>) -> Result<Vec<u8>, String> {
+    let response = crate::http::send_via(client, &client.proxy, url, |c| {
         let rb = transfer::signed_as(c.get(url.clone()), url, vault, dress);
         match range {
             Some((len, off)) => rb.header(reqwest::header::RANGE, format!("bytes={off}-{}", off + len.max(1) - 1)),
@@ -779,7 +785,7 @@ async fn fetch_bytes(client: &reqwest::Client, url: &Url, range: Option<(u64, u6
 }
 
 /// Fetches one piece into the parts folder (a temporary name, then its own), retrying like a download's source.
-async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamRequest, progress: &Progress, stop: &tokio::sync::watch::Receiver<u8>, parts: &Path) -> Fetch {
+async fn fetch_piece(client: &Route, piece: &Piece, req: &StreamRequest, progress: &Progress, stop: &tokio::sync::watch::Receiver<u8>, parts: &Path) -> Fetch {
     let mut tries = 0;
     loop {
         if let Some(outcome) = transfer::stop_outcome(stop) {
@@ -794,7 +800,7 @@ async fn fetch_piece(client: &reqwest::Client, piece: &Piece, req: &StreamReques
                     None => rb,
                 }
             };
-            let mut response = tokio::time::timeout(Duration::from_secs(30), crate::http::send_matching(client, &piece.url, build))
+            let mut response = tokio::time::timeout(Duration::from_secs(30), crate::http::send_via(client, &client.proxy, &piece.url, build))
                 .await
                 .map_err(|_| (true, crate::language::text("error.noAnswer")))?
                 .map_err(|e| (true, transfer::error_text(&e)))?;

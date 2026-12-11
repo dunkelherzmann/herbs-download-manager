@@ -122,6 +122,9 @@ pub struct Entry {
     /// The folder it was saved in before S31 moved it into its category's folder (§21).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_in: Option<PathBuf>,
+    /// Its own proxy, for it and its mirrors (Part II §9.2): the system's unless set on the Options tab.
+    #[serde(default, skip_serializing_if = "crate::http::DownloadProxy::is_system")]
+    pub proxy: crate::http::DownloadProxy,
 }
 
 /// The round of retries the queue waits for (§11.2): "retry 2 of 3 in 4:12" for 2 of the 3 failed.
@@ -361,6 +364,8 @@ struct Running {
     meter: Mutex<Meter>,
     /// The download's own speed limit; changing it takes effect at once.
     limiter: Arc<Limiter>,
+    /// Started again for a new proxy: the status says it reconnects until a connection receives (§9.2).
+    reconnecting: std::sync::atomic::AtomicBool,
 }
 
 /// Speed over the last few seconds, smoothed so the number doesn't jump with every packet.
@@ -373,6 +378,8 @@ struct Meter {
 struct Slot {
     entry: Entry,
     running: Option<Arc<Running>>,
+    /// Its proxy changed while it ran: it reconnects through the new one and says so until data comes (§9.2).
+    reconnect: bool,
 }
 
 struct Inner {
@@ -544,7 +551,7 @@ impl Manager {
                         entry.downloaded = state.segments.iter().map(|g| g.pos - g.start).sum();
                     }
                 }
-                Slot { entry, running: None }
+                Slot { entry, running: None, reconnect: false }
             })
             .collect();
         let queue = std::fs::read(dir.join("queue.json"))
@@ -883,8 +890,10 @@ impl Manager {
                     zip: new.zip,
                     stays: new.stays,
                     saved_in: None,
+                    proxy: Default::default(),
                 },
                 running: None,
+                reconnect: false,
             });
             id
         };
@@ -935,6 +944,7 @@ impl Manager {
                 learned: self.inner.learned.clone(),
                 vault: self.inner.vault.clone(),
                 dress: e.dress.clone(),
+                proxy: e.proxy.clone(),
             };
             let stream = e.stream.then(|| crate::media::download::StreamRequest {
                 url: e.url.clone(),
@@ -947,6 +957,7 @@ impl Manager {
                 vault: self.inner.vault.clone(),
                 choice: e.choice.clone().unwrap_or_default(),
                 dress: e.dress.clone(),
+                proxy: e.proxy.clone(),
             });
             // A whole file's format, applied once it's downloaded.
             let format = e.choice.clone().filter(|c| !e.stream && (c.mkv || c.sound_only));
@@ -962,6 +973,7 @@ impl Manager {
                 progress,
                 meter: Mutex::new(Meter { at: Instant::now(), bytes: e.downloaded, speed: 0.0 }),
                 limiter,
+                reconnecting: std::sync::atomic::AtomicBool::new(std::mem::take(&mut slot.reconnect)),
             });
             // A zip's picks go to the smaller zip under the zip's own name, beside where its folder will be.
             let zip = e.zip.clone().zip(e.name.clone()).map(|(pick, name)| (pick, e.folder.join(name)));
@@ -972,7 +984,8 @@ impl Manager {
         };
         let this = Manager { _runtime: None, ..self.clone() };
         let tuning = self.inner.tuning.clone();
-        let client = self.client.clone();
+        // Through its own proxy, when it has one (§9.2).
+        let client = if req.proxy.is_system() { self.client.clone() } else { crate::http::client_for(&req.proxy) };
         if is_torrent {
             self.handle.spawn(async move {
                 let outcome = this.run_torrent(id, running.clone()).await;
@@ -1088,6 +1101,8 @@ impl Manager {
                 return; // removed, or started again
             }
             slot.running = None;
+            // A new proxy's reconnect goes on; any other end leaves it.
+            slot.reconnect &= paused && running.go_on.load(Ordering::SeqCst);
             let e = &mut slot.entry;
             e.downloaded = running.progress.downloaded.load(Ordering::SeqCst);
             e.size = running.progress.size().or(e.size);
@@ -1248,8 +1263,9 @@ impl Manager {
 
     /// Pauses these downloads, keeping what's downloaded.
     pub fn pause(&self, ids: &[u64]) {
-        let slots = self.inner.slots.lock().unwrap();
-        for slot in slots.iter().filter(|s| ids.contains(&s.entry.id)) {
+        let mut slots = self.inner.slots.lock().unwrap();
+        for slot in slots.iter_mut().filter(|s| ids.contains(&s.entry.id)) {
+            slot.reconnect = false;
             if let Some(r) = &slot.running {
                 r.go_on.store(false, Ordering::SeqCst);
                 r.control.pause();
@@ -1450,8 +1466,10 @@ impl Manager {
                     zip: None,
                     stays: false,
                     saved_in: None,
+                    proxy: Default::default(),
                 },
                 running: None,
+                reconnect: false,
             });
             token
         };
@@ -1577,8 +1595,10 @@ impl Manager {
                     zip: None,
                     stays: new.stays,
                     saved_in: None,
+                    proxy: Default::default(),
                 },
                 running: None,
+                reconnect: false,
             });
             id
         };
@@ -1913,6 +1933,28 @@ impl Manager {
         self.set_torrent_limit(id, limit);
     }
 
+    /// A download's own proxy (the Options tab, Part II §9.2), for it and its mirrors. Changed while it runs, it closes
+    /// its connections and reconnects through the new one, going on from where it was; the status says so meanwhile.
+    /// A torrent keeps the system's (its engine has one proxy for all), and one finishing isn't stopped for it.
+    pub fn set_proxy(&self, id: u64, proxy: crate::http::DownloadProxy) {
+        {
+            let mut slots = self.inner.slots.lock().unwrap();
+            let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id) else { return };
+            if slot.entry.torrent.is_some() || slot.entry.proxy == proxy {
+                return;
+            }
+            slot.entry.proxy = proxy;
+            if let Some(r) = &slot.running
+                && !r.progress.finishing.load(Ordering::SeqCst)
+            {
+                slot.reconnect = true;
+                r.go_on.store(true, Ordering::SeqCst);
+                r.control.pause();
+            }
+        }
+        self.save();
+    }
+
     fn set_queue(&self, change: impl FnOnce(&mut Queue)) {
         let q = {
             let mut q = self.inner.queue.lock().unwrap();
@@ -2204,6 +2246,46 @@ impl Manager {
     }
 }
 
+/// Whether it reconnects for a new proxy now: from the change until a connection of its new run receives.
+fn reconnecting(slot: &Slot) -> bool {
+    if slot.reconnect {
+        return true;
+    }
+    let Some(r) = slot.running.as_ref().filter(|r| r.reconnecting.load(Ordering::SeqCst)) else { return false };
+    if r.progress.active.load(Ordering::SeqCst) > 0 {
+        r.reconnecting.store(false, Ordering::SeqCst);
+        return false;
+    }
+    true
+}
+
+/// Auto speed-up's line on the Connections tab (§8), while it decides the number: "6 of 32 connections in use: a 7th
+/// made it no faster". None once the number was set by hand, where it doesn't apply, or at the ceiling.
+fn speed_up_text(p: &transfer::Progress) -> Option<String> {
+    let (using, ceiling) = (p.using.load(Ordering::SeqCst) as u64, p.allowed.load(Ordering::SeqCst) as u64);
+    let (u, c) = (using.to_string(), ceiling.to_string());
+    match p.speed_up.load(Ordering::SeqCst) {
+        transfer::SPEED_UP_ADDING => Some(crate::language::plural("connections.speedUp.adding", ceiling, &[("using", &u), ("ceiling", &c)])),
+        transfer::SPEED_UP_DONE if using > 0 && using < ceiling => {
+            let next = ordinal(using + 1);
+            Some(crate::language::plural("connections.speedUp.stopped", ceiling, &[("using", &u), ("ceiling", &c), ("next", &next)]))
+        }
+        _ => None,
+    }
+}
+
+/// 7 → "7th" (English), "7.ª" (Spanish).
+fn ordinal(n: u64) -> String {
+    let key = match (n % 100, n % 10) {
+        (11..=13, _) => "connections.ordinal.th",
+        (_, 1) => "connections.ordinal.st",
+        (_, 2) => "connections.ordinal.nd",
+        (_, 3) => "connections.ordinal.rd",
+        _ => "connections.ordinal.th",
+    };
+    crate::language::text_with(key, &[("n", &n.to_string())])
+}
+
 fn row(slot: &Slot, categories: &crate::categories::Categories) -> Row {
     let e = &slot.entry;
     let mut status = e.status.clone();
@@ -2275,6 +2357,12 @@ fn row(slot: &Slot, categories: &crate::categories::Categories) -> Row {
         Some(pick) => crate::language::plural("zip.picked", pick.files as u64, &[("name", &name)]),
         None => name,
     };
+    // A new proxy's reconnect says so, through the gap between its runs too (§9.2).
+    let reconnecting = reconnecting(slot);
+    let status_text = if reconnecting { e.proxy.reconnecting_text() } else { format::status_text(&status, fraction) };
+    if reconnecting && status == Status::Paused {
+        status = Status::Connecting;
+    }
     let running = slot.running.is_some();
     let used = e.used_sources.unwrap_or(if e.status == Status::Finished { 1 } else { 0 });
     let (connections_text, connections_sort) = if running {
@@ -2288,7 +2376,7 @@ fn row(slot: &Slot, categories: &crate::categories::Categories) -> Row {
         id: e.id,
         kind,
         category,
-        status_text: format::status_text(&status, fraction),
+        status_text,
         status,
         name,
         downloaded,
@@ -2441,6 +2529,12 @@ pub struct Detail {
     pub checksum: Option<crate::checksum::Checksum>,
     /// "SHA-256 matches (f.bin.sha256)", or a finished file's mismatch.
     pub verified: Option<String>,
+    /// Its own proxy (the Options tab, Part II §9.2).
+    pub proxy: crate::http::DownloadProxy,
+    /// It reconnects through a new proxy: the header shows `row.status_text` with a spinner.
+    pub reconnecting: bool,
+    /// Auto speed-up's line, while it decides the number (§8): "6 of 32 connections in use: a 7th made it no faster".
+    pub speed_up: Option<String>,
 }
 
 impl Manager {
@@ -2483,6 +2577,9 @@ impl Manager {
                 speed_limit: slot.entry.speed_limit,
                 checksum: slot.entry.checksum.clone(),
                 verified: slot.entry.verified.clone(),
+                proxy: slot.entry.proxy.clone(),
+                reconnecting: reconnecting(slot),
+                speed_up: speed_up_text(p),
             });
         }
         let state = ResumeState::load(&self.state_file(id)).ok();
@@ -2499,6 +2596,9 @@ impl Manager {
             speed_limit: slot.entry.speed_limit,
             checksum: slot.entry.checksum.clone(),
             verified: slot.entry.verified.clone(),
+            proxy: slot.entry.proxy.clone(),
+            reconnecting: reconnecting(slot),
+            speed_up: None,
         })
     }
 

@@ -187,7 +187,7 @@ pub fn detail_of(row: Row, segments: Vec<hd_core::segments::Segment>, speed_limi
     // The count above the list is the list's own length.
     let mut row = row;
     row.active_connections = connections.len() as u32;
-    hd_core::manager::Detail { row, segments, connections, sources, speed_limit, checksum, verified: None }
+    hd_core::manager::Detail { row, segments, connections, sources, speed_limit, checksum, verified: None, proxy: Default::default(), reconnecting: false, speed_up: None }
 }
 
 /// A fake engine over a shared list; the test keeps a handle to look at it.
