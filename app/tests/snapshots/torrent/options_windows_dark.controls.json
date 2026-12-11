@@ -18,7 +18,7 @@
 {"role": "Label", "label": "Speed limit:", "x": 68.5, "y": 159.0, "w": 74.5, "h": 16.5},
 {"role": "TextRun", "label": "Speed limit:", "x": 68.5, "y": 159.0, "w": 74.4, "h": 16.5},
 {"role": "TextRun", "label": "500", "x": 234.6, "y": 159.0, "w": 25.0, "h": 16.5},
-{"role": "Label", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 190.5, "w": 481.8, "h": 33.0},
-{"role": "TextRun", "label": "No checksum to set: every piece is checked against the torrent's hash as it ", "x": 153.0, "y": 190.5, "w": 481.8, "h": 16.5},
-{"role": "TextRun", "label": "arrives", "x": 153.0, "y": 207.0, "w": 43.6, "h": 16.5}
+{"role": "Label", "label": "No checksum to set: every piece is checked against the torrent's hash as it arrives", "x": 153.0, "y": 250.5, "w": 481.8, "h": 33.0},
+{"role": "TextRun", "label": "No checksum to set: every piece is checked against the torrent's hash as it ", "x": 153.0, "y": 250.5, "w": 481.8, "h": 16.5},
+{"role": "TextRun", "label": "arrives", "x": 153.0, "y": 267.0, "w": 43.6, "h": 16.5}
 ]

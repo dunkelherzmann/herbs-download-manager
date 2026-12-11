@@ -48,13 +48,13 @@
 {"role": "Label", "label": "12 of 14 files · 3.7 GB", "x": 120.0, "y": 418.8, "w": 132.5, "h": 16.5},
 {"role": "TextRun", "label": "12 of 14 files · 3.7 GB", "x": 120.0, "y": 418.8, "w": 132.5, "h": 16.5},
 {"role": "Button", "label": "Choose…", "x": 496.0, "y": 456.0, "w": 84.0, "h": 28.0},
-{"role": "Label", "label": "~/Downloads\\Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.2, "h": 16.5},
-{"role": "TextRun", "label": "~/Downloads\\Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.2, "h": 16.5},
+{"role": "Label", "label": "~/Downloads/Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.8, "h": 16.5},
+{"role": "TextRun", "label": "~/Downloads/Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.8, "h": 16.5},
 {"role": "Label", "label": "Save to:", "x": 61.0, "y": 462.8, "w": 51.0, "h": 16.5},
 {"role": "TextRun", "label": "Save to:", "x": 61.0, "y": 462.8, "w": 50.9, "h": 16.5},
 {"role": "Label", "label": "A folder named after the torrent, in the folder downloads are saved to", "x": 120.0, "y": 490.0, "w": 440.8, "h": 16.5},
 {"role": "TextRun", "label": "A folder named after the torrent, in the folder downloads are saved to", "x": 120.0, "y": 490.0, "w": 440.8, "h": 16.5},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 533.2, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 533.2, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 533.2, "w": 84.0, "h": 28.0}
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 557.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 557.2, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 557.2, "w": 84.0, "h": 28.0}
 ]

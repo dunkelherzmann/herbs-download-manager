@@ -48,14 +48,14 @@
 {"role": "Label", "label": "12 de 14 archivos · 3,7 GB", "x": 120.0, "y": 418.8, "w": 163.0, "h": 16.5},
 {"role": "TextRun", "label": "12 de 14 archivos · 3,7 GB", "x": 120.0, "y": 418.8, "w": 163.0, "h": 16.5},
 {"role": "Button", "label": "Elegir…", "x": 496.0, "y": 456.0, "w": 84.0, "h": 28.0},
-{"role": "Label", "label": "~/Downloads\\Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.2, "h": 16.5},
-{"role": "TextRun", "label": "~/Downloads\\Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.2, "h": 16.5},
+{"role": "Label", "label": "~/Downloads/Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.8, "h": 16.5},
+{"role": "TextRun", "label": "~/Downloads/Blender Open Movies", "x": 120.0, "y": 461.8, "w": 226.8, "h": 16.5},
 {"role": "Label", "label": "Guardar en:", "x": 37.0, "y": 462.8, "w": 75.0, "h": 16.5},
 {"role": "TextRun", "label": "Guardar en:", "x": 37.0, "y": 462.8, "w": 74.9, "h": 16.5},
 {"role": "Label", "label": "Una carpeta con el nombre del torrent, en la carpeta donde se guardan las descargas", "x": 120.0, "y": 490.0, "w": 457.3, "h": 33.0},
 {"role": "TextRun", "label": "Una carpeta con el nombre del torrent, en la carpeta donde se guardan ", "x": 120.0, "y": 490.0, "w": 457.3, "h": 16.5},
 {"role": "TextRun", "label": "las descargas", "x": 120.0, "y": 506.5, "w": 88.6, "h": 16.5},
-{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 549.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 402.0, "y": 549.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 494.0, "y": 549.5, "w": 86.0, "h": 28.0}
+{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 573.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 402.0, "y": 573.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 494.0, "y": 573.5, "w": 86.0, "h": 28.0}
 ]

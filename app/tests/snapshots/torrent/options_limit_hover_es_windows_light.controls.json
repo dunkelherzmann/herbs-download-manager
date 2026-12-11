@@ -19,7 +19,7 @@
 {"role": "TextRun", "label": "Límite:", "x": 101.0, "y": 159.0, "w": 41.9, "h": 16.5},
 {"role": "TextRun", "label": "500", "x": 242.5, "y": 159.0, "w": 25.0, "h": 16.5},
 {"role": "Label", "label": "Límite de velocidad: lo máximo a lo que descarga este torrent; el límite de la página Conexiones de Ajustes sigue valiendo para todas las descargas juntas", "x": 160.0, "y": 189.0, "w": 278.8, "h": 66.0},
-{"role": "Label", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 190.5, "w": 489.8, "h": 33.0},
-{"role": "TextRun", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al ", "x": 153.0, "y": 190.5, "w": 489.8, "h": 16.5},
-{"role": "TextRun", "label": "llegar", "x": 153.0, "y": 207.0, "w": 35.1, "h": 16.5}
+{"role": "Label", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al llegar", "x": 153.0, "y": 250.5, "w": 489.8, "h": 33.0},
+{"role": "TextRun", "label": "No hay suma que poner: cada pieza se comprueba con el hash del torrent al ", "x": 153.0, "y": 250.5, "w": 489.8, "h": 16.5},
+{"role": "TextRun", "label": "llegar", "x": 153.0, "y": 267.0, "w": 35.1, "h": 16.5}
 ]
