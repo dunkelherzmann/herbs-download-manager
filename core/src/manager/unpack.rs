@@ -325,7 +325,7 @@ impl Manager {
         // Finished files in other folders: a part missing beside it may be one of them.
         let elsewhere: Vec<PathBuf> = slots
             .iter()
-            .filter(|s| s.entry.status == Status::Finished && s.running.is_none() && !sorting.contains_key(&s.entry.id) && s.entry.torrent.is_none())
+            .filter(|s| s.entry.status == Status::Finished && !sorting.contains_key(&s.entry.id))
             .filter_map(|s| s.entry.dest.clone())
             .filter(|d| d.parent().is_some_and(|p| !here(p)) && d.is_file())
             .collect();

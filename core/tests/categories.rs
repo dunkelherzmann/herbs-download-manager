@@ -370,6 +370,60 @@ fn two_whole_sets_of_one_name_in_two_folders_stay_apart() {
 }
 
 #[test]
+fn a_set_waits_for_a_part_still_moving_away_and_not_for_one_whose_file_is_gone() {
+    // Parts 2 and 3 stay in Downloads (their folder was chosen); part 1 is sorted into Archives. In the instant part 1
+    // is marked Finished its file is still in Downloads, moving away: Unpack on part 3 waits for it rather than read
+    // it from where it is about to leave. Once it has moved, the set unpacks beside part 1, in Archives.
+    let dir = common::Scratch::new("categories-unpack-moving");
+    let fixture = |n: &str| std::fs::read(hd_core::test_crate_dir().join("tests/fixtures/unpack").join(n)).unwrap();
+    let (p1, p2, p3) = (fixture("big.7z.001"), fixture("big.7z.002"), fixture("big.7z.003"));
+    let (_rt, s) = server(&[("big.7z.001", &p1), ("big.7z.002", &p2), ("big.7z.003", &p3)]);
+    let files = dir.join("Downloads");
+    let m = open(&dir, |_| {});
+    let two = m.add(NewDownload { stays: true, ..new(s.url("/big.7z.002"), &files) });
+    let three = m.add(NewDownload { stays: true, ..new(s.url("/big.7z.003"), &files) });
+    finished(&m, two);
+    finished(&m, three);
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let (look, said) = (m.clone(), seen.clone());
+    m.on_marked_finished(move |_| {
+        look.unpack(&[three]);
+        *said.lock().unwrap() = look.rows().into_iter().find(|r| r.id == three).map(|r| r.status_text);
+    });
+    let first = m.add(new(s.url("/big.7z.001"), &files));
+    at(&m, first, &files.join("Archives/big.7z.001"));
+    // Its row shows the new place a moment before its move is done.
+    finished(&m, first);
+    assert_eq!(seen.lock().unwrap().as_deref(), Some("Waiting for part 1"));
+    m.unpack(&[three]);
+    assert_eq!(unpacked(&m, three).parent(), Some(files.join("Archives").as_path()));
+
+    // A finished part elsewhere whose file is gone is no part: the set waits for it.
+    std::fs::remove_file(files.join("Archives/big.7z.001")).unwrap();
+    m.unpack(&[three]);
+    assert_eq!(row(&m, three).status_text, "Waiting for part 1");
+}
+
+#[test]
+fn an_early_download_adopted_once_finished_moves_into_its_category() {
+    // New Download's early download finished before Download was pressed: S31 moves it then (§21).
+    let dir = common::Scratch::new("categories-early");
+    let (_rt, s) = server(&[("song.mp3", b"la la la")]);
+    let files = dir.join("Downloads");
+    std::fs::create_dir_all(&files).unwrap();
+    let m = open(&dir, |_| {});
+    let token = m.start_early(&s.url("/song.mp3"), &[], &files, Some("song.mp3"));
+    let until = Instant::now() + Duration::from_secs(20);
+    while !files.join("song.mp3").exists() {
+        assert!(Instant::now() < until, "the early download never finished");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    let id = m.add(NewDownload { early: Some(token), ..new(s.url("/song.mp3"), &files) });
+    at(&m, id, &files.join("Music/song.mp3"));
+}
+
+#[test]
 fn whether_a_download_moves_is_decided_the_moment_it_finishes() {
     // It finishes with S31 off; S31 goes on in the instant after, before its move would run: it stays (§21).
     let dir = common::Scratch::new("categories-decided-at-finish");

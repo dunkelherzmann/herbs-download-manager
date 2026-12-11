@@ -366,7 +366,9 @@ fn a_split_7z_finds_a_part_missing_beside_it_among_the_lists_other_folders() {
     // A part still downloading is waited for, even when one of that number lies finished elsewhere.
     assert_eq!(unpack::plan_among(&here.join("big.7z.003"), &["big.7z.001".into()], &elsewhere), Plan::Waiting(vec![1]));
     // And with none of its number anywhere, it waits as before.
-    assert_eq!(unpack::plan_among(&here.join("big.7z.003"), &[], &elsewhere[1..]), Plan::Waiting(vec![1]));
+    // A part of another archive is no part of this one.
+    let other = [there.join("small.7z.001"), there.join("big.7z.002")];
+    assert_eq!(unpack::plan_among(&here.join("big.7z.003"), &[], &other), Plan::Waiting(vec![1]));
 }
 
 #[test]
