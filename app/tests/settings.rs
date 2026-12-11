@@ -146,11 +146,11 @@ fn every_page_is_pictured_in_light_and_dark() {
     both("hover_torrents_menu", &mut results, Page::Torrents, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "After a torrent finishes").click();
         h.run_steps(2);
-        h.get_by_label(t::AFTER_UNTIL_STOPPED).hover();
+        h.get_by_label(t::AFTER_UNTIL_STOPPED()).hover();
         h.run_steps(4);
     });
     both("hover_unpack_archives", &mut results, Page::Downloads, true, |h| {
-        h.get_by_label(t::UNPACK_ARCHIVES).hover();
+        h.get_by_label(t::UNPACK_ARCHIVES()).hover();
         h.run_steps(8);
     });
     // S28's hover text while S27 is off says why it is dimmed.
@@ -160,10 +160,10 @@ fn every_page_is_pictured_in_light_and_dark() {
     });
     // S27 on and the Then the archive menu open (S28), the Trash's hover text beside it; off, it is dimmed (downloads).
     both("hover_archive_menu", &mut results, Page::Downloads, true, |h| {
-        click(h, t::UNPACK_ARCHIVES);
+        click(h, t::UNPACK_ARCHIVES());
         h.get_by_role_and_label(Role::ComboBox, "Then the archive").click();
         h.run_steps(2);
-        h.get_by_label(&fill(t::ARCHIVE_TRASH, &[("trash", System::CURRENT.trash())])).hover();
+        h.get_by_label(&fill(t::ARCHIVE_TRASH(), &[("trash", System::CURRENT.trash())])).hover();
         h.run_steps(4);
     });
     both("general_test_copy", &mut results, Page::General, false, |_| {});
@@ -173,12 +173,12 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.input_mut().time = Some(1.0);
         h.run_steps(2);
     });
-    both("queue_retry_on", &mut results, Page::Queue, true, |h| click(h, t::RETRY_FAILED));
+    both("queue_retry_on", &mut results, Page::Queue, true, |h| click(h, t::RETRY_FAILED()));
     // Secure DNS's menu with Off's hover text, and Custom… with an address that can't be reached (§9.3).
     both("hover_dns_menu_off", &mut results, Page::Connections, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
         h.run_steps(2);
-        h.get_by_label(t::DNS_OFF).hover();
+        h.get_by_label(t::DNS_OFF()).hover();
         h.run_steps(4);
     });
     both("connections_dns_custom_failed", &mut results, Page::Connections, true, |h| {
@@ -189,16 +189,16 @@ fn every_page_is_pictured_in_light_and_dark() {
     both("hover_dns_menu_cloudflare", &mut results, Page::Connections, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
         h.run_steps(2);
-        h.get_by_label(t::DNS_CLOUDFLARE).hover();
+        h.get_by_label(t::DNS_CLOUDFLARE()).hover();
         h.run_steps(4);
     });
     // Custom…'s field and its hover, then its check under way.
     both("hover_dns_address", &mut results, Page::Connections, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
         h.run_steps(2);
-        h.get_by_label(t::DNS_CUSTOM).click();
+        h.get_by_label(t::DNS_CUSTOM()).click();
         h.run_steps(2);
-        h.get_by_label(t::DNS_ADDRESS).hover();
+        h.get_by_label(t::DNS_ADDRESS()).hover();
         h.run_steps(4);
     });
     both("connections_dns_checking", &mut results, Page::Connections, true, |h| {
@@ -222,52 +222,52 @@ fn every_page_is_pictured_in_light_and_dark() {
     both("browser_add", &mut results, Page::Browser, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "From sites").click();
         h.run_steps(2);
-        h.get_by_label(t::ONLY_THESE).click();
+        h.get_by_label(t::ONLY_THESE()).click();
         h.run_steps(2);
-        h.get_by_label(t::ADD_SITE).click();
+        h.get_by_label(t::ADD_SITE()).click();
         h.run_steps(2);
-        h.get_by_label(t::SITE_FIELD).type_text("not a site");
+        h.get_by_label(t::SITE_FIELD()).type_text("not a site");
         h.run_steps(2);
     });
     both("browser_typing", &mut results, Page::Browser, true, |h| {
         let w = &mut h.state_mut().window;
         w.s.takeover.sites = vec!["example.com".into(), "video.example.net".into()];
         h.run_steps(2);
-        h.get_by_label(t::ADD_SITE).click();
+        h.get_by_label(t::ADD_SITE()).click();
         h.run_steps(2);
-        h.get_by_label(t::SITE_FIELD).type_text("files.exam");
+        h.get_by_label(t::SITE_FIELD()).type_text("files.exam");
         h.run_steps(2);
     });
     both("browser_types_typing", &mut results, Page::Browser, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "File types").click();
         h.run_steps(2);
-        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.get_by_label(t::ONLY_THESE_TYPES()).click();
         h.run_steps(2);
-        h.get_by_label(t::ADD_TYPE).click();
+        h.get_by_label(t::ADD_TYPE()).click();
         h.run_steps(2);
-        h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
+        h.get_by_label(t::TYPE_FIELD()).type_text("zip rar 7z");
         h.run_steps(2);
     });
     both("browser_types_empty", &mut results, Page::Browser, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "File types").click();
         h.run_steps(2);
-        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.get_by_label(t::ONLY_THESE_TYPES()).click();
         h.run_steps(2);
     });
     both("browser_types_added", &mut results, Page::Browser, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "File types").click();
         h.run_steps(2);
-        h.get_by_label(t::ONLY_THESE_TYPES).click();
+        h.get_by_label(t::ONLY_THESE_TYPES()).click();
         h.run_steps(2);
-        h.get_by_label(t::ADD_TYPE).click();
+        h.get_by_label(t::ADD_TYPE()).click();
         h.run_steps(2);
-        h.get_by_label(t::TYPE_FIELD).type_text("zip rar 7z");
+        h.get_by_label(t::TYPE_FIELD()).type_text("zip rar 7z");
         h.run_steps(2);
         h.key_press(egui::Key::Enter);
         h.run_steps(2);
     });
     both("hover_clipboard", &mut results, Page::General, true, |h| {
-        h.get_by_label(t::WATCH_CLIPBOARD).hover();
+        h.get_by_label(t::WATCH_CLIPBOARD()).hover();
         h.run_steps(4);
     });
 }
@@ -296,9 +296,9 @@ fn hover(h: &mut Harness<'_, Alone>, role: Option<Role>, label: &str) {
 fn every_new_control_explains_itself_in_its_hover() {
     let mut results = SnapshotResults::new();
     let general: [(&str, Option<Role>, &str); 4] = [
-        ("hover_open_at_login", None, t::OPEN_AT_LOGIN),
-        ("hover_check_updates", None, t::CHECK_UPDATES),
-        ("hover_check_now", Some(Role::Button), t::CHECK_NOW),
+        ("hover_open_at_login", None, t::OPEN_AT_LOGIN()),
+        ("hover_check_updates", None, t::CHECK_UPDATES()),
+        ("hover_check_now", Some(Role::Button), t::CHECK_NOW()),
         ("hover_page_general", Some(Role::Tab), "General"),
     ];
     for (name, role, label) in general {
@@ -308,23 +308,23 @@ fn every_new_control_explains_itself_in_its_hover() {
         let name = format!("hover_page_{}", page.title().to_lowercase().replace(' ', "_"));
         both(&name, &mut results, Page::General, true, |h| hover(h, Some(Role::Tab), page.title()));
     }
-    both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN));
+    both("hover_open_at_login_test_copy", &mut results, Page::General, false, |h| hover(h, None, t::OPEN_AT_LOGIN()));
     both("hover_secure_dns", &mut results, Page::Connections, true, |h| hover(h, Some(Role::ComboBox), "Secure DNS"));
     let queue: [(&str, Option<Role>, &str); 3] = [
-        ("hover_retry", None, t::RETRY_FAILED),
-        ("hover_retry_up_to_dimmed", Some(Role::ComboBox), t::RETRY_UP_TO.trim_end_matches(':')),
-        ("hover_wait_dimmed", Some(Role::ComboBox), t::RETRY_WAIT.trim_end_matches(':')),
+        ("hover_retry", None, t::RETRY_FAILED()),
+        ("hover_retry_up_to_dimmed", Some(Role::ComboBox), t::RETRY_UP_TO().trim_end_matches(':')),
+        ("hover_wait_dimmed", Some(Role::ComboBox), t::RETRY_WAIT().trim_end_matches(':')),
     ];
     for (name, role, label) in queue {
         both(name, &mut results, Page::Queue, true, |h| hover(h, role, label));
     }
     let browser: [(&str, Option<Role>, &str); 7] = [
-        ("hover_add_site", Some(Role::Button), t::ADD_SITE),
-        ("hover_remove_type_dimmed", Some(Role::Button), t::REMOVE_TYPE),
-        ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE),
-        ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER.trim_end_matches(':')),
-        ("hover_add_type", Some(Role::Button), t::ADD_TYPE),
-        ("hover_file_types", Some(Role::ComboBox), t::FILE_TYPES.trim_end_matches(':')),
+        ("hover_add_site", Some(Role::Button), t::ADD_SITE()),
+        ("hover_remove_type_dimmed", Some(Role::Button), t::REMOVE_TYPE()),
+        ("hover_remove_site_dimmed", Some(Role::Button), t::REMOVE_SITE()),
+        ("hover_take_over", Some(Role::ComboBox), t::TAKE_OVER().trim_end_matches(':')),
+        ("hover_add_type", Some(Role::Button), t::ADD_TYPE()),
+        ("hover_file_types", Some(Role::ComboBox), t::FILE_TYPES().trim_end_matches(':')),
         ("hover_browser", Some(Role::CheckBox), "Edge"),
     ];
     for (name, role, label) in browser {
@@ -340,23 +340,23 @@ fn the_seven_pages_are_in_their_row_and_each_shows_its_rows() {
     let m = manager("rows");
     let mut h = alone(&m, Theme::Light);
     let pages: Vec<(Page, Vec<&str>)> = vec![
-        (Page::General, vec![t::START, t::NOTIFICATIONS, t::CLIPBOARD, t::UPDATES, t::NOT_CHECKED]),
-        (Page::Downloads, vec![t::SAVE_TO, t::WHEN_EXISTS, t::SERVER_DATE, t::CHECKSUM_FILES, "~/Downloads"]),
-        (Page::Connections, vec![t::PER_DOWNLOAD, t::PER_SERVER, t::SPEED_LIMIT, t::RETRIES, t::SERVER_LIMITS, t::SECURE_DNS]),
-        (Page::Queue, vec![t::AT_ONCE, t::SCHEDULER, t::ON, t::WHEN_DONE, t::FAILED, t::RETRY_FAILED, t::RETRY_UP_TO, t::RETRY_WAIT]),
-        (Page::Streams, vec![t::QUALITY, t::SOUND, t::SUBTITLES]),
-        (Page::Browser, vec![t::TAKE_OVER_HEADING, t::TAKE_OVER, t::NO_SITES_ALL, t::SITES_HELP, t::FILE_TYPES, t::NO_TYPES_ALL, t::TYPES_HELP, t::FROM_BROWSERS, t::NO_BROWSERS, t::EXTENSION]),
-        (Page::Torrents, vec![t::AFTER_FINISH, t::UPLOAD_LIMIT, t::UPLOAD_LIMIT_HELP]),
+        (Page::General, vec![t::START(), t::NOTIFICATIONS(), t::CLIPBOARD(), t::UPDATES(), t::NOT_CHECKED()]),
+        (Page::Downloads, vec![t::SAVE_TO(), t::WHEN_EXISTS(), t::SERVER_DATE(), t::CHECKSUM_FILES(), "~/Downloads"]),
+        (Page::Connections, vec![t::PER_DOWNLOAD(), t::PER_SERVER(), t::SPEED_LIMIT(), t::RETRIES(), t::SERVER_LIMITS(), t::SECURE_DNS()]),
+        (Page::Queue, vec![t::AT_ONCE(), t::SCHEDULER(), t::ON(), t::WHEN_DONE(), t::FAILED(), t::RETRY_FAILED(), t::RETRY_UP_TO(), t::RETRY_WAIT()]),
+        (Page::Streams, vec![t::QUALITY(), t::SOUND(), t::SUBTITLES()]),
+        (Page::Browser, vec![t::TAKE_OVER_HEADING(), t::TAKE_OVER(), t::NO_SITES_ALL(), t::SITES_HELP(), t::FILE_TYPES(), t::NO_TYPES_ALL(), t::TYPES_HELP(), t::FROM_BROWSERS(), t::NO_BROWSERS(), t::EXTENSION()]),
+        (Page::Torrents, vec![t::AFTER_FINISH(), t::UPLOAD_LIMIT(), t::UPLOAD_LIMIT_HELP()]),
     ];
     for (p, labels) in pages {
         page(&mut h, p);
         for label in labels {
             h.get_by_label(label);
         }
-        assert!(h.query_by_label(t::AT_ONCE).is_some() == (p == Page::Queue), "Simultaneous downloads only on Queue");
-        assert!(h.query_by_label(t::NOTIFY).is_some() == (p == Page::General), "the notification row only on General");
+        assert!(h.query_by_label(t::AT_ONCE()).is_some() == (p == Page::Queue), "Simultaneous downloads only on Queue");
+        assert!(h.query_by_label(t::NOTIFY()).is_some() == (p == Page::General), "the notification row only on General");
     }
-    for day in t::DAYS {
+    for day in t::DAYS() {
         page(&mut h, Page::Queue);
         h.get_by_label(day);
     }
@@ -381,11 +381,11 @@ fn a_tick_is_saved_at_once() {
     let m = manager("tick");
     let before = m.settings().notify_when_finished;
     let mut h = alone(&m, Theme::Light);
-    click(&mut h, t::NOTIFY);
+    click(&mut h, t::NOTIFY());
     assert_eq!(m.settings().notify_when_finished, !before);
-    click(&mut h, t::WATCH_CLIPBOARD);
+    click(&mut h, t::WATCH_CLIPBOARD());
     assert!(m.settings().watch_clipboard);
-    click(&mut h, t::CHECK_UPDATES);
+    click(&mut h, t::CHECK_UPDATES());
     assert!(!m.settings().updates.check, "on by default, off once clicked");
 }
 
@@ -393,45 +393,45 @@ fn a_tick_is_saved_at_once() {
 fn open_at_login_asks_the_system_and_is_dimmed_in_a_test_copy() {
     let m = manager("login");
     let mut h = alone(&m, Theme::Light);
-    click(&mut h, t::OPEN_AT_LOGIN);
+    click(&mut h, t::OPEN_AT_LOGIN());
     // The switch runs on a thread of its own (the Flatpak's portal may ask first): wait for its answer, not a frame count.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !(LOGIN_ASKED.lock().unwrap().last() == Some(&true) && !h.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled()) {
+    while !(LOGIN_ASKED.lock().unwrap().last() == Some(&true) && !h.get_by_label(t::OPEN_AT_LOGIN()).accesskit_node().is_disabled()) {
         assert!(std::time::Instant::now() < deadline, "open at login was not answered: asked {:?}", LOGIN_ASKED.lock().unwrap());
         std::thread::sleep(std::time::Duration::from_millis(20));
         h.run_steps(1);
     }
     assert!(m.settings().open_at_login);
     let test_copy = alone_with(&m, Theme::Light, false, Page::General);
-    assert!(test_copy.get_by_label(t::OPEN_AT_LOGIN).accesskit_node().is_disabled());
+    assert!(test_copy.get_by_label(t::OPEN_AT_LOGIN()).accesskit_node().is_disabled());
 }
 
 #[test]
 fn check_now_is_handed_to_the_main_window_and_dimmed_while_it_checks() {
     let m = manager("check");
     let mut h = alone(&m, Theme::Light);
-    h.get_by_role_and_label(Role::Button, t::CHECK_NOW).click();
+    h.get_by_role_and_label(Role::Button, t::CHECK_NOW()).click();
     h.run_steps(2);
     assert!(h.state_mut().window.take_check_now());
     assert!(!h.state_mut().window.take_check_now(), "taken once");
     h.state_mut().window.checking = true;
     h.run_steps(2);
-    assert!(h.get_by_role_and_label(Role::Button, t::CHECK_NOW).accesskit_node().is_disabled());
-    h.get_by_label(t::CHECKING);
+    assert!(h.get_by_role_and_label(Role::Button, t::CHECK_NOW()).accesskit_node().is_disabled());
+    h.get_by_label(t::CHECKING());
 }
 
 #[test]
 fn a_check_answered_while_settings_is_open_shows_and_is_kept_by_its_next_change() {
     let m = manager("answered");
     let mut h = alone(&m, Theme::Light);
-    h.get_by_label(t::NOT_CHECKED);
+    h.get_by_label(t::NOT_CHECKED());
     // The Software Update window notes its answer in the engine's settings while Settings is open.
     let now = chrono::Utc::now().timestamp();
     let updates = hd_core::settings::Updates { last_checked: Some(now), etag: Some("\"abc\"".into()), skipped: Some("0.2.40".into()), ..m.settings().updates };
     m.set_settings(hd_core::settings::Settings { updates, ..m.settings() });
     h.run_steps(2);
-    assert!(h.query_by_label(t::NOT_CHECKED).is_none(), "the line says when it was checked");
-    click(&mut h, t::NOTIFY);
+    assert!(h.query_by_label(t::NOT_CHECKED()).is_none(), "the line says when it was checked");
+    click(&mut h, t::NOTIFY());
     let kept = m.settings().updates;
     assert_eq!((kept.last_checked, kept.etag.as_deref(), kept.skipped.as_deref()), (Some(now), Some("\"abc\""), Some("0.2.40")));
 }
@@ -457,7 +457,7 @@ fn check_now_asks_the_main_window_to_check_and_settings_stays_open() {
     let open = hdm_app::windows::Open::new(hdm_app::windows::Kind::Settings(window));
     let mut h = Harness::builder().with_size(hdm_app::windows::settings::SIZE).build_eframe(|_| Held { open, actions: Vec::new() });
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, t::CHECK_NOW).click();
+    h.get_by_role_and_label(Role::Button, t::CHECK_NOW()).click();
     h.run_steps(2);
     let actions = &h.state().actions;
     assert!(matches!(actions.as_slice(), [hdm_app::windows::Action::CheckForUpdates]), "{actions:?}");
@@ -469,7 +469,7 @@ fn retry_failed_downloads_saves_and_dims_its_pickers_while_off() {
     let m = manager("retry");
     let mut h = alone_with(&m, Theme::Light, true, Page::Queue);
     assert!(h.get_by_role_and_label(Role::ComboBox, "Retry up to").accesskit_node().is_disabled(), "off by default");
-    click(&mut h, t::RETRY_FAILED);
+    click(&mut h, t::RETRY_FAILED());
     assert!(m.settings().schedule.retry.on);
     h.get_by_role_and_label(Role::ComboBox, "Wait between retries").click();
     h.run_steps(2);
@@ -482,21 +482,21 @@ fn retry_failed_downloads_saves_and_dims_its_pickers_while_off() {
 fn a_site_is_typed_in_place_kept_as_its_site_and_removed_with_minus() {
     let m = manager("sites");
     let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
-    assert!(h.get_by_label(t::REMOVE_SITE).accesskit_node().is_disabled(), "nothing selected");
-    click(&mut h, t::ADD_SITE);
-    h.get_by_label(t::SITE_FIELD).type_text("nope");
+    assert!(h.get_by_label(t::REMOVE_SITE()).accesskit_node().is_disabled(), "nothing selected");
+    click(&mut h, t::ADD_SITE());
+    h.get_by_label(t::SITE_FIELD()).type_text("nope");
     h.run_steps(2);
-    h.get_by_label(t::NOT_A_SITE);
+    h.get_by_label(t::NOT_A_SITE());
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert!(m.settings().takeover.sites.is_empty(), "not a site: not kept");
-    h.get_by_label(t::SITE_FIELD).type_text(".example.com/a/b");
+    h.get_by_label(t::SITE_FIELD()).type_text(".example.com/a/b");
     h.run_steps(1);
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert_eq!(m.settings().takeover.sites, ["nope.example.com"]);
-    assert!(!h.get_by_label(t::REMOVE_SITE).accesskit_node().is_disabled(), "the new site is selected");
-    click(&mut h, t::REMOVE_SITE);
+    assert!(!h.get_by_label(t::REMOVE_SITE()).accesskit_node().is_disabled(), "the new site is selected");
+    click(&mut h, t::REMOVE_SITE());
     assert!(m.settings().takeover.sites.is_empty());
 }
 
@@ -504,27 +504,27 @@ fn a_site_is_typed_in_place_kept_as_its_site_and_removed_with_minus() {
 fn file_types_typed_together_become_a_row_each_and_a_bad_one_stays_red() {
     let m = manager("types");
     let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
-    assert!(h.get_by_label(t::REMOVE_TYPE).accesskit_node().is_disabled(), "nothing selected");
-    click(&mut h, t::ADD_TYPE);
-    h.get_by_label(t::TYPE_FIELD).type_text("a/b");
+    assert!(h.get_by_label(t::REMOVE_TYPE()).accesskit_node().is_disabled(), "nothing selected");
+    click(&mut h, t::ADD_TYPE());
+    h.get_by_label(t::TYPE_FIELD()).type_text("a/b");
     h.run_steps(2);
-    h.get_by_label(t::NOT_A_TYPE);
+    h.get_by_label(t::NOT_A_TYPE());
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert!(m.settings().takeover.types.is_empty(), "not a type: not kept");
     h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
     h.run_steps(1);
-    h.get_by_label(t::TYPE_FIELD).type_text("ZIP, .rar 7z");
+    h.get_by_label(t::TYPE_FIELD()).type_text("ZIP, .rar 7z");
     h.run_steps(1);
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert_eq!(m.settings().takeover.types, ["zip", "rar", "7z"]);
     assert!(m.settings().takeover.sites.is_empty(), "the sites list is apart");
-    click(&mut h, t::REMOVE_TYPE);
+    click(&mut h, t::REMOVE_TYPE());
     assert_eq!(m.settings().takeover.types, ["zip", "rar"], "the last one typed was selected");
     h.get_by_role_and_label(Role::ComboBox, "File types").click();
     h.run_steps(2);
-    click(&mut h, t::ONLY_THESE_TYPES);
+    click(&mut h, t::ONLY_THESE_TYPES());
     assert_eq!(m.settings().takeover.types_mode, TakeoverMode::Only);
 }
 
@@ -532,9 +532,9 @@ fn file_types_typed_together_become_a_row_each_and_a_bad_one_stays_red() {
 fn a_browser_is_unticked_and_a_switch_flipped_in_the_browser_shows_at_once() {
     let m = manager("browsers");
     let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
-    h.get_by_label(t::NO_BROWSERS);
+    h.get_by_label(t::NO_BROWSERS());
     seen(&mut h, &[("Firefox", true), ("Chrome", true)]);
-    assert!(h.query_by_label(t::NO_BROWSERS).is_none());
+    assert!(h.query_by_label(t::NO_BROWSERS()).is_none());
     click(&mut h, "Firefox");
     assert!(!m.settings().takeover.browser_on("Firefox") && m.settings().takeover.browser_on("Chrome"));
     // Chrome's own switch, while this window is open.
@@ -552,9 +552,9 @@ fn only_these_sites_is_chosen_from_its_menu() {
     let mut h = alone_with(&m, Theme::Light, true, Page::Browser);
     h.get_by_role_and_label(Role::ComboBox, "From sites").click();
     h.run_steps(2);
-    click(&mut h, t::ONLY_THESE);
+    click(&mut h, t::ONLY_THESE());
     assert_eq!(m.settings().takeover.mode, TakeoverMode::Only);
-    h.get_by_label(t::NO_SITES_ONLY);
+    h.get_by_label(t::NO_SITES_ONLY());
 }
 
 #[test]
@@ -563,7 +563,7 @@ fn keep_both_is_chosen_from_its_menu() {
     let mut h = alone_with(&m, Theme::Light, true, Page::Downloads);
     h.get_by_role_and_label(Role::ComboBox, "When a file exists").click();
     h.run_steps(2);
-    h.get_by_label(t::EXISTS_KEEP_BOTH).click();
+    h.get_by_label(t::EXISTS_KEEP_BOTH()).click();
     h.run_steps(2);
     assert_eq!(m.settings().when_file_exists, WhenFileExists::KeepBoth);
 }
@@ -572,11 +572,11 @@ fn keep_both_is_chosen_from_its_menu() {
 fn limit_to_saves_500_kb_a_second_and_untick_takes_it_away() {
     let m = manager("limit");
     let mut h = alone_with(&m, Theme::Light, true, Page::Connections);
-    assert!(h.get_by_label(t::LIMIT_FIELD).accesskit_node().is_disabled(), "dimmed until ticked");
-    h.get_by_label(t::LIMIT_TO).click();
+    assert!(h.get_by_label(t::LIMIT_FIELD()).accesskit_node().is_disabled(), "dimmed until ticked");
+    h.get_by_label(t::LIMIT_TO()).click();
     h.run_steps(2);
     assert_eq!(m.settings().speed_limit, Some(500_000));
-    h.get_by_label(t::LIMIT_TO).click();
+    h.get_by_label(t::LIMIT_TO()).click();
     h.run_steps(2);
     assert_eq!(m.settings().speed_limit, None);
 }
@@ -588,7 +588,7 @@ fn share_until_stopped_is_chosen_from_its_menu() {
     assert_eq!(m.settings().torrents.after_finish, AfterFinish::ShareToRatio, "the default");
     h.get_by_role_and_label(Role::ComboBox, "After a torrent finishes").click();
     h.run_steps(2);
-    h.get_by_label(t::AFTER_UNTIL_STOPPED).click();
+    h.get_by_label(t::AFTER_UNTIL_STOPPED()).click();
     h.run_steps(2);
     assert_eq!(m.settings().torrents.after_finish, AfterFinish::ShareUntilStopped);
 }
@@ -598,11 +598,11 @@ fn the_upload_limit_saves_500_kb_a_second_and_untick_takes_it_away() {
     let m = manager("upload-limit");
     let port = m.settings().torrents.port;
     let mut h = alone_with(&m, Theme::Light, true, Page::Torrents);
-    assert!(h.get_by_label(t::UPLOAD_LIMIT_FIELD).accesskit_node().is_disabled(), "dimmed until ticked");
-    h.get_by_label(t::LIMIT_TO).click();
+    assert!(h.get_by_label(t::UPLOAD_LIMIT_FIELD()).accesskit_node().is_disabled(), "dimmed until ticked");
+    h.get_by_label(t::LIMIT_TO()).click();
     h.run_steps(2);
     assert_eq!(m.settings().torrents.upload_limit, Some(500_000));
-    h.get_by_label(t::LIMIT_TO).click();
+    h.get_by_label(t::LIMIT_TO()).click();
     h.run_steps(2);
     assert_eq!(m.settings().torrents.upload_limit, None);
     assert_eq!(m.settings().speed_limit, None, "downloading's limit is Connections'");
@@ -613,16 +613,16 @@ fn the_upload_limit_saves_500_kb_a_second_and_untick_takes_it_away() {
 fn a_start_time_is_saved_once_ticked_and_typed() {
     let m = manager("start");
     let mut h = alone_with(&m, Theme::Light, true, Page::Queue);
-    h.get_by_label(t::START_AT).click();
+    h.get_by_label(t::START_AT()).click();
     h.run_steps(2);
     assert_eq!(m.settings().schedule.start, Some(60), "the 01:00 shown");
-    let field = h.get_by_label(t::START_TIME);
+    let field = h.get_by_label(t::START_TIME());
     field.click();
     h.run_steps(1);
     // Select all, then type over it.
     h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
     h.run_steps(1);
-    h.get_by_label(t::START_TIME).type_text("02:30");
+    h.get_by_label(t::START_TIME()).type_text("02:30");
     h.run_steps(2);
     assert_eq!(m.settings().schedule.start, Some(150));
 }
@@ -631,7 +631,7 @@ fn a_start_time_is_saved_once_ticked_and_typed() {
 fn forget_is_dimmed_with_no_server_limits() {
     let m = manager("forget");
     let h = alone_with(&m, Theme::Light, true, Page::Connections);
-    assert!(h.get_by_role_and_label(Role::Button, t::FORGET).accesskit_node().is_disabled());
+    assert!(h.get_by_role_and_label(Role::Button, t::FORGET()).accesskit_node().is_disabled());
     h.get_by_label("No server has limited connections");
 }
 
@@ -639,16 +639,16 @@ fn forget_is_dimmed_with_no_server_limits() {
 fn custom_dns(h: &mut Harness<'_, Alone>, address: &str) {
     h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
     h.run_steps(2);
-    h.get_by_label(t::DNS_CUSTOM).click();
+    h.get_by_label(t::DNS_CUSTOM()).click();
     h.run_steps(2);
-    h.get_by_label(t::DNS_ADDRESS).focus();
+    h.get_by_label(t::DNS_ADDRESS()).focus();
     h.run_steps(1);
-    h.get_by_label(t::DNS_ADDRESS).type_text(address);
+    h.get_by_label(t::DNS_ADDRESS()).type_text(address);
     h.run_steps(1);
     h.key_press(egui::Key::Enter);
     for _ in 0..200 {
         h.run_steps(1);
-        if h.query_by_label(t::DNS_CHECKING).is_none() {
+        if h.query_by_label(t::DNS_CHECKING()).is_none() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -691,7 +691,7 @@ fn secure_dns_is_saved_at_once_and_custom_only_once_its_address_answers() {
     assert_eq!(m.settings().dns, SecureDns::Off, "Off by default");
     h.get_by_role_and_label(Role::ComboBox, "Secure DNS").click();
     h.run_steps(2);
-    h.get_by_label(t::DNS_QUAD9).click();
+    h.get_by_label(t::DNS_QUAD9()).click();
     h.run_steps(2);
     assert_eq!(m.settings().dns, SecureDns::Quad9);
     // Custom… stays Off until its address answers; one that can't be reached says so and leaves it Off.
@@ -700,11 +700,11 @@ fn secure_dns_is_saved_at_once_and_custom_only_once_its_address_answers() {
     assert_eq!(m.settings().dns, SecureDns::Off);
     // An address that answers is kept.
     let address = provider();
-    h.get_by_label(t::DNS_ADDRESS).focus();
+    h.get_by_label(t::DNS_ADDRESS()).focus();
     h.run_steps(1);
     h.event(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
     h.run_steps(1);
-    h.get_by_label(t::DNS_ADDRESS).type_text(&address);
+    h.get_by_label(t::DNS_ADDRESS()).type_text(&address);
     h.run_steps(1);
     h.key_press(egui::Key::Enter);
     for _ in 0..100 {
@@ -719,8 +719,8 @@ fn secure_dns_is_saved_at_once_and_custom_only_once_its_address_answers() {
     // Opened again, the window shows the custom address.
     drop(h);
     let h = alone_with(&m, Theme::Light, true, Page::Connections);
-    h.get_by_label(t::DNS_ADDRESS);
-    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Secure DNS").accesskit_node().value().as_deref(), Some(t::DNS_CUSTOM));
+    h.get_by_label(t::DNS_ADDRESS());
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Secure DNS").accesskit_node().value().as_deref(), Some(t::DNS_CUSTOM()));
 }
 
 #[test]
@@ -728,11 +728,11 @@ fn unpack_archives_saves_and_dims_then_the_archive_while_off() {
     let m = manager("unpack");
     let mut h = alone_with(&m, Theme::Light, true, Page::Downloads);
     assert!(h.get_by_role_and_label(Role::ComboBox, "Then the archive").accesskit_node().is_disabled(), "off by default");
-    click(&mut h, t::UNPACK_ARCHIVES);
+    click(&mut h, t::UNPACK_ARCHIVES());
     assert!(m.settings().unpack.on);
     h.get_by_role_and_label(Role::ComboBox, "Then the archive").click();
     h.run_steps(2);
-    h.get_by_label(&fill(t::ARCHIVE_TRASH, &[("trash", System::CURRENT.trash())])).click();
+    h.get_by_label(&fill(t::ARCHIVE_TRASH(), &[("trash", System::CURRENT.trash())])).click();
     h.run_steps(2);
     assert_eq!(m.settings().unpack.then, hd_core::unpack::Then::Trash);
 }

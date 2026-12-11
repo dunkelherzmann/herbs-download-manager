@@ -109,10 +109,10 @@ impl Install {
     /// What the alert after a download-only update says to do.
     pub fn what_to_do(&self, version: &str) -> String {
         match self {
-            Install::Flatpak => t::OPEN_FROM_DOWNLOADS.to_string(),
-            _ if cfg!(target_os = "macos") => fill(t::MOVE_TO_APPLICATIONS, &[("version", version)]),
-            _ if cfg!(windows) => fill(t::RUN_INSTALLER, &[("version", version)]),
-            _ => fill(t::PUT_IN_PLACE, &[("version", version)]),
+            Install::Flatpak => t::OPEN_FROM_DOWNLOADS().to_string(),
+            _ if cfg!(target_os = "macos") => fill(t::MOVE_TO_APPLICATIONS(), &[("version", version)]),
+            _ if cfg!(windows) => fill(t::RUN_INSTALLER(), &[("version", version)]),
+            _ => fill(t::PUT_IN_PLACE(), &[("version", version)]),
         }
     }
 }
@@ -148,7 +148,7 @@ pub fn prepare(install: &Install, file: &Path) -> Result<Ready, String> {
     match install {
         Install::Mac { app } => prepare_app(app, file),
         Install::Portable { exe } => {
-            let folder = file.parent().ok_or(t::BAD_ARCHIVE)?.join("new");
+            let folder = file.parent().ok_or(t::BAD_ARCHIVE())?.join("new");
             let _ = std::fs::remove_dir_all(&folder);
             unpack(file, &folder)?;
             let names = program_names(exe);
@@ -156,7 +156,7 @@ pub fn prepare(install: &Install, file: &Path) -> Result<Ready, String> {
             for name in &names {
                 match find_file(&folder, name) {
                     Some(new) => pairs.push((new, exe.with_file_name(name))),
-                    None if name == &names[0] => return Err(fill(t::NOT_IN_ARCHIVE, &[("file", name)])),
+                    None if name == &names[0] => return Err(fill(t::NOT_IN_ARCHIVE(), &[("file", name)])),
                     None => {}
                 }
             }
@@ -164,7 +164,7 @@ pub fn prepare(install: &Install, file: &Path) -> Result<Ready, String> {
             Ok(Ready::Programs { pairs })
         }
         Install::WindowsInstalled { exe, all_users } => Ok(Ready::Installer { setup: file.to_path_buf(), exe: exe.clone(), all_users: *all_users }),
-        Install::Flatpak | Install::CantReplace { .. } => Err(t::NOT_REPLACED.to_string()),
+        Install::Flatpak | Install::CantReplace { .. } => Err(t::NOT_REPLACED().to_string()),
     }
 }
 
@@ -201,7 +201,7 @@ fn check_runs(program: &Path) -> Result<(), String> {
             Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && std::time::Instant::now() < busy_until => {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            spawned => break spawned.map_err(|e| fill(t::UNCHANGED, &[("error", &e.to_string())]))?,
+            spawned => break spawned.map_err(|e| fill(t::UNCHANGED(), &[("error", &e.to_string())]))?,
         }
     };
     // Both outputs are read while it runs, so a program that says a lot never waits on a full pipe.
@@ -215,7 +215,7 @@ fn check_runs(program: &Path) -> Result<(), String> {
         if std::time::Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(t::SELF_CHECK_HUNG.into());
+            return Err(t::SELF_CHECK_HUNG().into());
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
@@ -230,7 +230,7 @@ fn check_runs(program: &Path) -> Result<(), String> {
         .map(|b| String::from_utf8_lossy(&b).trim().to_string())
         .find(|s| !s.is_empty());
     let code = status.code().map_or_else(|| "none".to_string(), |c| c.to_string());
-    Err(said.unwrap_or_else(|| fill(t::SELF_CHECK_FAILED, &[("code", &code)])))
+    Err(said.unwrap_or_else(|| fill(t::SELF_CHECK_FAILED(), &[("code", &code)])))
 }
 
 /// Reads `pipe` to its end on a thread of its own, keeping the first few kilobytes.
@@ -260,27 +260,27 @@ const SELF_CHECK_TIME: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[cfg(target_os = "macos")]
 fn prepare_app(app: &Path, zip: &Path) -> Result<Ready, String> {
-    let folder = zip.parent().ok_or(t::BAD_ARCHIVE)?.join("new");
+    let folder = zip.parent().ok_or(t::BAD_ARCHIVE())?.join("new");
     let _ = std::fs::remove_dir_all(&folder);
     let unpacked = Command::new(DITTO).arg("-x").arg("-k").arg(zip).arg(&folder).status().map_err(|e| e.to_string())?;
     let new = std::fs::read_dir(&folder)
         .ok()
         .and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "app")))
         .filter(|_| unpacked.success())
-        .ok_or(t::BAD_ARCHIVE)?;
+        .ok_or(t::BAD_ARCHIVE())?;
     let signed = Command::new(CODESIGN).args(["--verify", "--strict"]).arg(&new).status().map_err(|e| e.to_string())?;
     if !signed.success() {
-        return Err(t::BAD_SIGNATURE.to_string());
+        return Err(t::BAD_SIGNATURE().to_string());
     }
     if bundle_id(&new).is_none() || bundle_id(&new) != bundle_id(app) {
-        return Err(t::NOT_SAME_APP.to_string());
+        return Err(t::NOT_SAME_APP().to_string());
     }
     Ok(Ready::App { new, old: app.to_path_buf() })
 }
 
 #[cfg(not(target_os = "macos"))]
 fn prepare_app(_app: &Path, _zip: &Path) -> Result<Ready, String> {
-    Err(t::BAD_ARCHIVE.to_string())
+    Err(t::BAD_ARCHIVE().to_string())
 }
 
 #[cfg(target_os = "macos")]
@@ -291,7 +291,7 @@ fn bundle_id(app: &Path) -> Option<String> {
 
 /// Puts the new copy in place of this one. A failed swap puts the old one back.
 pub fn swap(ready: &Ready) -> Result<(), String> {
-    let error = |e: std::io::Error| fill(t::UNCHANGED, &[("error", &e.to_string())]);
+    let error = |e: std::io::Error| fill(t::UNCHANGED(), &[("error", &e.to_string())]);
     match ready {
         Ready::App { new, old } => {
             let aside = new.parent().unwrap_or(Path::new(".")).join("old.app");
@@ -391,7 +391,7 @@ pub fn restart_after_quit(ready: &Ready, pid: u32) -> Result<(), String> {
         #[cfg(unix)]
         Ready::Programs { pairs } => wait_then_run(pid, &pairs[0].1),
         #[allow(unreachable_patterns)]
-        _ => return Err(t::NOT_REPLACED.to_string()),
+        _ => return Err(t::NOT_REPLACED().to_string()),
     };
     // The plain error: the new version is already in place, so the alert says so itself.
     spawned.map(|_| ()).map_err(|e| e.to_string())
@@ -443,7 +443,7 @@ fn powershell(script: &str) -> std::io::Result<std::process::Child> {
 pub fn hand_over(file: &Path, version: &str) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     if file.extension().is_some_and(|e| e == "zip") {
-        let folder = file.parent().ok_or(t::BAD_ARCHIVE)?;
+        let folder = file.parent().ok_or(t::BAD_ARCHIVE())?;
         let unpacked = folder.join(format!(".hdm-unpack-{version}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&unpacked);
         std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
@@ -480,14 +480,14 @@ pub fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
     if name.ends_with(".tar.gz") {
         untar(flate2::read::GzDecoder::new(std::io::BufReader::new(file)), folder)
     } else {
-        Err(t::BAD_ARCHIVE.to_string())
+        Err(t::BAD_ARCHIVE().to_string())
     }
 }
 
 /// Reads a tar stream's files and folders (ustar, as GNU tar writes them) into `folder`; a name leaving the folder
 /// spoils the whole archive.
 fn untar(mut stream: impl std::io::Read, folder: &Path) -> Result<(), String> {
-    let bad = || t::BAD_ARCHIVE.to_string();
+    let bad = || t::BAD_ARCHIVE().to_string();
     let mut header = [0u8; 512];
     let mut long_name: Option<String> = None;
     loop {

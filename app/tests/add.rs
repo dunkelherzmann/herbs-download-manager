@@ -209,7 +209,7 @@ fn new_download_asks_the_server_and_download_adds_and_starts_it() {
         "desktop.add.download");
 
     let mut h = main_window(&w);
-    h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD).click();
+    h.get_by_label(hdm_app::text::main_window::NEW_DOWNLOAD()).click();
     h.run_steps(2);
     assert_eq!(h.state().0.window_titles(), vec![text("desktop.add.newDownload")]);
     // The Link field has the keys when it opens.

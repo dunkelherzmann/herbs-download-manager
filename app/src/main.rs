@@ -81,7 +81,7 @@ fn hand_over(data_dir: &std::path::Path, background: bool, files: &[std::path::P
     let activation = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty());
     let show = hd_core::control::Request { command: "show".into(), files, activation, ..Default::default() };
     if !hd_core::control::send(data_dir, &show).is_ok_and(|a| a.ok) {
-        eprintln!("{}", fill(t::ANOTHER_COPY, &[("folder", &data_dir.display().to_string())]));
+        eprintln!("{}", fill(t::ANOTHER_COPY(), &[("folder", &data_dir.display().to_string())]));
     }
 }
 
@@ -94,16 +94,16 @@ fn damaged_text(damaged: &[hd_core::settings::SetAside]) -> Option<(String, Stri
         .iter()
         .map(|d| {
             let what = match (d.file, d.from_backup) {
-                ("settings.json", true) => t::DAMAGED_SETTINGS_KEPT,
-                ("settings.json", false) => t::DAMAGED_SETTINGS_EMPTY,
-                (_, true) => t::DAMAGED_LIST_KEPT,
-                (_, false) => t::DAMAGED_LIST_EMPTY,
+                ("settings.json", true) => t::DAMAGED_SETTINGS_KEPT(),
+                ("settings.json", false) => t::DAMAGED_SETTINGS_EMPTY(),
+                (_, true) => t::DAMAGED_LIST_KEPT(),
+                (_, false) => t::DAMAGED_LIST_EMPTY(),
             };
             let file = d.moved_to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            format!("{what} {}", fill(t::DAMAGED_WHERE, &[("file", &file)]))
+            format!("{what} {}", fill(t::DAMAGED_WHERE(), &[("file", &file)]))
         })
         .collect();
-    Some((t::DAMAGED.to_string(), lines.join("\n\n")))
+    Some((t::DAMAGED().to_string(), lines.join("\n\n")))
 }
 
 fn main() -> eframe::Result {
@@ -112,6 +112,8 @@ fn main() -> eframe::Result {
     }
     // The same data folder as today's three apps, so the list carries over; a test copy's is $HD_DATA_DIR.
     let data_dir = hd_core::control::default_data_dir();
+    // The language Settings picked, else the system's (Part I, Languages), before anything says a word.
+    hdm_app::text::follow(&data_dir);
     let test_copy = std::env::var_os("HD_DATA_DIR").is_some_and(|d| !d.is_empty());
     let args: Vec<String> = std::env::args().collect();
     // The extension's right-click menu opens the app with `--background` (§13): minimized, without the focus.
@@ -137,10 +139,6 @@ fn main() -> eframe::Result {
         }
     };
     hdm_app::crash::install(data_dir.join("crashes"));
-    if hdm_app::text::FOLLOW_LANGUAGE {
-        let system: Vec<String> = sys_locale::get_locales().collect();
-        hd_core::language::set(&data_dir, &hd_core::language::choose(&data_dir, None, &system));
-    }
     // §9.2: the system's proxy for each address, set before the Manager makes its client.
     hdm_app::proxy::install(hdm_app::proxy::test_pac(&args, test_copy));
     let manager = match Manager::open(&data_dir) {

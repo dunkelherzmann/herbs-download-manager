@@ -79,8 +79,8 @@ impl Open {
             Kind::AddLinks(w) => w.title(),
             Kind::Batch(_) => crate::text::text("desktop.add.batch"),
             Kind::Download(w) => w.title(),
-            Kind::Settings(_) => crate::text::settings::TITLE.into(),
-            Kind::About => crate::text::main_window::WINDOW_ABOUT.into(),
+            Kind::Settings(_) => crate::text::settings::TITLE().into(),
+            Kind::About => crate::text::main_window::WINDOW_ABOUT().into(),
         }
     }
 

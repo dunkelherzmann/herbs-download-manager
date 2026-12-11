@@ -21,7 +21,7 @@ pub struct App {
 impl App {
     /// The menu's words: "Preview (default)".
     pub fn label(&self) -> String {
-        if self.default { crate::text::fill(crate::text::main_window::APP_DEFAULT, &[("app", &self.name)]) } else { self.name.clone() }
+        if self.default { crate::text::fill(crate::text::main_window::APP_DEFAULT(), &[("app", &self.name)]) } else { self.name.clone() }
     }
 }
 

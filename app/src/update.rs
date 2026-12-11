@@ -157,8 +157,8 @@ pub async fn check(client: &reqwest::Client, url: &str, current: &str, updates: 
     }
     let response = tokio::time::timeout(ASK_TIMEOUT, ask.send())
         .await
-        .map_err(|_| text::NO_ANSWER.to_string())?
-        .map_err(|e| crate::text::fill(text::CANT_REACH, &[("error", &e.to_string())]))?;
+        .map_err(|_| text::NO_ANSWER().to_string())?
+        .map_err(|e| crate::text::fill(text::CANT_REACH(), &[("error", &e.to_string())]))?;
     let mut kept = Updates { last_checked: Some(now), ..updates.clone() };
     if response.status() == reqwest::StatusCode::NOT_MODIFIED {
         return Ok(Checked { found: Found::NotModified, updates: kept });
@@ -169,13 +169,13 @@ pub async fn check(client: &reqwest::Client, url: &str, current: &str, updates: 
         return Ok(Checked { found: Found::UpToDate, updates: kept });
     }
     if !response.status().is_success() {
-        return Err(crate::text::fill(text::GITHUB_REFUSED, &[("status", response.status().as_str())]));
+        return Err(crate::text::fill(text::GITHUB_REFUSED(), &[("status", response.status().as_str())]));
     }
     let etag = response.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_string);
     let body = tokio::time::timeout(ASK_TIMEOUT, response.text())
         .await
-        .map_err(|_| text::NO_ANSWER.to_string())?
-        .map_err(|e| crate::text::fill(text::CANT_REACH, &[("error", &e.to_string())]))?;
+        .map_err(|_| text::NO_ANSWER().to_string())?
+        .map_err(|e| crate::text::fill(text::CANT_REACH(), &[("error", &e.to_string())]))?;
     let release = parse_release(&body)?;
     if !is_newer(&release.version, current) {
         kept.etag = etag;
@@ -227,15 +227,15 @@ pub async fn published_sha256(client: &reqwest::Client, release: &Release, asset
     let sums = release.asset(SUMS_NAME).ok_or(Failure::NoChecksum)?;
     let response = tokio::time::timeout(ASK_TIMEOUT, client.get(&sums.url).send())
         .await
-        .map_err(|_| Failure::Other(text::NO_ANSWER.into()))?
+        .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
         .map_err(|e| Failure::Other(e.to_string()))?;
     if !response.status().is_success() {
         // There, but not read: GitHub's answer says why.
-        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED, &[("status", response.status().as_str())])));
+        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED(), &[("status", response.status().as_str())])));
     }
     let body = tokio::time::timeout(ASK_TIMEOUT, response.text())
         .await
-        .map_err(|_| Failure::Other(text::NO_ANSWER.into()))?
+        .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
         .map_err(|e| Failure::Other(e.to_string()))?;
     // Only a line naming the file counts: a bare hash would be any file's.
     let named = body.lines().any(|l| l.split_whitespace().nth(1).map(|n| n.trim_start_matches('*')) == Some(asset.name.as_str()));
@@ -277,10 +277,10 @@ async fn fetch(client: &reqwest::Client, asset: &Asset, part: &Path, progress: &
     let other = |e: &dyn std::fmt::Display| Failure::Other(e.to_string());
     let mut response = tokio::time::timeout(ASK_TIMEOUT, client.get(&asset.url).send())
         .await
-        .map_err(|_| Failure::Other(text::NO_ANSWER.into()))?
+        .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
         .map_err(|e| other(&e))?;
     if !response.status().is_success() {
-        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED, &[("status", response.status().as_str())])));
+        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED(), &[("status", response.status().as_str())])));
     }
     progress.total.store(response.content_length().unwrap_or(asset.size), Ordering::Relaxed);
     progress.done.store(0, Ordering::Relaxed);
@@ -291,7 +291,7 @@ async fn fetch(client: &reqwest::Client, asset: &Asset, part: &Path, progress: &
         }
         let chunk = tokio::time::timeout(STALL_TIMEOUT, response.chunk())
             .await
-            .map_err(|_| Failure::Other(text::NO_ANSWER.into()))?
+            .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
             .map_err(|e| other(&e))?;
         let Some(chunk) = chunk else { break };
         out.write_all(&chunk).map_err(|e| other(&e))?;

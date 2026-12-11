@@ -2,12 +2,86 @@
 //! something that changes in it is a template: `{name}` marks where `fill` puts each value, so a translation can
 //! move them.
 
+/// Names a window's texts by their keys in `core/languages/`: `NAME = "desktop.area.key";` makes `NAME()`, the text in
+/// the language in use, so the windows call `t::PAUSE()` where they once read a constant.
+#[macro_export]
+macro_rules! texts {
+    ($($(#[$attr:meta])* $name:ident = $key:literal;)*) => {$(
+        $(#[$attr])*
+        #[allow(non_snake_case)]
+        pub fn $name() -> &'static str {
+            $crate::text::interned($key)
+        }
+    )*};
+}
+
 pub mod settings;
 pub mod main_window;
 
-/// Whether the window speaks the language chosen from the system's (or picked in Settings) through `text`: off, in
-/// English, until every window takes its words from the language files; the last of them turns it on.
-pub const FOLLOW_LANGUAGE: bool = false;
+use std::path::Path;
+
+/// A text in the language in use, kept for the life of the app: egui and the windows take `&str` everywhere, and a
+/// text is the same few hundred strings each frame. Each different text is kept once, so switching languages adds at
+/// most one copy of each window's words.
+pub fn interned(key: &str) -> &'static str {
+    use std::collections::HashSet;
+    use std::sync::{LazyLock, Mutex};
+    static KEPT: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+    let words = text(key);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&same) = kept.get(words.as_str()) {
+        return same;
+    }
+    let words: &'static str = Box::leak(words.into_boxed_str());
+    kept.insert(words);
+    words
+}
+
+/// The file in the data folder that keeps the language Settings picked (its code); none follows the system.
+const PICKED: &str = "language";
+
+/// The language Settings ▸ General picked, or None to follow the system's.
+pub fn picked(data_dir: &Path) -> Option<String> {
+    let code = std::fs::read_to_string(data_dir.join(PICKED)).ok()?;
+    let code = code.trim();
+    (!code.is_empty()).then(|| code.to_string())
+}
+
+/// Keeps `code` as the language picked (None: follow the system) and speaks it at once, every window and the menus.
+pub fn pick(data_dir: &Path, code: Option<&str>) -> std::io::Result<()> {
+    let file = data_dir.join(PICKED);
+    match code {
+        Some(code) => std::fs::write(&file, code)?,
+        None => match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        },
+    }
+    follow(data_dir);
+    Ok(())
+}
+
+/// Speaks the language picked if the app still has it, else the system's first one it has, else English.
+pub fn follow(data_dir: &Path) {
+    hd_core::language::set(data_dir, &hd_core::language::choose(data_dir, picked(data_dir).as_deref(), &system_languages()));
+    CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The language Follow the System gives: the system's first one the app has, else English.
+pub fn system_language(data_dir: &Path) -> String {
+    hd_core::language::choose(data_dir, None, &system_languages())
+}
+
+fn system_languages() -> Vec<String> {
+    sys_locale::get_locales().collect()
+}
+
+static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Goes up each time the language changes, for what keeps words outside the windows (the Mac's menu bar).
+pub fn changes() -> u64 {
+    CHANGES.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// A text in the language in use, by its key in `core/languages/` (English where that language lacks it).
 pub fn text(key: &str) -> String {
@@ -79,7 +153,7 @@ mod tests {
         assert_eq!(keyed_on(System::Windows, &text("desktop.add.downloadIt.hover")), "Download: start it now (Enter)");
         assert_eq!(keyed_on(System::Linux, "Sign in (Return)"), "Sign in (Enter)", "the English texts kept in the app");
         assert_eq!(keyed_on(System::Mac, "Sign in (Return)"), "Sign in (Return)");
-        let dns = crate::text::settings::DNS_ADDRESS_HOVER;
+        let dns = crate::text::settings::DNS_ADDRESS_HOVER();
         assert!(keyed_on(System::Windows, dns).ends_with("(Enter)") && keyed_on(System::Linux, dns).ends_with("(Enter)"), "{dns}");
     }
 }

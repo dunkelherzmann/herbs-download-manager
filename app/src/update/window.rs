@@ -263,7 +263,7 @@ impl Updater {
         let level = if on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
         let size = self.size();
         let builder = ViewportBuilder::default()
-            .with_title(t::TITLE)
+            .with_title(t::TITLE())
             .with_inner_size(size)
             .with_min_inner_size(size)
             .with_resizable(false)
@@ -285,7 +285,7 @@ impl Updater {
             }
             if !self.shown_title {
                 self.shown_title = true;
-                ui.ctx().send_viewport_cmd(ViewportCommand::Title(t::TITLE.into()));
+                ui.ctx().send_viewport_cmd(ViewportCommand::Title(t::TITLE().into()));
             }
             ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(size));
         });
@@ -311,19 +311,19 @@ impl Updater {
             State::Closed => {}
             State::Checking => {
                 self.state = State::Checking;
-                if answer(ui, t::CHECKING, "", true) || esc {
+                if answer(ui, t::CHECKING(), "", true) || esc {
                     self.check = None;
                     self.state = State::Closed;
                 }
             }
             State::UpToDate => {
-                let heading = fill(t::NEWEST, &[("version", &self.current)]);
-                if !answer(ui, &heading, t::CHECKED_NOW, false) && !esc {
+                let heading = fill(t::NEWEST(), &[("version", &self.current)]);
+                if !answer(ui, &heading, t::CHECKED_NOW(), false) && !esc {
                     self.state = State::UpToDate;
                 }
             }
             State::CheckFailed(e) => {
-                if !answer(ui, t::CANT_CHECK, &e, false) && !esc {
+                if !answer(ui, t::CANT_CHECK(), &e, false) && !esc {
                     self.state = State::CheckFailed(e);
                 }
             }
@@ -337,10 +337,10 @@ impl Updater {
             State::AskPause(release) => {
                 offer(ui, &release, &self.current, &self.install, true);
                 let running = store.running();
-                let downloads = if running == 1 { t::ONE_RUNNING.to_string() } else { fill(t::SOME_RUNNING, &[("count", &running.to_string())]) };
-                let pause_hover = fill(t::PAUSE_AND_UPDATE_HOVER, &[("downloads", &downloads)]);
-                let buttons = [(t::CANCEL, t::PAUSE_CANCEL_HOVER, Style::Default), (t::PAUSE_AND_UPDATE, pause_hover.as_str(), Style::Plain)];
-                match widgets::alert_at(&ctx, ALERT_TOP, t::PAUSE_ASK, t::PAUSE_BODY, &buttons, 0, Some(0)) {
+                let downloads = if running == 1 { t::ONE_RUNNING().to_string() } else { fill(t::SOME_RUNNING(), &[("count", &running.to_string())]) };
+                let pause_hover = fill(t::PAUSE_AND_UPDATE_HOVER(), &[("downloads", &downloads)]);
+                let buttons = [(t::CANCEL(), t::PAUSE_CANCEL_HOVER(), Style::Default), (t::PAUSE_AND_UPDATE(), pause_hover.as_str(), Style::Plain)];
+                match widgets::alert_at(&ctx, ALERT_TOP, t::PAUSE_ASK(), t::PAUSE_BODY(), &buttons, 0, Some(0)) {
                     Some(1) => self.update(&ctx, store, release, true),
                     Some(_) => self.state = State::Available(release),
                     None => self.state = State::AskPause(release),
@@ -354,10 +354,10 @@ impl Updater {
             }
             State::Failed { release, progress, heading, body, page } => {
                 steps(ui, &release, &progress, &self.install, false);
-                let show_hover = fill(t::SHOW_PAGE_HOVER, &[("version", &release.version)]);
-                let mut buttons = vec![(t::OK, t::ALERT_OK_HOVER, Style::Default)];
+                let show_hover = fill(t::SHOW_PAGE_HOVER(), &[("version", &release.version)]);
+                let mut buttons = vec![(t::OK(), t::ALERT_OK_HOVER(), Style::Default)];
                 if page {
-                    buttons.insert(0, (t::SHOW_PAGE, show_hover.as_str(), Style::Plain));
+                    buttons.insert(0, (t::SHOW_PAGE(), show_hover.as_str(), Style::Plain));
                 }
                 let ok = buttons.len() - 1;
                 match widgets::alert_at(&ctx, ALERT_TOP, &heading, &body, &buttons, ok, Some(ok)) {
@@ -370,11 +370,11 @@ impl Updater {
             }
             State::HandedOver { release, progress, file } => {
                 steps(ui, &release, &progress, &self.install, false);
-                let heading = fill(t::DOWNLOADED, &[("version", &release.version)]);
+                let heading = fill(t::DOWNLOADED(), &[("version", &release.version)]);
                 let body = self.install.what_to_do(&release.version);
                 let show = System::CURRENT.show_in_folder();
-                let show_hover = fill(t::SHOW_HOVER, &[("button", show), ("version", &release.version)]);
-                let buttons = [(t::OK, t::DONE_OK_HOVER, Style::Plain), (show, show_hover.as_str(), Style::Default)];
+                let show_hover = fill(t::SHOW_HOVER(), &[("button", show), ("version", &release.version)]);
+                let buttons = [(t::OK(), t::DONE_OK_HOVER(), Style::Plain), (show, show_hover.as_str(), Style::Default)];
                 match widgets::alert_at(&ctx, ALERT_TOP, &heading, &body, &buttons, 1, Some(0)) {
                     Some(1) => crate::main_window::reveal(&file),
                     Some(_) => {}
@@ -410,20 +410,20 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
 /// The alert's words for a failure, and whether it offers the release page.
 fn failure_words(failure: &Failure, file: &str) -> (String, String, bool) {
     match failure {
-        Failure::Mismatch => (t::NOT_CHECKED.into(), t::MISMATCH.into(), true),
-        Failure::Disagree => (t::NOT_CHECKED.into(), fill(t::DISAGREE, &[("file", file)]), true),
-        Failure::NoChecksum => (t::NOT_CHECKED.into(), fill(t::NO_CHECKSUM, &[("file", file)]), true),
-        Failure::NoFile(name) => (t::NOT_DOWNLOADED.into(), fill(t::NO_FILE, &[("file", name)]), true),
-        Failure::Replace(e) => (t::NOT_REPLACED.into(), unchanged(e), true),
-        Failure::Other(e) => (t::NOT_DOWNLOADED.into(), unchanged(e), false),
+        Failure::Mismatch => (t::NOT_CHECKED().into(), t::MISMATCH().into(), true),
+        Failure::Disagree => (t::NOT_CHECKED().into(), fill(t::DISAGREE(), &[("file", file)]), true),
+        Failure::NoChecksum => (t::NOT_CHECKED().into(), fill(t::NO_CHECKSUM(), &[("file", file)]), true),
+        Failure::NoFile(name) => (t::NOT_DOWNLOADED().into(), fill(t::NO_FILE(), &[("file", name)]), true),
+        Failure::Replace(e) => (t::NOT_REPLACED().into(), unchanged(e), true),
+        Failure::Other(e) => (t::NOT_DOWNLOADED().into(), unchanged(e), false),
         // Already in place: only opening it again failed.
-        Failure::NotRestarted(e) => (t::NOT_RESTARTED.into(), fill(t::OPEN_AGAIN, &[("error", e.trim_end_matches('.'))]), false),
+        Failure::NotRestarted(e) => (t::NOT_RESTARTED().into(), fill(t::OPEN_AGAIN(), &[("error", e.trim_end_matches('.'))]), false),
         Failure::Cancelled => (String::new(), String::new(), false),
     }
 }
 
 fn unchanged(error: &str) -> String {
-    if error.ends_with("unchanged.") { error.to_string() } else { fill(t::UNCHANGED, &[("error", error.trim_end_matches('.'))]) }
+    if error.ends_with("unchanged.") { error.to_string() } else { fill(t::UNCHANGED(), &[("error", error.trim_end_matches('.'))]) }
 }
 
 enum Choice {
@@ -446,12 +446,12 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, under
                 ui.add(egui::Image::new(&icon).fit_to_exact_size(vec2(64.0, 64.0)));
             }
             ui.add_space(8.0);
-            ui.label(theme::bold(RichText::new(fill(t::AVAILABLE, &[("version", &release.version)])).size(16.0)));
-            let have = if *install == Install::Flatpak { t::YOU_HAVE_FLATPAK } else { t::YOU_HAVE };
+            ui.label(theme::bold(RichText::new(fill(t::AVAILABLE(), &[("version", &release.version)])).size(16.0)));
+            let have = if *install == Install::Flatpak { t::YOU_HAVE_FLATPAK() } else { t::YOU_HAVE() };
             ui.label(RichText::new(fill(have, &[("version", current)])).color(p.secondary));
         });
         ui.add_space(12.0);
-        ui.label(theme::bold(RichText::new(t::WHATS_NEW).small().color(p.secondary)));
+        ui.label(theme::bold(RichText::new(t::WHATS_NEW()).small().color(p.secondary)));
         ui.add_space(4.0);
         let button_room = widgets::BUTTON_SIZE.y + 16.0;
         let height = (ui.available_height() - button_room).max(60.0);
@@ -460,7 +460,7 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, under
             egui::ScrollArea::vertical().max_height(height - 16.0).min_scrolled_height(height - 16.0).auto_shrink([false, false]).show(ui, |ui| {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     if notes.is_empty() {
-                        ui.label(RichText::new(t::NO_NOTES).color(p.secondary));
+                        ui.label(RichText::new(t::NO_NOTES()).color(p.secondary));
                     }
                     for line in &notes {
                         ui.add(egui::Label::new(line.as_str()).wrap());
@@ -471,15 +471,15 @@ fn offer(ui: &mut Ui, release: &Release, current: &str, install: &Install, under
         ui.add_space(12.0);
         let v = [("version", release.version.as_str())];
         ui.horizontal(|ui| {
-            if widgets::button(ui, t::SKIP).on_hover_text(fill(t::SKIP_HOVER, &v)).clicked() {
+            if widgets::button(ui, t::SKIP()).on_hover_text(fill(t::SKIP_HOVER(), &v)).clicked() {
                 choice = Some(Choice::Skip);
             }
             widgets::bottom_row(ui, |ui| {
-                let (label, hover) = if *install == Install::Flatpak { (t::DOWNLOAD, t::DOWNLOAD_HOVER) } else { (t::UPDATE, t::UPDATE_HOVER) };
+                let (label, hover) = if *install == Install::Flatpak { (t::DOWNLOAD(), t::DOWNLOAD_HOVER()) } else { (t::UPDATE(), t::UPDATE_HOVER()) };
                 if widgets::default_button(ui, label).on_hover_text(keyed(&fill(hover, &v))).clicked() {
                     choice = Some(Choice::Update);
                 }
-                if widgets::button(ui, t::LATER).on_hover_text(fill(t::LATER_HOVER, &v)).clicked() {
+                if widgets::button(ui, t::LATER()).on_hover_text(fill(t::LATER_HOVER(), &v)).clicked() {
                     choice = Some(Choice::Later);
                 }
             });
@@ -507,7 +507,7 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install,
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 let v = [("version", release.version.as_str())];
-                let heading = if install.replaces_itself() { fill(t::UPDATING, &v) } else { fill(t::DOWNLOADING_TO, &v) };
+                let heading = if install.replaces_itself() { fill(t::UPDATING(), &v) } else { fill(t::DOWNLOADING_TO(), &v) };
                 ui.label(theme::bold(RichText::new(heading).size(14.5)));
                 let total = if total > 0 { total } else { release.asset(&install.file_name(&release.version)).map_or(0, |a| a.size) };
                 ui.label(RichText::new(size_of(done, total)).color(p.secondary));
@@ -517,9 +517,9 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install,
                 let filled = egui::Rect::from_min_size(bar.min, vec2(bar.width() * fraction.clamp(0.0, 1.0), bar.height()));
                 ui.painter().rect_filled(filled, 3.0, theme::accent(ui.visuals().dark_mode));
                 ui.add_space(8.0);
-                let mut names = vec![t::STEP_DOWNLOADING, t::STEP_CHECKING];
+                let mut names = vec![t::STEP_DOWNLOADING(), t::STEP_CHECKING()];
                 if install.replaces_itself() {
-                    names.extend([t::STEP_REPLACING, t::STEP_RESTARTING]);
+                    names.extend([t::STEP_REPLACING(), t::STEP_RESTARTING()]);
                 }
                 for (i, name) in names.iter().enumerate() {
                     step_row(ui, name, (i as u8).cmp(&step));
@@ -529,7 +529,7 @@ fn steps(ui: &mut Ui, release: &Release, progress: &Progress, install: &Install,
         // Under an alert there's nothing left to cancel: the alert's buttons answer.
         if cancel_button {
             widgets::bottom_row(ui, |ui| {
-                if widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked() {
+                if widgets::button(ui, t::CANCEL()).on_hover_text(t::CANCEL_HOVER()).clicked() {
                     cancel = true;
                 }
             });
@@ -546,7 +546,7 @@ fn size_of(done: u64, total: u64) -> String {
         (Some((number, u)), Some(tu)) if u == tu => number.to_string(),
         _ => done,
     };
-    fill(t::SIZE_OF, &[("done", &done), ("total", &total)])
+    fill(t::SIZE_OF(), &[("done", &done), ("total", &total)])
 }
 
 /// One step: ✓ once done, the accent's dot and bold while under way, a ring before.
@@ -590,9 +590,9 @@ fn answer(ui: &mut Ui, heading: &str, body: &str, asking: bool) -> bool {
         }
         ui.add_space(8.0);
         let pressed = if asking {
-            widgets::button(ui, t::CANCEL).on_hover_text(t::CANCEL_HOVER).clicked()
+            widgets::button(ui, t::CANCEL()).on_hover_text(t::CANCEL_HOVER()).clicked()
         } else {
-            widgets::default_button(ui, t::OK).on_hover_text(keyed(t::OK_HOVER)).clicked()
+            widgets::default_button(ui, t::OK()).on_hover_text(keyed(t::OK_HOVER())).clicked()
         };
         close = pressed;
     });
@@ -667,7 +667,7 @@ mod tests {
     #[test]
     fn published_values_that_disagree_say_nothing_was_downloaded() {
         let (heading, body, page) = failure_words(&Failure::Disagree, "x.zip");
-        assert_eq!(heading, t::NOT_CHECKED);
+        assert_eq!(heading, t::NOT_CHECKED());
         assert!(body.contains("x.zip") && body.contains("nothing was downloaded") && page);
         assert!(!failure_words(&Failure::Mismatch, "x.zip").1.contains("nothing was downloaded"));
     }
@@ -675,7 +675,7 @@ mod tests {
     #[test]
     fn a_failed_reopening_says_the_update_is_in_place() {
         let (heading, body, page) = failure_words(&Failure::NotRestarted("No such file".into()), "x.zip");
-        assert_eq!(heading, t::NOT_RESTARTED);
+        assert_eq!(heading, t::NOT_RESTARTED());
         assert_eq!(body, "No such file. Quit Herb\u{2019}s DM and open it to use the new version.");
         assert!(!body.contains("unchanged") && !page);
     }

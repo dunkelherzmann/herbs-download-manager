@@ -25,29 +25,29 @@ impl System {
     /// The Main Menu's last item: Quit Herb's DM on the Mac, Quit on Linux, Exit on Windows.
     pub fn quit(self) -> &'static str {
         match self {
-            System::Mac => t::QUIT_MAC,
-            System::Linux => t::QUIT_LINUX,
-            System::Windows => t::QUIT_WINDOWS,
+            System::Mac => t::QUIT_MAC(),
+            System::Linux => t::QUIT_LINUX(),
+            System::Windows => t::QUIT_WINDOWS(),
         }
     }
 
     /// Hide Herb's DM: the Mac and Windows have it (Windows hides to the notification area); Linux has none.
     pub fn hide(self) -> Option<&'static str> {
-        (self != System::Linux).then_some(t::HIDE)
+        (self != System::Linux).then_some(t::HIDE())
     }
 
     /// Show in Finder on the Mac, Show in Folder elsewhere.
     pub fn show_in_folder(self) -> &'static str {
-        if self == System::Mac { t::SHOW_IN_FINDER } else { t::SHOW_IN_FOLDER }
+        if self == System::Mac { t::SHOW_IN_FINDER() } else { t::SHOW_IN_FOLDER() }
     }
 
     pub fn show_in_folder_hover(self) -> &'static str {
-        if self == System::Mac { t::SHOW_IN_FINDER_HOVER } else { t::SHOW_IN_FOLDER_HOVER }
+        if self == System::Mac { t::SHOW_IN_FINDER_HOVER() } else { t::SHOW_IN_FOLDER_HOVER() }
     }
 
     /// What the system calls the place deleted files go: the Recycle Bin on Windows, the Trash elsewhere.
     pub fn trash(self) -> &'static str {
-        if self == System::Windows { t::RECYCLE_BIN } else { t::TRASH }
+        if self == System::Windows { t::RECYCLE_BIN() } else { t::TRASH() }
     }
 
     /// A shortcut as the system writes it: "⇧⌘R" on the Mac, "Ctrl+Shift+R" elsewhere.
@@ -230,7 +230,7 @@ pub fn choose_app(path: &std::path::Path) {
     #[cfg(target_os = "macos")]
     {
         // The Mac has no app chooser to call: pick one in Applications, then `open -a`.
-        if let Some(app) = rfd::FileDialog::new().set_title(crate::text::main_window::CHOOSE_APP.trim_end_matches('…')).set_directory("/Applications").add_filter("App", &["app"]).pick_file() {
+        if let Some(app) = rfd::FileDialog::new().set_title(crate::text::main_window::CHOOSE_APP().trim_end_matches('…')).set_directory("/Applications").add_filter("App", &["app"]).pick_file() {
             let _ = std::process::Command::new("/usr/bin/open").arg("-a").arg(app).arg(path).spawn();
         }
     }
