@@ -52,6 +52,13 @@ open class Base {
 
     open fun beforeLaunch() {}
 
+    /**
+     * A finished file in its category's folder (`Videos`, `Archives`, `Music`), waited for: Auto-categorize (S31, on by
+     * default) moves it there once it reads Finished, so the move may still be going.
+     */
+    fun sorted(category: String, name: String, seconds: Long = 30): File =
+        File(dl, "$category/$name").also { f -> runCatching { waitUntil(seconds) { f.exists() } }.onFailure { throw AssertionError("$f never came", it) } }
+
     /** The name of the test's own downloads folder (the rows show it). */
     open val downloadsName = "files"
 

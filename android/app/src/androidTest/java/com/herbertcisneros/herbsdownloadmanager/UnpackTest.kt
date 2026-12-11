@@ -24,6 +24,9 @@ import java.io.File
  * Files, and the password asked over Downloads. The archives are the core's fixtures, served by hd-mock.
  */
 class UnpackTest : Base() {
+    /** Where a finished archive goes, and unpacks beside: Archives, by Auto-categorize (S31, on by default). */
+    private val archives get() = File(dl, "Archives")
+
     private fun finished(id: ULong) = waitUntil(60) { model.rows.value.any { it.id == id && it.status.isFinished } }
 
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
@@ -71,7 +74,7 @@ class UnpackTest : Base() {
         finished(id)
         waitFor("album.zip")
         // S27 is off by default: it stays packed until Unpack is asked for.
-        assertFalse(File(dl, "Album").exists())
+        assertFalse(File(archives, "Album").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor("Zip · not unpacked")
         picture("info-not-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
@@ -90,8 +93,8 @@ class UnpackTest : Base() {
         }
         button("Unpack").performClick()
         waitFor("unpacked into Album", 60)
-        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
-        assertTrue("the archive stays (S28's default)", File(dl, "album.zip").exists())
+        assertEquals("hello from the archive\n", File(archives, "Album/hello.txt").readText())
+        assertTrue("the archive stays (S28's default)", File(archives, "album.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor("Unpacked into Album")
         picture("info-unpacked", large = true) { rule.onNodeWithTag("archive-field").inSight() }
@@ -124,8 +127,8 @@ class UnpackTest : Base() {
         val id = addDirect("$L/album.zip")
         waitFor("unpacked into Album", 60)
         picture("row-unpacked", large = true)
-        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
-        waitUntil { !File(dl, "album.zip").exists() }
+        assertEquals("hello from the archive\n", File(archives, "Album/hello.txt").readText())
+        waitUntil { !File(archives, "album.zip").exists() }
         assertTrue(model.rows.value.single { it.id == id }.unpacked!!.endsWith("/Album"))
     }
 
@@ -155,7 +158,7 @@ class UnpackTest : Base() {
         rule.onNodeWithTag("archive-password-field").performTextInput("secret")
         button("Unpack").performClick()
         waitFor("unpacked into Album", 60)
-        assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+        assertEquals("hello from the archive\n", File(archives, "Album/hello.txt").readText())
     }
 
     @Test fun aBrokenArchiveSaysWhyInRedAndStaysPacked() {
@@ -173,7 +176,7 @@ class UnpackTest : Base() {
         assertTrue(com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short), com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short).startsWith("$why ·"))
         waitFor(why)
         picture("row-failed", large = true)
-        assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
+        assertTrue("the archive stays when its unpack fails", File(archives, "broken.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         waitFor(full)
         picture("info-failed", large = true) { rule.onNodeWithTag("archive-field").inSight() }
@@ -209,10 +212,10 @@ class UnpackTest : Base() {
         waitFor("Unpacking")
         picture("row-unpacking", large = true)
         waitUntil(600) { model.rows.value.single { it.id == id }.unpacked != null }
-        assertEquals(60_000, File(dl, "Many").list()!!.size)
+        assertEquals(60_000, File(archives, "Many").list()!!.size)
         // Its folder gone, Info offers Unpack again, and shows the percent while it runs (one unpack is too quick to
         // picture both the row and Info at two font sizes).
-        assertTrue(File(dl, "Many").deleteRecursively())
+        assertTrue(File(archives, "Many").deleteRecursively())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
         rule.onNodeWithTag("unpack-button").inSight().performClick()
         waitFor("Unpacking")

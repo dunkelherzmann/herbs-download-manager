@@ -353,8 +353,8 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("download-selected").performClick()
         finished(2, 180)
         // GNU Hello's releases, real files on a real server.
-        assertEquals(1_033_297L, File(dl, "hello-2.12.1.tar.gz").length())
-        assertEquals(725_946L, File(dl, "hello-2.10.tar.gz").length())
+        assertEquals(1_033_297L, sorted("Archives", "hello-2.12.1.tar.gz").length())
+        assertEquals(725_946L, sorted("Archives", "hello-2.10.tar.gz").length())
     }
 
     /**
@@ -394,7 +394,7 @@ class BrowseTest : Base() {
         runCatching { waitUntil(30) { shown(hasText("Downloading “framed.mp4”", substring = true) and hasAnyAncestor(hasTestTag("added-bubble"))) } }
             .onFailure { throw AssertionError("no bubble over the sheet; the last one posted: ${model.addedBubble.value}", it) }
         finished(1)
-        assertTrue(File(dl, "framed.mp4").length() > 100_000)
+        assertTrue(sorted("Videos", "framed.mp4").length() > 100_000)
     }
 
     /**
@@ -410,7 +410,7 @@ class BrowseTest : Base() {
         foundSheet()
         inCard("Embedded player", "Download").performClick()
         finished(1)
-        assertTrue(File(dl, "Embedded player.mp4").length() > 50_000)
+        assertTrue(sorted("Videos", "Embedded player.mp4").length() > 50_000)
     }
 
     /**
@@ -428,7 +428,7 @@ class BrowseTest : Base() {
         rule.onNode(hasText("Video with audio · 90p · 0:06", substring = true) and hasAnyAncestor(hasTestTag("played:Story"))).assertExists()
         inCard("Story", "Download").performClick()
         finished(1)
-        assertTrue(File(dl, "Story.mp4").length() > 50_000)
+        assertTrue(sorted("Videos", "Story.mp4").length() > 50_000)
     }
 
     /** How many of the page's elements `sel` matches, and how many of them show (android.js's hdm-probe), all frames. */
@@ -1237,7 +1237,7 @@ class BrowseTest : Base() {
         picture("found-format-mp3")
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
         finished(1, 300)
-        val sound = File(model.rows.value.single().path!!)
+        val sound = sorted("Music", File(model.rows.value.single().path!!).name)
         assertTrue(sound.name, sound.name.endsWith(".mp3"))
         val tracks = tracksOf(sound)
         assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && tracks[0].second in 200.0..208.0)
