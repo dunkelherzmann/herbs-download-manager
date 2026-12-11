@@ -524,6 +524,9 @@ mod tests {
         assert!(said("{\"language.code\": \"de\"").ends_with("the file ends too soon)."));
         assert!(!said("{\"a\": \"b\" \"c\"}").contains('`'));
         assert!(said("{\"a\": [\"b\" \"c\"]}").ends_with("a comma or a closing } is missing)."), "a list missing its comma");
+        // A raw tab in a text and a wrong escape are both named as a character to write with \ (mutants: || → &&).
+        assert!(said("{\"a\": \"b\tc\"}").ends_with("must be written with \\ before it)."), "{}", said("{\"a\": \"b\tc\"}"));
+        assert!(said("{\"a\": \"b\\qc\"}").ends_with("must be written with \\ before it)."), "{}", said("{\"a\": \"b\\qc\"}"));
         assert!(import(&dir, "[1, 2]").is_err());
         assert_eq!(import(&dir, r#"{"status.waiting": "x"}"#).unwrap_err(), text("language.error.code"));
         assert_eq!(import(&dir, r#"{"language.code": "en", "status.waiting": "x"}"#).unwrap_err(), text("language.error.english"));
