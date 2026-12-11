@@ -822,7 +822,8 @@ mod tests {
         let exe = if cfg!(target_os = "macos") { d.join("Herb’s DM.app/Contents/MacOS/herbs-download-manager") } else { d.join("herbs-download-manager") };
         assert_eq!(Install::detect_at(&exe, true), Install::Flatpak);
         let kind = Install::detect_at(&exe, false);
-        assert!(kind.replaces_itself(), "{kind:?}");
+        // On Windows only the installer's copy replaces itself (the next test).
+        assert_eq!(kind.replaces_itself(), !cfg!(windows), "{kind:?}");
         if cfg!(target_os = "macos") {
             let moved = PathBuf::from("/private/var/folders/x/AppTranslocation/ABC/d/Herb’s DM.app/Contents/MacOS/herbs-download-manager");
             assert!(matches!(Install::detect_at(&moved, false), Install::CantReplace { .. }), "a translocated copy hands over");
