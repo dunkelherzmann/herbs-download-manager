@@ -11,7 +11,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   is no `flatpak-builder` command on the Linux machine); Rust comes from the `rust-stable//25.08` SDK extension. For fast
   compile loops, run cargo inside the SDK with a kept target folder: `flatpak run --filesystem=home --share=network
   --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH
-  CARGO_TARGET_DIR=\$HOME/.cache/hdm-linux-target; cargo build --release -p hdm-app"`. Check the
+  CARGO_TARGET_DIR=\$HOME/.cache/hdm-check-target; cargo build --release -p hdm-app"` (check.sh's folder, which worker-disk.py keeps under its cap; never a folder of your own). Check the
   window in Herbert's signed-in session on screen, where he can watch (his rule, 2026-11-27: "I prefer being able to
   see what's happening when it happens"), not in a virtual or headless compositor; read it with Master Control's
   `screenshot`, or `--capture FILE`.
