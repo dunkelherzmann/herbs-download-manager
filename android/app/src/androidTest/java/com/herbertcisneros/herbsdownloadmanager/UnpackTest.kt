@@ -162,14 +162,17 @@ class UnpackTest : Base() {
         model.setSettings(model.settings.value.copy(unpackOn = true))
         val id = addDirect("$L/broken.zip")
         waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
-        val why = model.rows.value.single { it.id == id }.statusText.removeSuffix(" broken.zip")
-        assertTrue("no reason given: \"$why\"", why.isNotBlank() && why != "Finished")
-        assertTrue("no next step: \"$why\"", why.endsWith("is damaged. Restart downloads it again"))
+        // The cause and the next step (§20); the row leaves out the name its title already shows (P6).
+        val full = model.rows.value.single { it.id == id }.statusText
+        assertEquals("The archive broken.zip is damaged. Restart downloads it again", full)
+        val why = "The archive is damaged. Restart downloads it again"
+        val line = com.herbertcisneros.herbsdownloadmanager.ui.rowLine(model.rows.value.single { it.id == id })
+        assertTrue("the row's line repeats the name or drops the next step: \"$line\"", line.startsWith("$why ·"))
         waitFor(why)
         picture("row-failed", large = true)
         assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
-        waitFor(why)
+        waitFor(full)
         picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
         // Its finished notification says why (§20), in the phone's shade.
         if (shotsMode != null) {

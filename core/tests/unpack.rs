@@ -246,7 +246,7 @@ fn a_bomb_is_stopped_and_cleaned_up() {
     let limits = Limits { floor: 1_000_000, ..Limits::default() };
     let result = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() });
     assert_stopped(&dir, "bomb.zip", result, Failure::TooBig(most));
-    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app");
+    assert_eq!(Failure::TooBig(10_000_000_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip would unpack to more than 10 GB. If you trust it, unpack it with another app");
     // Past 100 times its size but under the floor: it unpacks.
     let limits = Limits { floor: 50_000_000, ..Limits::default() };
     let u = run(&dir.join("bomb.zip"), &Options { limits, ..Options::default() }).unwrap();
@@ -280,7 +280,7 @@ fn too_many_entries_stop() {
         let limits = Limits { entries: 4, ..Limits::default() };
         run(&dir.join(name), &Options { limits, ..Options::default() }).unwrap();
     }
-    assert_eq!(Failure::TooManyEntries(100_000).message("Photos.zip"), "Unpacking stopped: Photos.zip holds more than 100000 files. If you trust it, unpack it with another app");
+    assert_eq!(Failure::TooManyEntries(100_000).message("Photos.zip"), "Unpacking stopped: the archive Photos.zip holds more than 100000 files. If you trust it, unpack it with another app");
 }
 
 // --- Passwords ---
@@ -303,6 +303,10 @@ fn locked_zips_ask_for_their_password() {
     }
     assert_eq!(Failure::NeedsPassword.message("Photos.zip"), "Photos.zip needs a password");
     assert_eq!(Failure::WrongPassword.message("Photos.zip"), "Wrong password");
+    for f in [Failure::Damaged, Failure::Unsupported, Failure::NoSpace, Failure::TooBig(1), Failure::TooManyEntries(1), Failure::Io("x".into())] {
+        let text = f.message("Photos.zip");
+        assert!(text.contains(" Photos.zip") && !text.starts_with("Photos.zip"), "{text}");
+    }
 }
 
 #[test]
@@ -383,7 +387,7 @@ fn spanned_zips_stay_packed_and_rar_is_named() {
     for rar in ["Movie.part1.rar", "Old.rar"] {
         let set = ready(&dir.join(rar));
         assert_eq!(unpack::unpack(&set, &Options::default(), &mut |_| {}), Err(Failure::Unsupported));
-        assert_eq!(Failure::Unsupported.message(&set.name()), format!("{rar} uses a kind of compression Herb's DM can't read: open it with another app"));
+        assert_eq!(Failure::Unsupported.message(&set.name()), format!("The archive {rar} uses a kind of compression Herb's DM can't read: open it with another app"));
     }
     assert_eq!(ready(&dir.join("Movie.part2.rar")).stem, "Movie");
     assert_eq!(ready(&dir.join("Photos.7z")).stem, "Photos");
@@ -404,7 +408,7 @@ fn a_damaged_archive_is_named_and_kept() {
         assert_stopped(&dir, name, run(&dir.join(name), &Options::default()), Failure::Damaged);
         assert_eq!(std::fs::read(dir.join(name)).unwrap(), bytes, "{name}: left as it was");
     }
-    assert_eq!(Failure::Damaged.message("Photos.zip"), "Photos.zip is damaged. Restart downloads it again");
+    assert_eq!(Failure::Damaged.message("Photos.zip"), "The archive Photos.zip is damaged. Restart downloads it again");
 }
 
 // --- The from-the-internet mark ---
@@ -529,7 +533,7 @@ fn a_method_no_reader_knows_is_unsupported() {
         // A password changes nothing: it isn't the password's fault.
         assert_stopped(&dir, name, run(&dir.join(name), &Options { password: Some("secret"), ..Options::default() }), Failure::Unsupported);
     }
-    assert_eq!(Failure::Unsupported.message("Photos.7z"), "Photos.7z uses a kind of compression Herb's DM can't read: open it with another app");
+    assert_eq!(Failure::Unsupported.message("Photos.7z"), "The archive Photos.7z uses a kind of compression Herb's DM can't read: open it with another app");
 }
 
 /// `bytes` with one byte in the middle changed.
@@ -679,9 +683,14 @@ fn another_sets_parts_dont_count() {
 }
 
 /// Each failure names its cause and the next step (product.md, Predictable apps); the password ones are asked for.
+/// The name never comes first but after a space, so Android's row can leave it out (§20, P6): "The archive is damaged."
 #[test]
 fn a_failure_says_what_to_do_next() {
     assert_eq!(Failure::Io("Permission denied".into()).message("Photos.zip"), "Couldn't unpack Photos.zip: Permission denied. Unpack tries again");
     assert_eq!(Failure::NeedsPassword.message("Photos.zip"), "Photos.zip needs a password");
     assert_eq!(Failure::WrongPassword.message("Photos.zip"), "Wrong password");
+    for f in [Failure::Damaged, Failure::Unsupported, Failure::NoSpace, Failure::TooBig(1), Failure::TooManyEntries(1), Failure::Io("x".into())] {
+        let text = f.message("Photos.zip");
+        assert!(text.contains(" Photos.zip") && !text.starts_with("Photos.zip"), "{text}");
+    }
 }
