@@ -49,8 +49,10 @@ function Remove-Stale {
 
 function Running {
     if (-not (Test-Path $pidFile)) { return $null }
-    $p = Get-Process -Id ([int](Get-Content $pidFile)) -ErrorAction SilentlyContinue
-    if ($p -and $p.ProcessName -eq 'powershell') { $p } else { $null }
+    # The guard itself, not another PowerShell that got its pid after a reboot or a kill.
+    $id = [int](Get-Content $pidFile)
+    $c = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+    if ($c -and $c.CommandLine -like '*test-firewall-guard.ps1*-Watch*') { Get-Process -Id $id -ErrorAction SilentlyContinue } else { $null }
 }
 
 if ($Clean) { Remove-Stale; exit 0 }
@@ -69,7 +71,10 @@ if ($Stop) {
 
 if ($Ensure) {
     # Never fails the check or the chunk that asks: a guard that can't start is said, and the run goes on.
+    # One -Ensure at a time, so two runs starting together start one guard.
+    $mutex = New-Object Threading.Mutex($false, 'Global\hdm-firewall-guard')
     try {
+        try { $null = $mutex.WaitOne(60000) } catch [Threading.AbandonedMutexException] { }
         # Never shortens a longer hold the same run asked for.
         $until = (Get-Date).AddHours($Hours)
         if (Test-Path $hold) { try { $was = [datetime](Get-Content $hold); if ($was -gt $until) { $until = $was } } catch { } }
@@ -85,7 +90,7 @@ if ($Ensure) {
             -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$copy`"", '-Watch'
         Set-Content -Path $pidFile -Value $p.Id
         Say "started (pid $($p.Id)), held by $Run for $Hours h"
-    } catch { Say "didn't start: $($_.Exception.Message)" }
+    } catch { Say "didn't start: $($_.Exception.Message)" } finally { try { $mutex.ReleaseMutex() } catch { } }
     exit 0
 }
 
@@ -106,7 +111,6 @@ $policy = New-Object -ComObject HNetCfg.FwPolicy2
 function Block([string]$path) {
     $key = $path.ToLower()
     if ($seen.ContainsKey($key) -or -not (IsTestProgram $path)) { return }
-    $seen[$key] = $true
     # Through the firewall's COM object: a few milliseconds, where New-NetFirewallRule takes most of a second, and a
     # build links some 40 test programs at once. One rule, every protocol.
     $rule = New-Object -ComObject HNetCfg.FWRule
@@ -119,6 +123,8 @@ function Block([string]$path) {
     $rule.Profiles = 0x7FFFFFFF
     $rule.Enabled = $true
     $policy.Rules.Add($rule)
+    # Seen only once its rule is made: a failed one is tried again within the second.
+    $seen[$key] = $true
     Say "blocked inbound, no prompt: $path"
 }
 function Scan {
@@ -156,5 +162,5 @@ while (Held) {
     }
 }
 Remove-Stale
-Remove-Item -Force $pidFile -ErrorAction SilentlyContinue
+if ((Get-Content $pidFile -ErrorAction SilentlyContinue) -eq "$PID") { Remove-Item -Force $pidFile }
 Say 'stopped: no run holds it'
