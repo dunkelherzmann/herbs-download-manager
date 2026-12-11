@@ -992,8 +992,8 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
-  the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed
-  with "Photos.zip needs a password". A password is kept only while the app runs, never saved. A password given for an archive that has none is
+  the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed,
+  its row back to plain "Finished" (Unpack stays in its menu and asks again). A password is kept only while the app runs, never saved. A password given for an archive that has none is
   ignored.
 - **Safety,** the same for every format: an entry's name is split on `/` and `\`, and left out when it is absolute,
   holds a `:` (drive letters, Windows streams) or a NUL, or climbs out of the folder with `..`; each part of the name
