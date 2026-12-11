@@ -32,6 +32,15 @@ const MAX_BODY: usize = 8 * 1024 * 1024;
 const MAX_HEAD: usize = 32 * 1024;
 /// Connections answered at once; more are closed at once (a flood can't take the app's threads).
 const MAX_CONNECTIONS: usize = 32;
+
+/// One open connection's place among MAX_CONNECTIONS, given back when dropped.
+struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 /// How long a read waits before the connection checks it should still be open.
 const TICK: Duration = Duration::from_secs(2);
 /// An HTTP connection with no new request for this long is closed (a WebSocket stays open until the address closes).
@@ -185,15 +194,12 @@ impl Listening {
                         open.fetch_sub(1, Ordering::SeqCst);
                         continue;
                     }
-                    let (stop, count, manager, downloads) = (stop.clone(), open.clone(), manager.clone(), downloads.clone());
-                    let spawned = std::thread::Builder::new().name("aria2 call".into()).spawn(move || {
+                    let (stop, place, manager, downloads) = (stop.clone(), Place(open.clone()), manager.clone(), downloads.clone());
+                    // The place is given back when the call ends, even by a panic, or at once when no thread starts.
+                    let _ = std::thread::Builder::new().name("aria2 call".into()).spawn(move || {
+                        let _place = place;
                         let _ = serve(stream, &manager, &downloads, &stop);
-                        count.fetch_sub(1, Ordering::SeqCst);
                     });
-                    // No thread: the connection closed unanswered, and its place is free again.
-                    if spawned.is_err() {
-                        open.fetch_sub(1, Ordering::SeqCst);
-                    }
                 }
             })?;
         }
@@ -432,7 +438,8 @@ fn websocket(mut reader: BufReader<TcpStream>, mut out: TcpStream, key: &str, ma
             let _ = out.write_all(&frame(8, &1002u16.to_be_bytes()));
             return Ok(());
         }
-        if length as usize + message.len() > MAX_BODY {
+        // Compared without adding, so a length near u64::MAX can't wrap past the limit.
+        if length > (MAX_BODY - message.len()) as u64 {
             let _ = out.write_all(&frame(8, &1009u16.to_be_bytes()));
             return Ok(());
         }

@@ -228,6 +228,44 @@ fn apps_made_for_aria2_add_and_follow_downloads_with_the_token_only_while_it_is_
     assert_eq!(answer["id"], "w");
     assert_eq!(answer["result"]["numStopped"], "2", "{answer}");
 
+    // A message whose length would overflow the size check is refused (1009) before any token is read, and each such
+    // connection gives its place back: after more of them than there are places, an app is still answered.
+    let open_ws = || {
+        let mut w = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        w.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        w.write_all(hello.as_bytes()).unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut b = [0u8; 1];
+            w.read_exact(&mut b).unwrap();
+            head.push(b[0]);
+        }
+        assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+        w
+    };
+    for _ in 0..40 {
+        let mut bad = open_ws();
+        // A first fragment of one byte (mask 0), then a last fragment claiming u64::MAX bytes.
+        bad.write_all(&[0x01, 0x81, 0, 0, 0, 0, b'x']).unwrap();
+        let mut huge = vec![0x80, 0xff];
+        huge.extend(u64::MAX.to_be_bytes());
+        huge.extend([0, 0, 0, 0]);
+        bad.write_all(&huge).unwrap();
+        let mut close = [0u8; 4];
+        bad.read_exact(&mut close).expect("a close frame, not a dropped connection");
+        assert_eq!(close, [0x88, 2, 0x03, 0xf1], "close code 1009");
+        let _ = bad.read_to_end(&mut Vec::new());
+    }
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        let answered = std::panic::catch_unwind(|| result(port, "aria2.getVersion", json!([]))).is_ok();
+        if answered {
+            break;
+        }
+        assert!(Instant::now() < until, "no place left for an app after the refused messages");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
     // A new token: the old one is refused at once.
     s.aria2.token = "OtherToken123456".into();
     m.set_settings(s.clone());
