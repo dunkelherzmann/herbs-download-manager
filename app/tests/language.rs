@@ -258,7 +258,9 @@ fn remove_asks_first_then_goes_back_to_follow_the_system() {
     assert_eq!(text::picked(&d.dir), None, "back to Follow the System");
     assert!(!d.dir.join("languages/de.json").exists());
     assert_eq!(hd_core::language::current_code(), text::system_language(&d.dir), "the system's language, as Follow the System gives it");
-    assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Language").accesskit_node().value().as_deref(), Some(follow_the_system(&d).as_str()));
+    // Now in the system's language, whichever the machine has: the pop-up is found by its label in that language.
+    let label = text::text("desktop.language.label").trim_end_matches(':').to_string();
+    assert_eq!(h.get_by_role_and_label(Role::ComboBox, &label).accesskit_node().value().as_deref(), Some(follow_the_system(&d).as_str()));
 }
 
 #[test]

@@ -610,7 +610,7 @@ mod linux {
 
     /// One notice for downloads started together; a click on it brings the window back.
     pub fn notify_summary(title: &str, body: &str) {
-        send(0, true, title.to_string(), body.to_string(), &["default", ""]);
+        send(0, true, title.to_string(), body.to_string(), vec!["default", ""]);
     }
 
     /// `to_window`: a click brings the window back rather than showing the file.
@@ -625,7 +625,7 @@ mod linux {
                     "/org/freedesktop/Notifications",
                     Some("org.freedesktop.Notifications"),
                     "Notify",
-                    &(crate::APP_NAME, 0u32, crate::APP_ID, title.as_str(), body.as_str(), actions, hints, -1i32),
+                    &(crate::APP_NAME, 0u32, crate::APP_ID, title.as_str(), body.as_str(), actions.as_slice(), hints, -1i32),
                 )?;
                 let number: u32 = reply.body().deserialize()?;
                 SHOWN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(number, (id, failed));
