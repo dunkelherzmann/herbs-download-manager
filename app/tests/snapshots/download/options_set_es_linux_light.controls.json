@@ -26,5 +26,11 @@
 {"role": "TextRun", "label": "ababababababababababababababababababababababa…", "x": 262.9, "y": 227.8, "w": 370.7, "h": 16.5},
 {"role": "Label", "label": "Se comprueba cuando llega el último byte, antes de que el archivo reciba su nombre", "x": 153.0, "y": 259.0, "w": 490.3, "h": 33.0},
 {"role": "TextRun", "label": "Se comprueba cuando llega el último byte, antes de que el archivo reciba su ", "x": 153.0, "y": 259.0, "w": 490.3, "h": 16.5},
-{"role": "TextRun", "label": "nombre", "x": 153.0, "y": 275.5, "w": 48.9, "h": 16.5}
+{"role": "TextRun", "label": "nombre", "x": 153.0, "y": 275.5, "w": 48.9, "h": 16.5},
+{"role": "ComboBox", "label": "Proxy:", "x": 153.0, "y": 302.0, "w": 150.3, "h": 26.0},
+{"role": "Label", "label": "Proxy:", "x": 103.0, "y": 306.8, "w": 40.0, "h": 16.5},
+{"role": "TextRun", "label": "Proxy:", "x": 103.0, "y": 306.8, "w": 39.9, "h": 16.5},
+{"role": "Label", "label": "Si se cambia mientras descarga, se reconecta por el nuevo y sigue desde donde iba", "x": 153.0, "y": 338.0, "w": 473.3, "h": 33.0},
+{"role": "TextRun", "label": "Si se cambia mientras descarga, se reconecta por el nuevo y sigue desde ", "x": 153.0, "y": 338.0, "w": 473.3, "h": 16.5},
+{"role": "TextRun", "label": "donde iba", "x": 153.0, "y": 354.5, "w": 63.6, "h": 16.5}
 ]

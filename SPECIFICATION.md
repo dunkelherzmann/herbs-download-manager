@@ -229,10 +229,15 @@ Each download has a view of its own (the desktop's Download window, Part II §6;
 - **Header**: progress bar drawn as the file's segments (a segment's downloaded part green once it is complete, in
   the accent colour while a connection works on it, grey while it waits; a thin line where each segment starts; the
   gaps still to fetch left empty; a finished download all green), percentage, downloaded / total, speed, time left.
+  While it reconnects through a new proxy (§9.2): downloaded / total and "Reconnecting through 127.0.0.1:1080…"
+  after a spinner, then the speed again.
 - **Tabs**:
   - **Info**: link, folder, size, resumable or not, date added, date finished, checksum.
   - **Connections**: one row per connection: source (host), byte range, downloaded, speed, state (Connecting,
     Downloading, Idle, Retrying in 5 s, Failed: reason). Buttons **+** and **−** add or remove a connection now.
+    Beside them, "2 of 8 connections in use"; while auto speed-up (§8) runs, its line instead: "6 of 32 connections
+    in use: a 7th made it no faster" (while adding: "…adding while each makes it faster"), and + and − say "Add a
+    connection now; from then on this download keeps the number you set" (and "Close a connection now; …").
   - **Mirrors**: the sources list (§7.3), with **Add Mirror…** and **Remove**.
   - **Options**: connections for this download, speed limit for this download ("Limit to [500] [KB/s ▾]", applied
     at once, to connections already waiting under the old limit too, and remembered; the number takes one decimal, such as 1.5 MB/s, and is dimmed while the box is off;
@@ -240,7 +245,8 @@ Each download has a view of its own (the desktop's Download window, Part II §6;
     expected value; a pasted value picks its algorithm by its length). The whole file is checked before it gets its
     name; a mismatch fails the download ("The SHA-256 checksum doesn't match…") and keeps its data, so Restart fetches
     it again. A checksum set on a finished download is checked at once. Info shows the result ("SHA-256 matches
-    (file.iso.sha256)").
+    (file.iso.sha256)"). Then **Proxy** (§9.2): System proxy, No proxy or Custom with its address; dimmed once the
+    download has finished.
 
 ## 7. Mirrors
 
@@ -1418,6 +1424,25 @@ Windows through WinHTTP (the script, or "Automatically detect settings"; when it
 proxy). A proxy the environment variables name is used instead, as it is. A test copy on the Mac or Windows can name
 its own script (`--pac URL`, only with `$HD_DATA_DIR`), so the computer's settings never change for a test; Linux
 takes no `--pac`, since it asks the desktop, whose settings name the script. HTTP and SOCKS proxies are both used.
+
+**A download's own proxy.** The Download window's Options tab has **Proxy**: **System proxy** (the default, as
+above), **No proxy**, a line, then **Custom** with an address field (`socks5://`, `socks5h://` or `http://`, then
+host:port, optionally `user:password@` before the host; the field's hover text says so, and it gets the keys when
+Custom is picked). The address is set on Enter or when the field loses the keys, and is checked only for its form:
+nothing is tried when it is set. One that isn't an address turns the field red, with "Not a proxy address: type one
+like socks5://host:1080 or http://host:8080" under it, and the download keeps the proxy it had. The proxy is kept
+with the download (across a restart of the app) and every source of it, mirrors too, goes through it; a Custom proxy
+is never gone around, even when a server's answer would make the app try again another way. A change while it runs
+closes its connections and reconnects through the new one, going on from where it was, as swapping a link does;
+meanwhile the core's status, and the window's header, reads "Reconnecting through 127.0.0.1:1080…" (host:port only,
+never the password), "Reconnecting without a proxy…" or "Reconnecting through the system's proxy…", until data comes
+in again. Pause during it stays paused. A proxy that can't be reached fails that source like any network error (S6).
+The line under the field: "Changed while it runs, it reconnects through the new one and goes on from where it was".
+Hover texts: "Proxy: the proxy this download and its mirrors go through", "System proxy: the proxy this computer is
+set to use, or none", "No proxy: this download connects straight to its servers, whatever the system is set to",
+"Custom: a proxy for this download only, typed in the field beside it". It isn't in New Download, to keep that window
+short, and a torrent has none (§19). Changing the proxy of a live recording ends that recording, which starts again
+as a new one.
 
 ## 10. Stop and resume
 
