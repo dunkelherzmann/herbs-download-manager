@@ -31,7 +31,7 @@ pub fn wgpu_setup() -> eframe::egui_wgpu::WgpuSetup {
     setup
 }
 
-pub const SYSTEM: &str =if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
+pub const SYSTEM: &str = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
 
 /// 4 Dec 2026 at 12:00 in the computer's time zone, so "Today at …" reads the same on every run.
 /// The modifiers a real keyboard sets for a shortcut's, as egui-winit reports them (the app's copy, which passes
