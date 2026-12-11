@@ -107,6 +107,17 @@ pub const NOTE: &str = "Description…";
 pub const NOTE_HOVER: &str = "Description: your own words on this download, shown in the Description column and found by the search";
 pub const STOP_SHARING: &str = "Stop Sharing";
 pub const STOP_SHARING_HOVER: &str = "Stop Sharing: stop sending this file to others; it reads Finished · shared {ratio}×";
+pub const UNPACK: &str = "Unpack";
+pub const UNPACK_HOVER: &str = "Unpack: unpack the archive into a folder beside it with its name";
+/// The Status hover of a finished archive once unpacked (P20).
+pub const UNPACKED_STATUS_HOVER: &str = "{status}: {show} (context menu) shows the folder";
+pub const PASSWORD_BODY: &str = "Type it to unpack the archive. Skip leaves it packed.";
+pub const PASSWORD_FIELD_HOVER: &str = "The archive's password";
+pub const PASSWORD_WRONG: &str = "Wrong password: {n} tries left";
+pub const PASSWORD_WRONG_ONE: &str = "Wrong password: 1 try left";
+pub const SKIP: &str = "Skip";
+pub const SKIP_UNPACK_HOVER: &str = "Skip: leave {name} packed; Unpack from its menu tries again (Esc)";
+pub const UNPACK_BUTTON_HOVER: &str = "Unpack: try this password (Return)";
 /// A torrent row's Status hover: its status, then the core's one-line account of the transfer.
 pub const TORRENT_STATUS_HOVER: &str = "{status}: {line}";
 pub const DELETE_SELECTED: &str = "Selected";
