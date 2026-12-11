@@ -770,7 +770,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [ ] Windows
-  - [ ] Android
+  - [x] Android
 - [x] **Android: an exact-time scheduler.** *Requested 2026-12-07 · Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (a start time kept with an exact alarm). Board piece MB15: the start and stop times set an exact alarm (inexact without Alarms & reminders), set again after a restart, an update, a clock change and when it's allowed; Spec Part III §11.1. Settings ▸ Scheduler's "Start on time: not allowed" row is MB17's.
   - [x] Android
 - [x] 2026-12-08 (Mac): Requested (the Overlord, level 1 (e)): `scripts/check.sh --only MACHINE` (or `CHECK_ONLY`) reruns one failed machine at the same commit and tier, taking the others' passed lines from the earlier run's record of that exact commit; a machine left out with no pass there fails, so exit 0 still means a pass on every machine at the head. One machine's flake no longer costs a full three-machine rerun (#294 and #297 each paid one). Tests in `tests/release/check-only.test.mjs`; `docs/agents/checking.md` says how.
@@ -811,3 +811,7 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Windows
 - [x] **Windows: the installer only, no executable-only copy.** *His words (2026-12-11): "Moving forward I want all Windows apps to be installable like HDM for windows and you can retire/delete the executable-only version from the repos".* Releases no longer carry `-Windows.zip`; Windows gets the Setup.exe and `install-windows.ps1`. A Windows copy the installer didn't install can't update itself: its update downloads and checks the Setup.exe, saves it to Downloads and says to open it. The portable swap, its 10 s retry and the app's zip dependency are gone. <!-- humanize: ok -->
   - [x] Windows
+- [ ] **Desktop: unpacking archives.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows); the crew's piece U1, from the approved mockups in `design/desktop/mdm-features/`.* Settings ▸ Downloads gets Archives: Unpack archives when they finish (S27, off by default) and Then the archive: Stays or Goes to the Trash (S28, dimmed while S27 is off). A finished archive's menu has Unpack, whatever S27 is; its row reads "Unpacking 45%", "Waiting for parts 2 and 3" or "Finished · unpacked into Photos", and then Show in Finder shows the folder. An archive that needs a password asks for it in an alert (Skip · Unpack, up to three tries, "Wrong password: 2 tries left"); Skip leaves it packed. A torrent's archives never go to the Trash, and those in a torrent of several files never ask for a password. An unpack the app quit in the middle of starts again at the next launch. Proven by `core/tests/unpack_downloads.rs`, `app/tests/window.rs` and `settings.rs`, with pictures on the Mac and Linux; Windows' pictures are owed.
+  - [x] Mac
+  - [x] Linux
+  - [ ] Windows

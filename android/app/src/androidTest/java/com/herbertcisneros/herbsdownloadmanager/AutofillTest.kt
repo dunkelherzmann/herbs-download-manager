@@ -300,4 +300,25 @@ class AutofillTest : Base() {
     private fun autofillState() = shell("dumpsys autofill").lines()
         .filter { Regex("Session|mFlags|id=|state|Response|mHasCallback|ViewState", RegexOption.IGNORE_CASE).containsMatchIn(it) }
         .take(40).joinToString("\n")
+
+    /**
+     * An archive's password (§20) is no login: the password box over Downloads shows the phone's password manager no
+     * password field, so it neither offers a login for it nor asks to save what was typed (a Bitwarden "Save password"
+     * sheet came up over the app in the design check's pictures, 2026-12-11).
+     */
+    @Test fun anArchivesPasswordIsNotOfferedToThePasswordManager() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        asked.clear()
+        addDirect("$L/locked-aes.zip")
+        waitFor("locked-aes.zip needs a password", 60)
+        rule.onNodeWithTag("archive-password-field").performClick()
+        rule.onNodeWithTag("archive-password-field").performTextInput("secret")
+        rule.onNode(hasText("Unpack") and hasClickAction()).performClick()
+        waitFor("unpacked into Album", 60)
+        assertTrue("Android offered to save an archive's password; asked: ${describe()}",
+            device.wait(Until.findObject(By.res("android", "autofill_save_yes")), 5_000) == null)
+        assertTrue("the password manager was asked to save: ${describe()}", requests("SAVE").isEmpty())
+        assertTrue("the password manager saw a password field: ${describe()}",
+            requests("FILL").none { b -> b.getStringArrayList("fields").orEmpty().any { "password" in it } || b.getString("password") != null })
+    }
 }

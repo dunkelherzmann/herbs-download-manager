@@ -159,6 +159,8 @@ mod tests {
             resumable: true,
             needs_login: None,
             unpacked: None,
+            unpack_failed: false,
+            unpack_percent: None,
             note: String::new(),
         }
     }

@@ -1,0 +1,19 @@
+{
+  "unpackUi.unpack": "Unpack",
+  "unpackUi.archive": "Archive",
+  "unpackUi.notUnpacked": "{kind} · not unpacked",
+  "unpackUi.unpackedInto": "Unpacked into {folder}",
+  "unpackUi.passwordBody": "Type it to unpack the archive. Skip leaves it packed.",
+  "unpackUi.passwordBodyAsked": "Type it to unpack the archive.",
+  "unpackUi.password": "Password",
+  "unpackUi.wrong.one": "Wrong password: {n} try left",
+  "unpackUi.wrong.other": "Wrong password: {n} tries left",
+  "unpackUi.skip": "Skip",
+  "unpackUi.whenFinished": "Unpack archives when they finish",
+  "unpackUi.whenFinishedLine": "Zip, 7z and tar files, into a folder beside them with their name",
+  "unpackUi.then": "Then the archive",
+  "unpackUi.stays": "Stays",
+  "unpackUi.staysLine": "Beside the folder it was unpacked into",
+  "unpackUi.toTrash": "Goes to the trash",
+  "unpackUi.toTrashLine": "Herb's DM's own trash, so it can be put back. A failed unpack always keeps it"
+}
