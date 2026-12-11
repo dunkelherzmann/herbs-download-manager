@@ -15,6 +15,9 @@ use librqbit::{ManagedTorrentShared, TorrentMetadata};
 /// Folder of the pieces of files not chosen, in the torrent's folder.
 pub const PARTS: &str = ".hdparts";
 
+/// How much longer each read takes, in milliseconds (`super::slow_reads`, for tests).
+pub(super) static SLOW_READS_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// A torrent's files: where each is, which are chosen, and the ones open now.
 pub(super) struct Places {
     folder: PathBuf,
@@ -142,6 +145,10 @@ impl TorrentStorage for Storage {
     }
 
     fn pread_exact(&self, file_id: usize, offset: u64, buf: &mut [u8]) -> anyhow::Result<()> {
+        let slow = SLOW_READS_MS.load(std::sync::atomic::Ordering::SeqCst);
+        if slow > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(slow));
+        }
         self.0.with(file_id, |f| {
             f.seek(SeekFrom::Start(offset))?;
             f.read_exact(buf)
