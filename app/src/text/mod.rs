@@ -90,9 +90,59 @@ pub fn pretend_system_languages(languages: Option<&[&str]>) {
     PRETENDED.with(|p| *p.borrow_mut() = languages.map(|l| l.iter().map(|s| s.to_string()).collect()));
 }
 
+/// Follow the System while the app runs (the system's settings are followed live): the system's languages at the last
+/// look, so a change is taken once.
+pub struct SystemWatch {
+    seen: Vec<String>,
+}
+
+impl SystemWatch {
+    pub fn new() -> SystemWatch {
+        SystemWatch { seen: system_languages() }
+    }
+
+    /// Reads the system's languages again. When they changed, nothing is picked and Follow the System now gives
+    /// another language, the app speaks it at once, every window and the menus; true then.
+    pub fn look(&mut self, data_dir: &Path) -> bool {
+        let now = system_languages();
+        if now == self.seen {
+            return false;
+        }
+        self.seen = now;
+        if picked(data_dir).is_some() || system_language(data_dir) == hd_core::language::current_code() {
+            return false;
+        }
+        follow(data_dir);
+        true
+    }
+}
+
+impl Default for SystemWatch {
+    fn default() -> SystemWatch {
+        SystemWatch::new()
+    }
+}
+
+/// How often the app reads the system's languages again: a few system calls on a thread of its own, never per frame.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Follows the system's language while the app runs, from a thread of its own, and wakes the window to redraw in it.
+pub fn follow_system_live(data_dir: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        let mut watch = SystemWatch::new();
+        loop {
+            std::thread::sleep(LOOK_EVERY);
+            if watch.look(&data_dir) {
+                crate::desktop::wake_window();
+            }
+        }
+    });
+}
+
 static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Goes up each time the language changes, for what keeps words outside the windows (the Mac's menu bar).
+/// Goes up each time the language changes, for what keeps words outside the windows (the Mac's menu bar, Linux's
+/// status-area menu).
 pub fn changes() -> u64 {
     CHANGES.load(std::sync::atomic::Ordering::Relaxed)
 }

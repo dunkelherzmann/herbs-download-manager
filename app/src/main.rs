@@ -114,6 +114,7 @@ fn main() -> eframe::Result {
     let data_dir = hd_core::control::default_data_dir();
     // The language Settings picked, else the system's (Part I, Languages), before anything says a word.
     hdm_app::text::follow(&data_dir);
+    hdm_app::text::follow_system_live(data_dir.clone());
     let test_copy = std::env::var_os("HD_DATA_DIR").is_some_and(|d| !d.is_empty());
     let args: Vec<String> = std::env::args().collect();
     // The extension's right-click menu opens the app with `--background` (§13): minimized, without the focus.

@@ -63,8 +63,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The app's window tests draw pictures through wgpu: the Linux runner has no GPU, so Mesa's software Vulkan.
+      # The image's own third-party sources (packages.microsoft.com) sometimes answer 403 and make apt-get update exit
+      # 100, though Ubuntu's lists, which hold Mesa, came through: a failed update only warns, the install gets three
+      # tries 20 s apart for a short network fault, and the step fails only if Mesa still isn't installed.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
+        run: |
+          for try in 1 2 3; do
+            sudo apt-get update -q || echo "::warning::apt-get update failed (try $try); installing from the lists it got"
+            sudo apt-get install -y -q mesa-vulkan-drivers && break
+            [ "$try" = 3 ] || sleep 20
+          done
+          [ "$(dpkg-query -W -f='${Status}' mesa-vulkan-drivers)" = 'install ok installed' ]
       - uses: Swatinem/rust-cache@v2
         with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - if: runner.os != 'Windows'
