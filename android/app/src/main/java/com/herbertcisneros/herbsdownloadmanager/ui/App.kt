@@ -27,6 +27,9 @@ sealed interface Screen {
     data object Language : Screen
     /** Settings ▸ Site permissions, a page of the Settings tab [92]. */
     data object SitePermissions : Screen
+    /** Settings ▸ Categories (P11), and one category's screen (P12; `key` null for New category). */
+    data object Categories : Screen
+    data class Category(val key: String?) : Screen
     data object Trash : Screen
     /** Add Links: several links from a share, the clipboard, a page, Import Links or Batch Download. */
     data class AddLinks(val links: List<String>, val from: String, val page: String? = null) : Screen
@@ -469,6 +472,8 @@ fun App(ui: Ui) {
         is Screen.Detail -> DetailScreen(ui, s.id)
         Screen.Settings -> SettingsScreen(ui)
         Screen.Language -> LanguageScreen(ui)
+        Screen.Categories -> CategoriesScreen(ui)
+        is Screen.Category -> CategoryScreen(ui, s.key)
         Screen.SitePermissions -> SitePermissionsScreen(ui)
         Screen.Trash -> TrashScreen(ui)
         is Screen.AddLinks -> AddLinksScreen(ui, s)

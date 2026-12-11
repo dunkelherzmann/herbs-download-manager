@@ -24,6 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Shield
@@ -137,6 +141,9 @@ fun SettingsScreen(ui: Ui) {
             Toggle(t("settings.checksum"), t("settings.checksumLine"), s.lookForChecksumFiles) { set { copy(lookForChecksumFiles = it) } }
             Toggle(t("settings.serverDate"), t("settings.serverDateLine"), s.keepServerDate) { set { copy(keepServerDate = it) } }
             Toggle(t("settings.thumbnails"), t("settings.thumbnailsLine"), thumbnails) { model.setShowThumbnails(it) }
+            // Categories (P10) opens its own screen, as Language does.
+            val categories by model.categories.collectAsState()
+            Item(t("gd3Ui.categories"), tn(if (categories.moveFinished) "gd3Ui.categoriesOn" else "gd3Ui.categoriesOff", categories.list.size)) { ui.go(Screen.Categories) }
             // S27 and S28 (§20, mdm-features P9); Then the archive is dimmed while S27 is off, as on the desktop.
             Toggle(t("unpackUi.whenFinished"), t("unpackUi.whenFinishedLine"), s.unpackOn) { set { copy(unpackOn = it) } }
             ListItem(
@@ -508,4 +515,105 @@ private fun openAutofillSettings(ctx: android.content.Context) {
         else android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     val anyway = android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { ctx.startActivity(pick) }.onFailure { runCatching { ctx.startActivity(anyway) } }
+}
+
+/**
+ * Settings ▸ Categories (P11): Auto-categorize downloads (S31), each category over its folder (and websites) in the
+ * list's order, Other last, and New category at the foot.
+ */
+@Composable
+fun CategoriesScreen(ui: Ui) {
+    val model = ui.model
+    val c by model.categories.collectAsState()
+    TabScaffold(ui, t("gd3Ui.categories"), foot = {
+        CommandRow { Command(Icons.Outlined.Add, t("gd3Ui.newCategory")) { ui.go(Screen.Category(null)) } }
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+            Toggle(t("gd3Ui.autoCategorize"), t("gd3Ui.autoCategorizeLine"), c.moveFinished) { model.setAutoCategorize(it) }
+            for (cat in c.list) {
+                val line = listOf(folderName(cat.folderShown)) + cat.sites.take(2)
+                ListItem(
+                    headlineContent = { Text(cat.name) },
+                    supportingContent = { Text(line.joinToString(" · ")) },
+                    modifier = Modifier.testTag("cat:${cat.key}").clickable { ui.go(Screen.Category(cat.key)) },
+                )
+            }
+            ListItem(
+                headlineContent = { Text(com.herbertcisneros.herbsdownloadmanager.core.categoryName("other")) },
+                supportingContent = { Text(t("gd3Ui.otherLine", "folder" to folderName(model.categoryBase()))) },
+                modifier = Modifier.testTag("cat:other"),
+            )
+        }
+    }
+}
+
+/**
+ * A category's screen (P12): Name, Folder, File types, Websites; each change applies at once. A type another
+ * category has turns File types red and stays there (P13). Delete category only for one of one's own.
+ */
+@Composable
+fun CategoryScreen(ui: Ui, start: String?) {
+    val model = ui.model
+    val all by model.categories.collectAsState()
+    var key by remember { mutableStateOf(start) }
+    val cat = all.list.firstOrNull { it.key == key }
+    var name by remember { mutableStateOf(cat?.name.orEmpty()) }
+    var types by remember { mutableStateOf(cat?.types?.joinToString(" ").orEmpty()) }
+    var sites by remember { mutableStateOf(cat?.sites?.joinToString(" ").orEmpty()) }
+    var taken by remember { mutableStateOf<String?>(null) }
+    var nameTaken by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val builtin = cat?.builtin == true
+    fun save(folder: String? = cat?.folder) {
+        if (key == null && name.isBlank()) return
+        val r = model.saveCategory(key, name, folder, types, sites)
+        nameTaken = r.nameTaken
+        if (r.key.isNotEmpty()) key = r.key
+        taken = r.taken.takeIf { it.isNotEmpty() }?.let { list ->
+            tn("gd3Ui.typeTaken", list.size, "types" to list.joinToString(", ") { it.fileType }, "category" to list.first().category)
+        }
+    }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val path = uri?.let { treeUriToPath(it) } ?: return@rememberLauncherForActivityResult
+        if (canWriteIn(path)) save(path) else problem = t("settings.folderNotAllowed", "folder" to folderName(path))
+    }
+    TabScaffold(ui, if (key == null) t("gd3Ui.newCategory") else cat?.name ?: name, foot = {
+        if (cat != null && !builtin) CommandRow { Command(Icons.Outlined.Delete, t("gd3Ui.deleteCategory")) { delete = true } }
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            OutlinedTextField(
+                name, { name = it; save() }, label = { Text(t("gd3Ui.name")) }, singleLine = true, enabled = !builtin,
+                isError = nameTaken, supportingText = when {
+                    nameTaken -> { { Text(t("gd3Ui.nameTaken", "name" to name.trim())) } }
+                    builtin -> { { Text(t("gd3Ui.nameBuiltIn")) } }
+                    else -> null
+                },
+                modifier = Modifier.fillMaxWidth().testTag("cat-name"),
+            )
+            val named = key != null
+            ListItem(
+                headlineContent = { Text(t("gd3Ui.folder")) },
+                supportingContent = { Text(cat?.let { folderName(it.folderShown) } ?: "${folderName(model.categoryBase())}/${name.trim()}") },
+                trailingContent = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+                modifier = Modifier.clickable(enabled = named) { folder.launch(null) }.alpha(if (named) 1f else 0.38f).testTag("cat-folder"),
+            )
+            OutlinedTextField(
+                types, { types = it; save() }, label = { Text(t("gd3Ui.fileTypes")) }, enabled = named,
+                isError = taken != null, supportingText = { Text(taken ?: t("gd3Ui.fileTypesLine")) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("cat-types"),
+            )
+            OutlinedTextField(
+                sites, { sites = it; save() }, label = { Text(t("gd3Ui.websites")) }, enabled = named,
+                supportingText = { Text(t("gd3Ui.websitesLine")) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("cat-sites"),
+            )
+        }
+    }
+    if (delete && cat != null) Question(t("gd3Ui.deleteTitle", "name" to cat.name), t("gd3Ui.deleteBody"), t("gd3Ui.delete"), onDismiss = { delete = false }) {
+        delete = false
+        model.deleteCategory(cat.key)
+        ui.back()
+    }
+    problem?.let { p -> Notice(t("sheets.cantSaveThere"), p) { problem = null } }
 }

@@ -7,6 +7,12 @@ import com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Button
+import com.herbertcisneros.herbsdownloadmanager.core.proxyOf
+import com.herbertcisneros.herbsdownloadmanager.core.proxyParts
 import androidx.compose.material3.Icon
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -250,7 +256,8 @@ private fun ConnectionsTab(ui: Ui, d: DownloadDetail) {
     val model = ui.model
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(connectionsWorking(row.activeConnections, row.allowedConnections), Modifier.weight(1f))
+            // Auto speed-up's line while it decides the number (P22): how many are in use and why it stopped adding.
+            Text(d.speedUp ?: connectionsWorking(row.activeConnections, row.allowedConnections), Modifier.weight(1f).testTag("connections-line"))
             Stepper(row.allowedConnections) { model.core.setConnections(row.id, it); model.refresh() }
         }
         LazyColumn {
@@ -342,6 +349,7 @@ private fun OptionsTab(ui: Ui, d: DownloadDetail) {
             Text(t("detail.optionsConnections"), Modifier.weight(1f))
             Stepper(d.row.allowedConnections) { model.core.setConnections(id, it); model.refresh() }
         }
+        ProxyRow(ui, d)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("detail.speedLimit"), Modifier.weight(1f))
             Switch(limitOn, { limitOn = it; applyLimit() }, Modifier.semanticsLabel(t("detail.speedLimit")))
@@ -425,4 +433,101 @@ fun stateText(row: DownloadRow, sharing: Boolean = false): String = when (row.st
     DownloadStatus.Finished -> if (row.unpackPercent != null && !sharing) row.statusText else t(if (sharing) "detail.stateSharing" else "detail.stateFinished")
     // A failed download says why.
     is DownloadStatus.Failed -> row.statusText
+}
+
+/** How a download's proxy reads: "Phone's proxy", "None", or its host and port. */
+private fun proxyText(proxy: String): String = when (proxy) {
+    "" -> t("gd3Ui.proxyPhone")
+    "none" -> t("gd3Ui.proxyNone")
+    else -> proxyParts(proxy).let { (kind, host, port) -> t(if (kind == "socks") "gd3Ui.proxySocks" else "gd3Ui.proxyHttp", "address" to "$host:$port") }
+}
+
+/**
+ * Proxy (P18–P21) on the Options tab, under Connections: its choice under the label, a tap opens the choices
+ * (Phone's proxy, None, Manual…). Changed while it runs, it reconnects and goes on, said in a note with Undo.
+ */
+@Composable
+private fun ProxyRow(ui: Ui, d: DownloadDetail) {
+    val model = ui.model
+    val id = d.row.id
+    var choosing by remember { mutableStateOf(false) }
+    var manual by remember { mutableStateOf(false) }
+    fun use(proxy: String) {
+        val before = d.proxy
+        if (proxy == before) return
+        model.core.setProxy(id, proxy)
+        model.refresh()
+        if (d.row.status.isRunning || d.row.status is DownloadStatus.Waiting) model.showNote(reconnectText(proxy), t("common.undo")) { model.core.setProxy(id, before); model.refresh() }
+    }
+    ListItem(
+        headlineContent = { Text(t("gd3Ui.proxy")) },
+        supportingContent = { Text(proxyText(d.proxy)) },
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        modifier = Modifier.clickable(enabled = !d.proxyFixed, role = Role.Button) { choosing = true }.alpha(if (d.proxyFixed) 0.38f else 1f).testTag("proxy"),
+    )
+    if (choosing) TopAlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(t("gd3Ui.proxyTitle")) },
+        text = {
+            Column {
+                @Composable fun choice(word: String, line: String, on: Boolean, tag: String, pick: () -> Unit) = ListItem(
+                    headlineContent = { Text(word) }, supportingContent = { Text(line) },
+                    leadingContent = { androidx.compose.material3.RadioButton(selected = on, onClick = null) },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    modifier = Modifier.testTag(tag).selectable(selected = on, role = Role.RadioButton) { choosing = false; pick() },
+                )
+                choice(t("gd3Ui.proxyPhone"), t("gd3Ui.proxyPhoneLine"), d.proxy == "", "proxy:phone") { use("") }
+                choice(t("gd3Ui.proxyNone"), t("gd3Ui.proxyNoneLine"), d.proxy == "none", "proxy:none") { use("none") }
+                choice(t("gd3Ui.proxyManual"), t("gd3Ui.proxyManualLine"), d.proxy != "" && d.proxy != "none", "proxy:manual") { manual = true }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { choosing = false }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) } },
+    )
+    if (manual) ManualProxy(d.proxy.takeIf { it != "" && it != "none" }, onDismiss = { manual = false }) { manual = false; use(it) }
+}
+
+/** The note while it reconnects: the core's words, the phone's proxy said as such. */
+private fun reconnectText(proxy: String): String = when (proxy) {
+    "" -> t("connections.reconnectPhone")
+    "none" -> t("connections.reconnectDirect")
+    else -> t("connections.reconnectThrough", "address" to proxyParts(proxy).let { "${it[1]}:${it[2]}" })
+}
+
+/** Manual proxy (P20): Type, Hostname, Port; OK checks only the form (nothing is tried). */
+@Composable
+private fun ManualProxy(now: String?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val parts = now?.let { proxyParts(it) }
+    var socks by remember { mutableStateOf(parts?.get(0) == "socks") }
+    var host by remember { mutableStateOf(parts?.get(1).orEmpty()) }
+    var port by remember { mutableStateOf(parts?.get(2).orEmpty()) }
+    var portBad by remember { mutableStateOf(false) }
+    var hostBad by remember { mutableStateOf(false) }
+    TopAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("gd3Ui.manualTitle")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val kinds = listOf(t("gd3Ui.typeHttp"), t("gd3Ui.typeSocks"))
+                Choice(t("gd3Ui.proxyType"), kinds[if (socks) 1 else 0], kinds, modifier = Modifier.testTag("proxy-type")) { socks = it == 1 }
+                OutlinedTextField(host, { host = it.trim(); hostBad = false }, label = { Text(t("gd3Ui.hostname")) }, singleLine = true,
+                    isError = hostBad, supportingText = if (hostBad) { { Text(t("gd3Ui.hostnameBad")) } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth().testTag("proxy-host"))
+                OutlinedTextField(port, { port = it.filter(Char::isDigit).take(6); portBad = false }, label = { Text(t("gd3Ui.port")) }, singleLine = true,
+                    isError = portBad, supportingText = if (portBad) { { Text(t("gd3Ui.portBad")) } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().testTag("proxy-port"))
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                portBad = port.toIntOrNull()?.let { it !in 1..65535 } ?: true
+                hostBad = host.isEmpty()
+                if (!portBad && !hostBad) {
+                    val address = proxyOf(socks, host, port)
+                    if (address == null) hostBad = true else onDone(address)
+                }
+            }, modifier = Modifier.testTag("proxy-ok")) { Text(t("common.ok")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) } },
+    )
 }

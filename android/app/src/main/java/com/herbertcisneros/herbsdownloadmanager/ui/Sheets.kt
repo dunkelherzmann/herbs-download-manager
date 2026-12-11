@@ -63,6 +63,13 @@ import com.herbertcisneros.herbsdownloadmanager.browser.YouTube
 import com.herbertcisneros.herbsdownloadmanager.core.AddPlan
 import com.herbertcisneros.herbsdownloadmanager.core.CoreException
 import com.herbertcisneros.herbsdownloadmanager.core.DownloadRow
+import com.herbertcisneros.herbsdownloadmanager.core.TorrentFileInfo
+import com.herbertcisneros.herbsdownloadmanager.core.ZipListing
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.mutableStateMapOf
 import com.herbertcisneros.herbsdownloadmanager.core.bytesText
 import com.herbertcisneros.herbsdownloadmanager.core.findLinks
 import com.herbertcisneros.herbsdownloadmanager.core.isStreamLink
@@ -77,6 +84,16 @@ import kotlinx.coroutines.withContext
 
 /** What adding a link whose name is taken asks (§5.6). */
 private data class Clash(val plan: AddPlan.Clash, val start: Boolean)
+
+/** Files inside a zip online (Part I §22): its list being read, its files, or a server that sends it only whole. */
+private sealed interface ZipState {
+    data object Reading : ZipState
+    data object WholeOnly : ZipState
+    data class Listed(val listing: ZipListing) : ZipState
+}
+
+/** "1,204": a count as the phone's language writes it. */
+internal fun countText(n: Int): String = java.text.NumberFormat.getIntegerInstance().format(n)
 
 /**
  * New Download (layout.md): a bottom sheet over the list or the app that shared the link. The link is checked half a
@@ -104,6 +121,11 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
     var problem by remember { mutableStateOf<String?>(null) }
     // A YouTube link: the video its player says it plays, in a page run out of sight.
     var youtube by remember { mutableStateOf<YouTube.Look.Video?>(null) }
+    // A zip on a server that sends parts: its files to pick (P14–P17); `choosing` shows its tree in the sheet.
+    var zip by remember { mutableStateOf<ZipState?>(null) }
+    var zipChosen by remember { mutableStateOf(emptySet<UInt>()) }
+    var choosing by remember { mutableStateOf(false) }
+    val zipOpen = remember { mutableStateMapOf<String, Boolean>() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val stream = isStreamLink(link.trim())
 
@@ -138,6 +160,9 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         dropEarly()
         dropYouTube()
         page = false
+        zip = null
+        zipChosen = emptySet()
+        choosing = false
         val url = link.trim()
         if (findLinks(url).isEmpty()) { sizeLine = if (url.isEmpty()) "" else t("sheets.enterLink"); return@LaunchedEffect }
         if (YouTube.isLink(url)) {
@@ -187,6 +212,23 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         val space = i.size?.let { spaceProblem(folder, it) }
         if (space != null) line += " — $space"
         sizeLine = line
+        // A zip: its list read from its end, beside the early start (which fetches the whole zip's first bytes).
+        val zipSize = i.size
+        if (i.name.endsWith(".zip", ignoreCase = true) && zipSize != null && !isStreamLink(url)) {
+            if (!i.resumable) { zip = ZipState.WholeOnly; connections = 1u }
+            else {
+                zip = ZipState.Reading
+                launch {
+                    val read = withContext(Dispatchers.IO) { runCatching { model.core.listZip(url, zipSize) }.getOrNull() }
+                    val listing = read?.listing
+                    zip = when {
+                        listing != null -> { zipChosen = listing.files.map { it.index }.toSet(); ZipState.Listed(listing) }
+                        read?.wholeOnly == true -> { connections = 1u; ZipState.WholeOnly }
+                        else -> null
+                    }
+                }
+            }
+        }
         if (space == null && i.resumable && !isStreamLink(url)) {
             val token = withContext(Dispatchers.IO) { model.core.startEarly(url, emptyList(), folder, i.name) }
             early = token
@@ -231,6 +273,22 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             return
         }
         val chosen = keptName ?: name.trim().ifEmpty { null }
+        // Only some of a zip's files: their parts, unpacked into a folder named after the zip.
+        val listed = (zip as? ZipState.Listed)?.listing
+        if (listed != null && zipChosen.size < listed.files.size) {
+            if (zipChosen.isEmpty()) return
+            val token = early
+            early = null
+            ui.adding {
+                val go = start && !model.heldForWifi
+                model.core.addZipFiles(url, folder, chosen?.let { zipName(it) }, connections, go, token, listed, zipChosen.sorted())
+                if (start && !go) model.showNote(t("model.waitingForWifi"))
+                model.rememberFolder(folder)
+                model.refresh()
+                ui.newDownload = null
+            }
+            return
+        }
         if (plan == null) {
             // Asked as it's added: a stream's sound is saved as .aac, and that's the name a clash is about.
             val p = model.core.planAdd(url, chosen, folder, size, stream && soundOnly, soundOnly)
@@ -246,8 +304,38 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {
+    val listed = (zip as? ZipState.Listed)?.listing
+    val picking = listed != null && zipChosen.size < listed.files.size
+    val zipFiles = remember(listed) { listed?.files?.map { TorrentFileInfo(it.index, it.path, it.size, 0u, true) }.orEmpty() }
+    val chosenSize = zipFiles.filter { it.index in zipChosen }.sumOf { it.size }
+    BackHandler(enabled = choosing) { choosing = false }
+    ModalBottomSheet(onDismissRequest = { if (choosing) choosing = false else close() }, sheetState = sheet) {
+        if (choosing && listed != null) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            // Choose… (P15): the zip's tree, what the picks come to, and where they go.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TipButton(Icons.AutoMirrored.Outlined.ArrowBack, t("gd3Ui.zipBack"), t("gd3Ui.zipBackTip"), modifier = Modifier.testTag("zip-back")) { choosing = false }
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(name.trim().ifEmpty { link.trim().substringAfterLast('/') }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Secondary(t("torrentUi.sizeFiles", "size" to bytesText(listed.size), "files" to tn("gd3Ui.fileCount", listed.files.size, "count" to countText(listed.files.size))))
+                }
+            }
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+            FileTree(treeOf(zipFiles), zipChosen, { zipChosen = it }, open = zipOpen, line = { node, _ -> bytesText(node.size) })
+            Secondary(tn("gd3Ui.zipChosen", listed.files.size, "chosen" to countText(zipChosen.size), "count" to countText(listed.files.size), "size" to bytesText(chosenSize)),
+                      Modifier.padding(top = 8.dp).testTag("zip-chosen"))
+            Secondary(t("gd3Ui.zipOwnFolder"), Modifier.padding(vertical = 4.dp), lines = 3)
+            OutlinedTextField(
+                if (picking) "${folderName(folder)}/${zipBase(name.trim())}" else folderName(folder), {}, readOnly = true, label = { Text(t("sheets.saveTo")) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                trailingIcon = { TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) } },
+            )
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = { close() }) { Text(t("common.cancel"), color = MaterialTheme.colorScheme.onSurface) }
+                OutlinedButton(onClick = { add(false) }, enabled = zipChosen.isNotEmpty()) { Text(t("sheets.addToQueue")) }
+                Button(onClick = { add(true) }, enabled = zipChosen.isNotEmpty(), modifier = Modifier.testTag("zip-download")) { Text(t("sheets.download")) }
+            }
+        } else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp)) {
             Text(t("sheets.title"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (request.from != null) Secondary(t("sheets.from", "from" to request.from), Modifier.padding(top = 2.dp))
             Spacer(Modifier.padding(4.dp))
@@ -280,7 +368,9 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     trailingIcon = { TipButton(Icons.Outlined.Close, t("sheets.removeMirror"), t("sheets.removeMirrorTip")) { mirrors.removeAt(i) } },
                 )
             }
-            OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
+            // Some of a zip's files picked: the Name is the folder they're unpacked into, the zip's name without .zip.
+            if (picking) OutlinedTextField(zipBase(name), { name = zipName(it); nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
+            else OutlinedTextField(name, { name = it; nameTyped = it.isNotEmpty() }, label = { Text(t("sheets.name")) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("name"))
             // Save to: an outlined field showing the folder; its folder button opens Android's folder picker.
             OutlinedTextField(
                 folderName(folder), {}, readOnly = true, label = { Text(t("sheets.saveTo")) },
@@ -289,9 +379,29 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
                     TipButton(Icons.Outlined.FolderOpen, t("sheets.chooseFolder"), t("sheets.chooseFolderTip")) { pickFolder.launch(null) }
                 },
             )
+            zip?.let { z ->
+                // Files inside (P14), after Save to: what is downloaded, and Choose… (a spinner while it's read, P16).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp).testTag("zip-row")) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t("gd3Ui.filesInside"), style = MaterialTheme.typography.bodyLarge)
+                        Secondary(
+                            when {
+                                z is ZipState.Reading -> t("gd3Ui.zipReading")
+                                z is ZipState.WholeOnly -> t("gd3Ui.zipWholeOnly")
+                                picking -> tn("gd3Ui.zipPicked", listed!!.files.size, "chosen" to countText(zipChosen.size), "count" to countText(listed.files.size), "size" to bytesText(chosenSize))
+                                else -> tn("gd3Ui.zipAll", listed!!.files.size, "count" to countText(listed.files.size))
+                            },
+                            Modifier.testTag("zip-line"), lines = 3,
+                        )
+                    }
+                    if (z is ZipState.Reading) CircularProgressIndicator(Modifier.padding(horizontal = 24.dp).size(24.dp), strokeWidth = 2.dp)
+                    else OutlinedButton(onClick = { choosing = true }, enabled = z is ZipState.Listed, modifier = Modifier.testTag("zip-choose")) { Text(t("gd3Ui.choose")) }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Text(t("sheets.connections"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Stepper(connections, onChange = { connections = it })
+                // A zip its server sends only whole comes over one connection (P17).
+                Stepper(connections, onChange = { connections = it }, enabled = zip !is ZipState.WholeOnly)
             }
             Secondary(sizeLine, Modifier.padding(vertical = 4.dp).testTag("size"))
             if (stream) {
@@ -385,13 +495,20 @@ fun Modifier.clickableRow(onClick: () -> Unit) = this.clickable(onClick = onClic
 
 /** A framed − N + stepper for connections, from 1 to 32 (New Download, the Download screen's tabs). */
 @Composable
-fun Stepper(value: UInt, onChange: (UInt) -> Unit) {
+fun Stepper(value: UInt, onChange: (UInt) -> Unit, enabled: Boolean = true) {
     Row(
         Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TipButton(Icons.Outlined.Remove, t("sheets.fewerConnections"), t("sheets.fewerConnectionsTip"), enabled = value > 1u) { onChange(value - 1u) }
-        Text("$value", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        TipButton(Icons.Outlined.Add, t("sheets.moreConnections"), t("sheets.moreConnectionsTip"), enabled = value < 32u) { onChange(value + 1u) }
+        TipButton(Icons.Outlined.Remove, t("sheets.fewerConnections"), t("sheets.fewerConnectionsTip"), enabled = enabled && value > 1u) { onChange(value - 1u) }
+        Text("$value", Modifier.width(32.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+        TipButton(Icons.Outlined.Add, t("sheets.moreConnections"), t("sheets.moreConnectionsTip"), enabled = enabled && value < 32u) { onChange(value + 1u) }
     }
 }
+
+/** A zip's name without .zip: the folder its picked files are unpacked into. */
+private fun zipBase(name: String) = if (name.endsWith(".zip", ignoreCase = true)) name.dropLast(4) else name
+
+/** The zip's name again from the folder's (the Name field while files are picked). */
+private fun zipName(base: String) = if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"

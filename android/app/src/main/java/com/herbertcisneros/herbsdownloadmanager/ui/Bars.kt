@@ -129,6 +129,8 @@ private fun screenName(s: Screen): String = when (s) {
     Screen.Settings -> t("settings.title")
     Screen.Language -> t("languages.title")
     Screen.SitePermissions -> t("settings.sitePermissions")
+    Screen.Categories -> t("gd3Ui.categories")
+    is Screen.Category -> s.key?.let { com.herbertcisneros.herbsdownloadmanager.core.categoryName(it) } ?: t("gd3Ui.newCategory")
     Screen.Trash -> t("trash.title")
     Screen.History -> t("places.history.title")
     Screen.Favorites -> t("places.favorites.title")

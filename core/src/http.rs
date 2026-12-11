@@ -30,6 +30,8 @@ impl DownloadProxy {
     /// The status while a download reconnects through it: "Reconnecting through 127.0.0.1:1080…".
     pub fn reconnecting_text(&self) -> String {
         match self {
+            // On a phone the system's proxy is the phone's (Part III §9.2).
+            DownloadProxy::System if cfg!(target_os = "android") => crate::language::text("connections.reconnectPhone"),
             DownloadProxy::System => crate::language::text("connections.reconnectSystem"),
             DownloadProxy::None => crate::language::text("connections.reconnectDirect"),
             DownloadProxy::Custom(address) => crate::language::text_with("connections.reconnectThrough", &[("address", &proxy_host_port(address))]),

@@ -73,6 +73,19 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     val places by lazy { com.herbertcisneros.herbsdownloadmanager.browser.Places(dataDir) }
 
     val filter = MutableStateFlow(Filter.entries.getOrElse(prefs.getInt("filter", 0)) { Filter.ALL })
+    /** Downloads' Category chip (P7–P9): the key of the category picked ("music", "own:Lectures", "other"), null for all. */
+    val category = MutableStateFlow(prefs.getString("category", null))
+
+    /** Settings ▸ Categories (Part I §21). Auto-categorize was kept off until this screen was built: on once now, as
+     *  on a new list (the approved default). */
+    private val _categories = MutableStateFlow(run {
+        if (!prefs.getBoolean("categoriesOnce", false)) {
+            core.setAutoCategorize(true)
+            prefs.edit().putBoolean("categoriesOnce", true).apply()
+        }
+        core.categories(categoryBase())
+    })
+    val categories: StateFlow<com.herbertcisneros.herbsdownloadmanager.core.CategoriesInfo> = _categories
     val checkVpn = MutableStateFlow(prefs.getBoolean("checkVpn", true))
     /** Settings ▸ Show Thumbnails: pictures, video frames and audio covers in the list in place of the file-type icon. */
     val showThumbnails = MutableStateFlow(prefs.getBoolean("showThumbnails", true))
@@ -198,6 +211,34 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
         _trash.value = core.trashItems()
     }
 
+    /** Where a category's own folder is: Settings' Save to, or the phone's Download. */
+    fun categoryBase(): String = core.settings().saveTo ?: downloadsDir.path
+
+    fun refreshCategories() { _categories.value = core.categories(categoryBase()) }
+
+    fun setCategory(key: String?) {
+        category.value = key
+        prefs.edit().putString("category", key).apply()
+    }
+
+    fun setAutoCategorize(on: Boolean) { core.setAutoCategorize(on); refreshCategories() }
+
+    /** Saves a category (`key` null: a new one); returns what the core kept. Rows move into their new groups. */
+    fun saveCategory(key: String?, name: String, folder: String?, types: String, sites: String): com.herbertcisneros.herbsdownloadmanager.core.CategorySaved {
+        val r = core.saveCategory(key, name, folder, types, sites)
+        if (key != null && r.key != key && category.value == key) setCategory(r.key)
+        refreshCategories()
+        refresh()
+        return r
+    }
+
+    fun deleteCategory(key: String) {
+        core.deleteCategory(key)
+        if (category.value == key) setCategory(null)
+        refreshCategories()
+        refresh()
+    }
+
     fun setFilter(f: Filter) {
         filter.value = f
         prefs.edit().putInt("filter", f.ordinal).apply()
@@ -223,6 +264,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     fun setSettings(s: Settings) {
         core.setSettings(s)
         _settings.value = core.settings()
+        refreshCategories()
     }
 
     fun setShowThumbnails(on: Boolean) {
