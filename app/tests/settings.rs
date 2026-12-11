@@ -369,6 +369,11 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::WATCH_CLIPBOARD()).hover();
         h.run_steps(4);
     });
+    // S30: its row is named after each system's place (Dock, Status area, Notification area), as its hover text is.
+    both("hover_show_speed", &mut results, Page::General, true, |h| {
+        h.get_by_label(t::SHOW_SPEED()).hover();
+        h.run_steps(4);
+    });
 }
 
 /// The browsers whose extension answered (S23), as the app keeps them, each ticked or not.
