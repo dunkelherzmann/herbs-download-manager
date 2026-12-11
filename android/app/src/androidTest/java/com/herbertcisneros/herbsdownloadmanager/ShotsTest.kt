@@ -1175,6 +1175,7 @@ class ShotsTest : Base() {
         menu()
         rule.onNodeWithTag("tile:Full screen").performScrollTo()
         shot("menu-full-screen")
+        noFullScreenNotice()
         rule.onNodeWithTag("tile:Full screen").performClick()
         waitUntil(10) { page.immersive }
         shot("full-screen", wait = 1500)

@@ -139,11 +139,21 @@ class ScheduleAlarmTest : Base() {
         model.setSettings(model.settings.value.copy(scheduleStart = start.toUInt(), scheduleStop = null))
         waitUntil(10) { alarmLine()?.let(::exact) == true }
         assertFalse(model.core.queueRunning())
+        // Android won't doze deeply within min_time_to_alarm (an hour on the Pixel) of the next alarm clock, so the
+        // phone's own Clock alarm, due soon, kept it at INACTIVE (the main guard at 4b0976b, 2026-12-11): it is 0 here.
+        // An alarm clock of the test's own, half an hour on, stands in for one: the step meets it on every run.
+        setForTest("device_config", "device_idle", "min_time_to_alarm", "0")
+        waitUntil(10) { Regex("""min_time_to_alarm=(\S+)""").find(shell("dumpsys deviceidle"))?.groupValues?.get(1) == "0" }
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        val clock = android.app.PendingIntent.getBroadcast(ctx, 7, Intent("hdm.test.alarm-clock").setPackage(ctx.packageName),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
         try {
+            am.setAlarmClock(android.app.AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 30 * 60_000, null), clock)
             shell("dumpsys battery unplug")
             assertTrue(shell("dumpsys deviceidle force-idle"), shell("dumpsys deviceidle get deep").trim() == "IDLE")
             waitUntil(150) { ScheduleAlarms.firedAt >= target }
         } finally {
+            am.cancel(clock)
             shell("dumpsys deviceidle unforce")
             shell("dumpsys battery reset")
         }
