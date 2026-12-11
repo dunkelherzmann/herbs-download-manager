@@ -178,12 +178,20 @@ class UnpackTest : Base() {
         if (shotsMode != null) {
             val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
             device.openNotification()
-            val line = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Restart downloads it again")), 10_000)
+            val said = androidx.test.uiautomator.By.textContains("Restart downloads it again")
+            device.wait(androidx.test.uiautomator.Until.findObject(said), 10_000)
                 ?: throw AssertionError("no notification saying the archive is damaged and what to do")
-            // Expanded (its own expand button, found from its line up), so the picture shows the whole line.
-            var card: androidx.test.uiautomator.UiObject2? = line
-            while (card != null && card.findObject(androidx.test.uiautomator.By.res("android", "expand_button")) == null) card = card.parent
-            card?.findObject(androidx.test.uiautomator.By.res("android", "expand_button"))?.click()
+            // Expanded (its own expand button, found from its line up), so the picture shows the whole line. The shade
+            // may still be settling: a stale view is looked up again.
+            device.waitForIdle()
+            for (attempt in 1..3) try {
+                var card = device.findObject(said)
+                while (card != null && card.findObject(androidx.test.uiautomator.By.res("android", "expand_button")) == null) card = card.parent
+                card?.findObject(androidx.test.uiautomator.By.res("android", "expand_button"))?.click()
+                break
+            } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                device.waitForIdle()
+            }
             device.waitForIdle()
             device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("The archive broken.zip is damaged. Restart downloads it again")), 5_000)
             save("notification-failed")
