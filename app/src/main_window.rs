@@ -94,6 +94,8 @@ pub enum Dialog {
     QueueDone { action: WhenDone, until: i64 },
     /// A server wants a login (§9.1); `again` when it refused the one given this session.
     SignIn { host: String, name: String, more: usize, user: String, password: String, again: bool },
+    /// An archive needs a password to unpack (§20): Skip · Unpack; `wrong` when the last one given was wrong.
+    Password { id: u64, name: String, text: String, wrong: bool, tries_left: u32 },
 }
 
 pub struct MainWindow {
@@ -471,6 +473,14 @@ impl MainWindow {
             self.asked_login.insert(row.id);
             let user = self.engine.signed_in_user(&host);
             self.dialog = Some(Dialog::SignIn { again: user.is_some(), user: user.unwrap_or_default(), password: String::new(), host, name, more });
+            self.desktop.show(&ctx);
+        }
+
+        // An archive that needs a password to unpack (§20): asked one at a time, oldest first.
+        if self.dialog.is_none()
+            && let Some(ask) = self.engine.password_asks().into_iter().next()
+        {
+            self.dialog = Some(Dialog::Password { id: ask.id, name: ask.name, text: String::new(), wrong: ask.wrong, tries_left: ask.tries_left });
             self.desktop.show(&ctx);
         }
     }
@@ -1378,6 +1388,27 @@ impl MainWindow {
                     }
                 })
             }
+            Dialog::Password { name, text, wrong, tries_left, .. } => {
+                let heading = hd_core::unpack::Failure::NeedsPassword.message(name);
+                let skip_hover = fill(t::SKIP_UNPACK_HOVER, &[("name", name)]);
+                let buttons = [(t::SKIP, skip_hover.as_str(), Style::Plain), (t::UNPACK, t::UNPACK_BUTTON_HOVER, Style::Default)];
+                let wrong = wrong.then(|| match tries_left {
+                    1 => t::PASSWORD_WRONG_ONE.to_string(),
+                    n => fill(t::PASSWORD_WRONG, &[("n", &n.to_string())]),
+                });
+                alert(&ctx, &heading, t::PASSWORD_BODY, &buttons, 1, Some(0), |ui| {
+                    let edit = egui::TextEdit::singleline(text).password(true).hint_text(t::PASSWORD_FIELD).desired_width(f32::INFINITY);
+                    let r = crate::widgets::field(ui, edit, t::PASSWORD_FIELD).on_hover_text(t::PASSWORD_FIELD_HOVER);
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    if let Some(wrong) = &wrong {
+                        let danger = theme::of(ui).danger;
+                        ui.painter().rect_stroke(r.rect, 6.0, Stroke::new(2.0, danger), egui::StrokeKind::Inside);
+                        ui.label(RichText::new(wrong).color(danger));
+                    }
+                })
+            }
             Dialog::Tell { heading, body } => alert(&ctx, heading, body, &[(t::OK, "", Style::Default)], 0, Some(0), |_| {}),
             Dialog::QueueDone { action, until } => {
                 let left = (*until - (self.clock)()).max(0);
@@ -1431,6 +1462,8 @@ impl MainWindow {
             }
             (Dialog::Crash { path, .. }, 0) => reveal(&path),
             (Dialog::Crash { report, .. }, 1) => ui.ctx().copy_text(report),
+            (Dialog::Password { id, .. }, 0) => self.engine.answer_password(id, None),
+            (Dialog::Password { id, text, .. }, _) => self.engine.answer_password(id, Some(text)),
             (_, 0) => {}
             (Dialog::Delete { ids, .. }, i) => self.delete(&ids, match i {
                 2 => Removal::Trash,
@@ -2046,6 +2079,10 @@ impl MainWindow {
             Rename => self.open_window(Window::Rename),
             MoveTo => self.open_window(Window::MoveTo),
             Note => self.open_window(Window::Note),
+            Unpack => {
+                let can: Vec<u64> = selected.iter().map(|r| r.id).filter(|&id| self.engine.can_unpack(id)).collect();
+                self.engine.unpack(&can);
+            }
             StopSharing => {
                 if let (1, Some(r)) = (selected.len(), selected.first()) {
                     self.engine.stop_sharing(r.id);
@@ -2098,7 +2135,8 @@ impl MainWindow {
                 }
             }
             ShowInFolder => {
-                if let Some(path) = selected.first().and_then(|r| r.path.as_ref()) {
+                // An unpacked archive shows its folder (§20).
+                if let Some(path) = selected.first().and_then(|r| r.unpacked.as_ref().filter(|p| p.exists()).or(r.path.as_ref())) {
                     reveal(path);
                 }
             }
@@ -2453,6 +2491,10 @@ fn context_menu(ui: &mut Ui, f: &Facts, s: System, engine: &dyn Engine, command:
     })
     .on_hover_text(t::OPEN_WITH_HOVER);
     item(ui, Command::ShowInFolder, command);
+    // Only for finished archives (§20).
+    if rows.iter().any(|r| engine.can_unpack(r.id)) {
+        item(ui, Command::Unpack, command);
+    }
     // Dimmed, their hover text saying why, when they don't apply (§4.1).
     item(ui, Command::Rename, command);
     item(ui, Command::MoveTo, command);
