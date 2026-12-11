@@ -610,13 +610,30 @@ mod linux {
             assert_eq!(away_as(false, true), Away::Hidden);
             assert_eq!(away_as(true, true), Away::Closed);
         }
+
+        #[test]
+        fn while_downloading_gnome_gets_the_white_arrow_and_other_desktops_the_number() {
+            use ksni::Tray;
+            let app = ksni::Icon { width: 1, height: 1, data: vec![255, 1, 2, 3] };
+            let speed = Some(crate::desktop::Speed { bytes_per_second: 2_100_000, downloading: 1 });
+            let icon = |speed, gnome| super::Icon { pictures: vec![app.clone()], speed, gnome };
+            // ARGB: white is 255,255,255,255; the number's square is the app icon's blue.
+            let gnome = icon(speed, true).icon_pixmap();
+            assert_eq!(gnome.iter().map(|i| i.width).collect::<Vec<_>>(), [16, 22, 24, 32, 48]);
+            assert!(gnome.iter().all(|i| i.data.chunks_exact(4).all(|p| p == [255, 255, 255, 255] || p[0] == 0)));
+            let kde = icon(speed, false).icon_pixmap();
+            assert!(kde[0].data.chunks_exact(4).any(|p| p == [255, 0x2f, 0x6f, 0xd6]));
+            assert_eq!(icon(None, true).icon_pixmap()[0].data, app.data);
+            assert_eq!(icon(None, false).icon_pixmap()[0].data, app.data);
+        }
     }
 
     pub struct Icon {
         pictures: Vec<ksni::Icon>,
         speed: Option<crate::desktop::Speed>,
-        /// GNOME's top bar shows a status icon's label: the speed goes there and the picture stays the app's. KDE
-        /// shows no label, so there the picture is drawn as the number, as on Windows (Part II §2).
+        /// GNOME's top bar shows a status icon's label and takes monochrome icons: the speed goes in the label and
+        /// the picture is a white down arrow. KDE shows no label, so there the picture is drawn as the number, as
+        /// on Windows (Part II §2).
         gnome: bool,
     }
 
@@ -625,13 +642,14 @@ mod linux {
         std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|name| name.eq_ignore_ascii_case("gnome")))
     }
 
-    /// The icon drawn as the speed's number, at the sizes panels ask for.
-    fn speed_pictures(speed: &crate::desktop::Speed) -> Vec<ksni::Icon> {
+    /// The icon drawn as the speed's number (KDE and the others) or as GNOME's symbolic arrow, at the sizes panels
+    /// ask for.
+    fn speed_pictures(speed: &crate::desktop::Speed, gnome: bool) -> Vec<ksni::Icon> {
         let number = speed.number();
         [16, 22, 24, 32, 48]
             .into_iter()
             .map(|size| {
-                let rgba = crate::desktop::speed_picture(&number, size);
+                let rgba = if gnome { crate::desktop::arrow_picture(size) } else { crate::desktop::speed_picture(&number, size) };
                 let data = rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
                 ksni::Icon { width: size as i32, height: size as i32, data }
             })
@@ -647,8 +665,8 @@ mod linux {
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             match &self.speed {
-                Some(speed) if !self.gnome => speed_pictures(speed),
-                _ => self.pictures.clone(),
+                Some(speed) => speed_pictures(speed, self.gnome),
+                None => self.pictures.clone(),
             }
         }
         fn x_ayatana_label(&self) -> String {

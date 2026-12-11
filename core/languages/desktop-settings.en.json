@@ -141,7 +141,7 @@
   "desktop.settings.watchClipboard.hover": "Monitor the clipboard: links copied in other apps open Add Links (what was copied before this was on is left alone)",
   "desktop.settings.showSpeed": "Show the download speed",
   "desktop.settings.showSpeed.hover.mac": "Show the download speed: while anything downloads, the Dock icon shows the total speed, as ↓ 2.1 MB/s",
-  "desktop.settings.showSpeed.hover.linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon (GNOME) or as the icon itself (KDE), as 2.1 MB/s",
+  "desktop.settings.showSpeed.hover.linux": "Show the download speed: while anything downloads, the total speed shows beside the status icon as 2.1 MB/s (GNOME), or as the icon itself, in MB/s (other desktops)",
   "desktop.settings.showSpeed.hover.windows": "Show the download speed: while anything downloads, the notification area icon shows the total speed in MB/s, as 2.1",
   "desktop.settings.perDownload": "Connections per download:",
   "desktop.settings.perDownload.hover": "Connections a new download uses at most (1–32); New Download can choose another number",

@@ -174,3 +174,26 @@ fn turned_off_in_settings_the_speed_never_shows() {
     a_second_later(&mut h);
     assert!(desktop.0.borrow().last().is_some_and(Option::is_some), "on again: it shows within a second");
 }
+
+#[test]
+fn gnome_s_icon_is_a_white_down_arrow_on_nothing_at_every_size() {
+    let at16: Vec<String> = hdm_app::desktop::arrow_picture(16)
+        .chunks_exact(4 * 16)
+        .map(|row| row.chunks_exact(4).map(|p| match p { [255, 255, 255, 255] => '#', [_, _, _, 0] => '.', _ => '~' }).collect())
+        .collect();
+    assert_eq!(at16[1], ".......##.......");
+    assert_eq!(at16[7], "..##...##...##..");
+    assert_eq!(at16[10], ".....######.....");
+    assert_eq!(at16[12], ".......##.......");
+    assert!(at16.iter().all(|row| row == &row.chars().rev().collect::<String>()), "the arrow is symmetric: {at16:#?}");
+    for size in [16u32, 22, 24, 32, 48] {
+        let px = hdm_app::desktop::arrow_picture(size);
+        assert_eq!(px.len(), (size * size * 4) as usize);
+        assert!(px.chunks_exact(4).all(|p| p == [255, 255, 255, 255] || p[3] == 0), "only white and see-through at {size}");
+        assert!(px.chunks_exact(4).any(|p| p[3] == 255), "something drawn at {size}");
+    }
+    // From 32 px each grid pixel is drawn 2×2.
+    let at32 = hdm_app::desktop::arrow_picture(32);
+    assert_eq!(&at32[(2 * 32 + 14) * 4..][..4], [255, 255, 255, 255]);
+    assert_eq!(&at32[(3 * 32 + 15) * 4..][..4], [255, 255, 255, 255]);
+}

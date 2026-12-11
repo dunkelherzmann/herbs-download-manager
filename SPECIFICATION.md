@@ -1132,14 +1132,14 @@ the icon is the app's again:
 
 - **Mac:** on the Dock icon, a dark label across the icon's lower edge, "↓ 2.1 MB/s" (the Dock tile's own drawing,
   not the red badge, which means "look at me"), whether the window shows or not.
-- **Windows and KDE Plasma:** the notification area icon and the status icon are drawn as the speed in place of the
+- **Windows, KDE Plasma and the other Linux desktops:** the notification area icon and the status icon are drawn as the speed in place of the
   app's picture: the number alone in MB/s ("2.1"; one decimal under 10, whole from 10, "999" at most; a decimal comma
   where the language has one), white in a 4×7 pixel font made for 16 px, on the app icon's blue, in a square with
   rounded corners. At 20 and 24 px the same font is centred; from 32 px each of its pixels is drawn 2×2. The hover
   text gives the rest: "Herb's Download Manager · ↓ 2.1 MB/s · 2 downloading".
-- **GNOME:** its top bar shows a status icon's label (the AppIndicator extension), so the icon keeps the app's
-  picture and the speed is its label beside it, "2.1 MB/s", with the same hover text. Which one is told apart by
-  `XDG_CURRENT_DESKTOP`.
+- **GNOME:** its top bar shows a status icon's label (the AppIndicator extension) and takes monochrome icons, so the
+  icon is a white down arrow (2 px strokes on a 16 px grid) and the speed is its label beside it, "2.1 MB/s", with
+  the same hover text. Which one is told apart by `XDG_CURRENT_DESKTOP`.
 
 Windows' taskbar button isn't used: it is gone while the window is closed, and the notification area icon is where
 the app lives then, as the Dock icon is on the Mac.

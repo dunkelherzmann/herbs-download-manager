@@ -189,6 +189,41 @@ pub fn speed_picture(number: &str, size: u32) -> Vec<u8> {
     out
 }
 
+/// GNOME's symbolic status icon while anything downloads (design/desktop/gd3-features P7): a white down arrow with
+/// 2 px strokes, drawn on a 16 px grid and scaled to `size`, RGBA row by row. GNOME's top bar is dark in light and
+/// dark mode alike, and its other status icons are white.
+const ARROW: [&str; 16] = [
+    "................",
+    ".......##.......",
+    ".......##.......",
+    ".......##.......",
+    ".......##.......",
+    ".......##.......",
+    ".......##.......",
+    "..##...##...##..",
+    "...##..##..##...",
+    "....##.##.##....",
+    ".....######.....",
+    "......####......",
+    ".......##.......",
+    "................",
+    "................",
+    "................",
+];
+
+pub fn arrow_picture(size: u32) -> Vec<u8> {
+    let n = size as usize;
+    let mut out = vec![0u8; n * n * 4];
+    for y in 0..n {
+        for x in 0..n {
+            if ARROW[y * 16 / n].as_bytes()[x * 16 / n] == b'#' {
+                out[(y * n + x) * 4..][..4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+    }
+    out
+}
+
 /// What a look at the list announces (S9).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notice {
