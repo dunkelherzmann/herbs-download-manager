@@ -1195,8 +1195,8 @@ fn torrent_rows_are_pictured_with_stop_sharing_in_the_menu() {
 #[test]
 fn the_first_width_keeps_a_margin_on_a_narrow_screen() {
     assert_eq!(hdm_app::first_width(1280.0), 1240.0);
-    assert_eq!(hdm_app::first_width(1311.0), 1271.0);
-    assert_eq!(hdm_app::first_width(1312.0), hdm_app::FIRST_SIZE[0]);
+    assert_eq!(hdm_app::first_width(1351.0), 1311.0);
+    assert_eq!(hdm_app::first_width(1352.0), hdm_app::FIRST_SIZE[0]);
     assert_eq!(hdm_app::first_width(2560.0), hdm_app::FIRST_SIZE[0]);
     assert_eq!(hdm_app::first_width(700.0), 760.0, "never under the window's least width");
 }
