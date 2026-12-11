@@ -416,9 +416,9 @@ remote_lane() {
         esac
         base="$tmp\\$name" sep='\'
         repo='%USERPROFILE%\Projects\herbs-download-manager'
-        setup="cd /d $repo && git fetch -q origin $branch & (if exist $base rmdir /s /q $base) & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & git worktree prune & git worktree add -q --detach $base $commit && mkdir $base.out $base.tmp && python $base\\scripts\\worker-disk.py --machine $m $(disk "$tmp") && git worktree prune && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& cargo mutants --version"
+        setup="cd /d $repo && git fetch -q origin $branch & (if exist $base rmdir /s /q $base) & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & git worktree prune & git worktree add -q --detach $base $commit && mkdir $base.out $base.tmp && python $base\\scripts\\worker-disk.py --machine $m $(disk "$tmp") && git worktree prune && powershell -NoProfile -ExecutionPolicy Bypass -File $base\\scripts\\test-firewall-guard.ps1 -Ensure -Run $name && set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& cargo mutants --version"
         # The skill junctions a Windows worktree may get come off first, each as a link only (as in scripts/check.sh).
-        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune"
+        clean="cd /d $repo && (for /f \"delims=\" %j in ('dir /al /s /b $base\\.agents $base\\.claude 2^>nul') do @rmdir \"%j\") & git worktree remove --force $base & (if exist $base.out rmdir /s /q $base.out) & (if exist $base.tmp rmdir /s /q $base.tmp) & (if exist $base.diff del /q $base.diff) & git worktree prune & (if exist %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 powershell -NoProfile -ExecutionPolicy Bypass -File %USERPROFILE%\\.cache\\hdm-firewall-guard\\test-firewall-guard.ps1 -Stop -Run $name)"
     else
         # Its absolute home, as for Windows' %TEMP%: mc-exec's --put and --get don't expand ~.
         home="$(mc-exec "$m" 'echo $HOME' 2>/dev/null | tr -d '\r' | tail -1)"
@@ -446,6 +446,8 @@ remote_lane() {
         mc-exec "$m" "$clean" >/dev/null 2>&1
     }
     trap 'release; stop_remote; exit 143' TERM INT HUP
+    # A Windows firewall prompt the guard misses is pressed Permitir, as Herbert asked (scripts/firewall-prompt-net.sh).
+    [ "$kind" = windows ] && sh "$ROOT/scripts/firewall-prompt-net.sh" "$m" $$ >>"$OUT/$m-firewall.log" 2>&1 &
     said="$(mc-exec "$m" --timeout 1200 "$setup" 2>&1)"
     code=$?
     ver="$(printf '%s\n' "$said" | tr -d '\r' | tail -1)"
@@ -478,7 +480,7 @@ remote_lane() {
         if [ -n "$t" ]; then limit="--baseline skip --timeout $t"; else limit="--timeout-multiplier 3"; fi
         rout="$base.out$sep@K@"
         if [ "$kind" = windows ]; then
-            rtpl="${gone}cd /d $base && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
+            rtpl="${gone}cd /d $base && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\test-firewall-guard.ps1 -Ensure -Run $name && set TMP=$base.tmp&& set TEMP=$base.tmp&& set PATH=%USERPROFILE%\\.cargo\\bin;%PATH%&& set CARGO_PROFILE_DEV_DEBUG=line-tables-only&& python scripts\\mutants-job.py --mem-gb ${MUTANTS_MEM_GB:-4} --chunk $rout -- cargo mutants --package $PACKAGE --no-shuffle --jobs ${MUTANTS_JOBS:-1} --shard @K@/$chunks $limit$rargs"
         else
             # Its copies of the tree go after each chunk, a failed one's too: the disk is shared with everything else.
             rtpl="${gone}cd $base && TMPDIR=$base.tmp PATH=\$HOME/.cargo/bin:\$PATH CARGO_PROFILE_DEV_DEBUG=line-tables-only MUTANTS_MEM_GB=${MUTANTS_MEM_GB:-4} MUTANTS_JOBS=${MUTANTS_JOBS:-1} sh scripts/mutants.sh --chunk $rout --shard @K@/$chunks $limit$rargs; c=\$?; rm -rf $base.tmp; mkdir -p $base.tmp; tar -cf $rout.tar -C $rout . && exit \$c"
