@@ -809,3 +809,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [x] **Windows: the installer only, no executable-only copy.** *His words (2026-12-11): "Moving forward I want all Windows apps to be installable like HDM for windows and you can retire/delete the executable-only version from the repos".* Releases no longer carry `-Windows.zip`; Windows gets the Setup.exe and `install-windows.ps1`. A Windows copy the installer didn't install can't update itself: its update downloads and checks the Setup.exe, saves it to Downloads and says to open it. The portable swap, its 10 s retry and the app's zip dependency are gone. <!-- humanize: ok -->
+  - [x] Windows
