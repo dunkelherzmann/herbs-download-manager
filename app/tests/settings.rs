@@ -149,6 +149,10 @@ fn every_page_is_pictured_in_light_and_dark() {
         h.get_by_label(t::AFTER_UNTIL_STOPPED).hover();
         h.run_steps(4);
     });
+    both("hover_unpack_archives", &mut results, Page::Downloads, true, |h| {
+        h.get_by_label(t::UNPACK_ARCHIVES).hover();
+        h.run_steps(8);
+    });
     // S28's hover text while S27 is off says why it is dimmed.
     both("hover_archive_dimmed", &mut results, Page::Downloads, true, |h| {
         h.get_by_role_and_label(Role::ComboBox, "Then the archive").hover();

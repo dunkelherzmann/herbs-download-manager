@@ -26,7 +26,7 @@ use hd_core::manager::Manager;
 /// retry is sized for the default wait (5:00): a longer one's status is cut short and shows whole in its hover.
 fn column_samples(c: Column) -> &'static [&'static str] {
     match c {
-        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00"],
+        Column::Status => &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
         Column::Size => &["0 bytes / Unknown", "88.8 GB / 88.8 GB"],
         Column::Speed => &["10.5 MB/s"],
         Column::TimeLeft => &["1 h 05 min"],
