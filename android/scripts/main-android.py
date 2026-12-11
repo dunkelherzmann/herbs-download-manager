@@ -67,6 +67,7 @@ def wait_file():
 
 
 def queue(sha):
+    git("fetch", "-q", "origin", "main")   # the merge commit, when this checkout's main is behind
     r = git("diff", "--name-only", f"{sha}^1", sha)
     if r.returncode:
         print(f"main-android: can't read {sha}'s changes: {r.stderr.strip()}", file=sys.stderr)
