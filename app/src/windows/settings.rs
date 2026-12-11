@@ -275,6 +275,8 @@ pub struct SettingsWindow {
     pub error: Option<String>,
     /// The page's content height in the last frame, for the window's height.
     content: f32,
+    /// How wide the page shown and the page row are, for a language whose words run longer than English's.
+    wide: f32,
     /// Secure DNS (S24): Custom… chosen, the address typed, its check's answer from its thread, and why it failed.
     pub dns_custom: bool,
     pub dns_text: String,
@@ -334,6 +336,7 @@ impl SettingsWindow {
             newer: None,
             error: None,
             content: 0.0,
+            wide: 0.0,
             dns_custom,
             dns_text,
             dns_answer: Arc::default(),
@@ -357,10 +360,11 @@ impl SettingsWindow {
         std::mem::take(&mut self.check_now)
     }
 
-    /// The window's size for the page shown: as tall as its content, never shorter than a page's least.
+    /// The window's size for the page shown: as tall as its content, never shorter than a page's least, and wider than
+    /// usual only when a language's words need it.
     pub fn size(&self) -> egui::Vec2 {
-        let margins = 32.0;
-        vec2(SIZE.x, (self.content + margins).max(MIN_HEIGHT).ceil())
+        let margins = vec2(40.0, 32.0);
+        vec2((self.wide + margins.x).max(SIZE.x).ceil(), (self.content + margins.y).max(MIN_HEIGHT).ceil())
     }
 
     /// Returns how much taller its content is than the window (0 when it fits).
@@ -405,6 +409,7 @@ impl SettingsWindow {
             self.save();
         }
         self.content = out.inner_rect.top() - top + out.content_size.y;
+        self.wide = page_row_width(ui).max(out.content_size.x);
         (out.content_size.y - out.inner_rect.height()).max(0.0)
     }
 
