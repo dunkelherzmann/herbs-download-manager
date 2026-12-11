@@ -2728,6 +2728,35 @@ fn seconds_left(size: u64, downloaded: u64, speed: u64) -> u64 {
 }
 
 #[cfg(test)]
+mod speed_up_tests {
+    use std::sync::atomic::Ordering;
+
+    fn line(state: u8, using: usize, ceiling: usize) -> Option<String> {
+        let p = crate::transfer::Progress::new();
+        p.speed_up.store(state, Ordering::SeqCst);
+        p.using.store(using, Ordering::SeqCst);
+        p.allowed.store(ceiling, Ordering::SeqCst);
+        super::speed_up_text(&p)
+    }
+
+    #[test]
+    fn auto_speed_ups_line_says_why_it_uses_the_number_it_does() {
+        use crate::transfer::{SPEED_UP_ADDING, SPEED_UP_DONE, SPEED_UP_OFF};
+        assert_eq!(line(SPEED_UP_DONE, 6, 32).as_deref(), Some("6 of 32 connections in use: a 7th made it no faster"));
+        assert_eq!(line(SPEED_UP_ADDING, 5, 32).as_deref(), Some("5 of 32 connections in use: adding while each makes it faster"));
+        // At the ceiling, or set by hand: the tab's usual count says it all.
+        assert_eq!(line(SPEED_UP_DONE, 32, 32), None);
+        assert_eq!(line(SPEED_UP_OFF, 6, 32), None);
+    }
+
+    #[test]
+    fn ordinals_end_as_english_writes_them() {
+        let all: Vec<String> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 32, 111].into_iter().map(super::ordinal).collect();
+        assert_eq!(all, ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "32nd", "111th"]);
+    }
+}
+
+#[cfg(test)]
 mod time_left_tests {
     #[test]
     fn time_left_rounds_up_and_is_zero_only_when_nothing_is_left() {

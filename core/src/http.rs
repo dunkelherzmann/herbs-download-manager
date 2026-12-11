@@ -645,6 +645,35 @@ mod tests {
     }
 
     #[test]
+    fn a_proxy_address_needs_its_kind_host_and_port() {
+        for (typed, kept) in [
+            ("socks5://127.0.0.1:1080", "socks5://127.0.0.1:1080"),
+            (" SOCKS5H://proxy.example:1080/ ", "socks5h://proxy.example:1080"),
+            ("http://user:p%40ss@proxy.example:8080", "http://user:p%40ss@proxy.example:8080"),
+            ("http://[::1]:3128", "http://[::1]:3128"),
+        ] {
+            assert_eq!(proxy_address(typed).as_deref(), Some(kept), "{typed}");
+        }
+        for bad in ["", "127.0.0.1:1080", "socks5://127.0.0.1", "https://proxy.example:443", "ftp://proxy:21", "http://:8080", "http://proxy:0", "http://proxy:99999", "http://proxy:8080/path", "http://pro xy:8080"] {
+            assert_eq!(proxy_address(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reconnecting_names_the_proxy_without_its_sign_in() {
+        assert_eq!(DownloadProxy::Custom("socks5://me:secret@127.0.0.1:1080".into()).reconnecting_text(), "Reconnecting through 127.0.0.1:1080…");
+        assert_eq!(DownloadProxy::None.reconnecting_text(), "Reconnecting without a proxy…");
+        assert_eq!(DownloadProxy::System.reconnecting_text(), "Reconnecting through the system's proxy…");
+    }
+
+    #[test]
+    fn a_download_keeps_only_a_proxy_of_its_own() {
+        assert_eq!(serde_json::to_string(&DownloadProxy::Custom("http://p:1".into())).unwrap(), r#"{"custom":"http://p:1"}"#);
+        assert_eq!(serde_json::to_string(&DownloadProxy::None).unwrap(), r#""none""#);
+        assert_eq!(serde_json::from_str::<DownloadProxy>(r#""system""#).unwrap(), DownloadProxy::System);
+    }
+
+    #[test]
     fn reads_content_range() {
         let h = headers(&[(CONTENT_RANGE, "bytes 100-199/5000")]);
         assert_eq!(content_range_total(&h), Some(5000));
