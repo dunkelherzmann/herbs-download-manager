@@ -146,8 +146,6 @@ impl From<Settings> for settings::Settings {
                 on: s.unpack_on,
                 then: if s.unpack_trash { hd_core::unpack::Then::Trash } else { hd_core::unpack::Then::Stays },
             },
-            // Android's files stay where they're saved until its own Categories screen is built (A3).
-            categories: hd_core::categories::Categories { move_finished: false, ..Default::default() },
             ..settings::Settings::default()
         }
     }
@@ -370,6 +368,9 @@ pub struct DownloadRow {
     /// While it unpacks: the share of the archive read, for the row's slim bar.
     #[uniffi(default = None)]
     pub unpack_percent: Option<u8>,
+    /// Its category's key (§21): "music", "own:Lectures", "other".
+    #[uniffi(default = "other")]
+    pub category: String,
 }
 
 impl From<manager::Row> for DownloadRow {
@@ -409,6 +410,7 @@ impl From<manager::Row> for DownloadRow {
             unpacked: r.unpacked.map(|p| p.to_string_lossy().into_owned()),
             unpack_failed: r.unpack_failed,
             unpack_percent: r.unpack_percent,
+            category: r.category.key(),
         }
     }
 }
@@ -498,15 +500,7 @@ impl DownloadManager {
     #[uniffi::constructor]
     pub fn open(data_dir: String) -> Result<std::sync::Arc<Self>, CoreError> {
         Manager::open(std::path::Path::new(&data_dir))
-            .map(|inner| {
-                // Android's files stay where they're saved until its own Categories screen is built (A3).
-                let mut s = inner.settings();
-                if s.categories.move_finished {
-                    s.categories.move_finished = false;
-                    inner.set_settings(s);
-                }
-                std::sync::Arc::new(DownloadManager { inner })
-            })
+            .map(|inner| std::sync::Arc::new(DownloadManager { inner }))
             .map_err(|e| CoreError::Io { text: e.to_string() })
     }
 
@@ -749,6 +743,7 @@ impl DownloadManager {
         settings.takeover = kept.takeover;
         settings.open_at_login = kept.open_at_login;
         settings.updates = kept.updates;
+        settings.categories = kept.categories;
         self.inner.set_settings(settings);
     }
 
@@ -880,6 +875,13 @@ impl DownloadManager {
             checksum_algorithm: d.checksum.as_ref().map(|c| c.algorithm.into()),
             checksum_value: d.checksum.as_ref().map(|c| c.value.clone()),
             verified: d.verified,
+            proxy_fixed: d.row.status == manager::Status::Finished || self.inner.torrent(id).is_some() || hd_core::ftp::is_ftp(&d.row.url),
+            proxy: match &d.proxy {
+                hd_core::http::DownloadProxy::System => String::new(),
+                hd_core::http::DownloadProxy::None => "none".to_string(),
+                hd_core::http::DownloadProxy::Custom(address) => address.clone(),
+            },
+            speed_up: d.speed_up,
             row: d.row.into(),
         })
     }
@@ -1183,6 +1185,15 @@ pub struct DownloadDetail {
     pub checksum_value: Option<String>,
     /// "SHA-256 matches (f.bin.sha256)", or a mismatch found on a finished file.
     pub verified: Option<String>,
+    /// Its own proxy (Part III §9.2): "" for the phone's, "none", or the address ("socks5h://host:1080").
+    #[uniffi(default = "")]
+    pub proxy: String,
+    /// The proxy can't be changed: it finished, or it's a torrent or an FTP download (their engines have their own).
+    #[uniffi(default = false)]
+    pub proxy_fixed: bool,
+    /// Auto speed-up's line while it decides the number (§8): "6 of 32 connections in use: a 7th made it no faster".
+    #[uniffi(default = None)]
+    pub speed_up: Option<String>,
 }
 
 #[derive(uniffi::Enum, Clone, Copy, PartialEq, Eq)]
@@ -1677,5 +1688,271 @@ impl DownloadManager {
             trackers: t.trackers,
             sharing: t.sharing,
         })
+    }
+}
+
+// --- Categories (Part I §21, Part III §9) --------------------------------------------------------------------------
+
+/// One category as Settings ▸ Categories shows it.
+#[derive(uniffi::Record, Clone)]
+pub struct CategoryInfo {
+    /// "music", "own:Lectures": what a row's `category` names.
+    pub key: String,
+    /// One of the six every list starts with: it can be changed, not deleted, and its name follows the language.
+    pub builtin: bool,
+    pub name: String,
+    /// The folder chosen for it, or `None` for one named after it in Save to's folder.
+    pub folder: Option<String>,
+    /// Where its finished files go.
+    pub folder_shown: String,
+    pub types: Vec<String>,
+    pub sites: Vec<String>,
+}
+
+/// S31 and S32.
+#[derive(uniffi::Record)]
+pub struct CategoriesInfo {
+    /// S31 (Android: Auto-categorize downloads): a finished file moves into its category's folder.
+    pub move_finished: bool,
+    /// In the list's order: the six, then one's own A to Z (Other, last, isn't one of them).
+    pub list: Vec<CategoryInfo>,
+}
+
+/// A file type a category was given that another one has: it stays there.
+#[derive(uniffi::Record)]
+pub struct TypeTaken {
+    pub file_type: String,
+    pub category: String,
+}
+
+/// What saving a category did: its key (a renamed one's new key), the types left where they were, and whether its
+/// new name was another category's (then it kept its old one).
+#[derive(uniffi::Record)]
+pub struct CategorySaved {
+    pub key: String,
+    pub taken: Vec<TypeTaken>,
+    pub name_taken: bool,
+}
+
+/// A category's name: "Music", "Lectures", "Other".
+#[uniffi::export]
+pub fn category_name(key: String) -> String {
+    hd_core::categories::Id::from_key(&key).unwrap_or(hd_core::categories::Id::Other).name()
+}
+
+impl DownloadManager {
+    fn change_categories(&self, change: impl FnOnce(&mut hd_core::categories::Categories)) {
+        let mut s = self.inner.settings();
+        change(&mut s.categories);
+        s.categories = s.categories.tidied();
+        self.inner.set_settings(s);
+    }
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Settings ▸ Categories; `save_to` is the folder downloads are saved in, where a category's own folder is.
+    pub fn categories(&self, save_to: String) -> CategoriesInfo {
+        let c = self.inner.settings().categories;
+        let save_to = std::path::PathBuf::from(save_to);
+        CategoriesInfo {
+            move_finished: c.move_finished,
+            list: c
+                .list
+                .iter()
+                .map(|c| CategoryInfo {
+                    key: c.id().key(),
+                    builtin: c.builtin.is_some(),
+                    name: c.name(),
+                    folder: c.folder.clone(),
+                    folder_shown: c.folder(&save_to).to_string_lossy().into_owned(),
+                    types: c.types.clone(),
+                    sites: c.sites.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Auto-categorize downloads (S31).
+    pub fn set_auto_categorize(&self, on: bool) {
+        self.change_categories(|c| c.move_finished = on);
+    }
+
+    /// Saves a category (`key` None: a new one of one's own). `types` and `sites` as typed, with spaces between; a
+    /// built-in one's name isn't changed. A type another category has stays there and is returned; an empty name
+    /// or another category's keeps the name it had (a new one isn't made).
+    pub fn save_category(&self, key: Option<String>, name: String, folder: Option<String>, types: String, sites: String) -> CategorySaved {
+        use hd_core::categories::{Category, Id};
+        let now = self.inner.settings().categories;
+        let index = key.as_deref().and_then(Id::from_key).and_then(|id| now.list.iter().position(|c| c.id() == id));
+        let mut category = index.map(|i| now.list[i].clone()).unwrap_or_else(|| Category::own(&name));
+        let name = name.trim().to_string();
+        let mut name_taken = false;
+        if category.builtin.is_none() {
+            let other = now.list.iter().enumerate().any(|(i, c)| Some(i) != index && c.name().to_lowercase() == name.to_lowercase());
+            if name.is_empty() || other {
+                name_taken = !name.is_empty();
+                if index.is_none() {
+                    return CategorySaved { key: String::new(), taken: Vec::new(), name_taken };
+                }
+            } else {
+                category.name = name;
+            }
+        }
+        category.folder = folder.filter(|f| !f.trim().is_empty());
+        let wanted: Vec<String> = settings::file_types(&types).into_iter().filter(|t| settings::is_file_type(t)).collect();
+        let taken: Vec<(String, String)> = now.taken(index.unwrap_or(usize::MAX), &wanted);
+        category.types = wanted.into_iter().filter(|t| !taken.iter().any(|(k, _)| k == t)).collect();
+        category.sites = sites.split([' ', ',', ';', '\t', '\n']).map(hd_core::categories::site).filter(|s| !s.is_empty()).collect();
+        let key = category.id().key();
+        self.change_categories(|c| match index {
+            Some(i) => c.list[i] = category,
+            None => c.list.push(category),
+        });
+        CategorySaved { key, taken: taken.into_iter().map(|(file_type, category)| TypeTaken { file_type, category }).collect(), name_taken }
+    }
+
+    /// Delete category: one of one's own (a built-in one stays). Its files stay where they are.
+    pub fn delete_category(&self, key: String) {
+        let Some(id @ hd_core::categories::Id::Own(_)) = hd_core::categories::Id::from_key(&key) else { return };
+        self.change_categories(|c| c.list.retain(|c| c.id() != id));
+    }
+}
+
+// --- Files from inside a zip online (Part I §22) ------------------------------------------------------------------
+
+/// A file inside the zip: its path in it ("Sub/b.jpg"), its size unpacked, and its record (`start..end`), what is
+/// downloaded for it.
+#[derive(uniffi::Record, Clone)]
+pub struct ZipEntry {
+    pub index: u32,
+    pub path: String,
+    pub size: u64,
+    pub start: u64,
+    pub end: u64,
+}
+
+/// A zip's files, read from its end.
+#[derive(uniffi::Record, Clone)]
+pub struct ZipListing {
+    pub size: u64,
+    pub validator: Option<String>,
+    pub directory_start: u64,
+    pub directory_end: u64,
+    pub files: Vec<ZipEntry>,
+}
+
+/// What reading a zip's list found: its files, or that the server sends it only whole (`whole_only`), or neither
+/// (not a zip this can read from its end: New download as for any file).
+#[derive(uniffi::Record)]
+pub struct ZipList {
+    pub listing: Option<ZipListing>,
+    pub whole_only: bool,
+}
+
+fn listing_of(l: &ZipListing) -> hd_core::unpack::remote::Listing {
+    hd_core::unpack::remote::Listing {
+        size: l.size,
+        validator: l.validator.clone(),
+        directory: (l.directory_start, l.directory_end),
+        files: l
+            .files
+            .iter()
+            .enumerate()
+            .map(|(i, f)| hd_core::unpack::remote::ZipFile { index: i, path: f.path.split('/').map(str::to_string).collect(), size: f.size, start: f.start, end: f.end })
+            .collect(),
+    }
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Reads the list of files of the zip at `url` (`size` bytes) with two small range requests. Blocks: call it off
+    /// the main thread.
+    pub fn list_zip(&self, url: String, size: u64) -> ZipList {
+        use hd_core::unpack::remote::Unlisted;
+        match self.inner.list_zip(&url, size) {
+            Ok(l) => ZipList {
+                listing: Some(ZipListing {
+                    size: l.size,
+                    validator: l.validator,
+                    directory_start: l.directory.0,
+                    directory_end: l.directory.1,
+                    files: l.files.into_iter().map(|f| ZipEntry { index: f.index as u32, path: f.path.join("/"), size: f.size, start: f.start, end: f.end }).collect(),
+                }),
+                whole_only: false,
+            },
+            Err(Unlisted::WholeOnly) => ZipList { listing: None, whole_only: true },
+            Err(Unlisted::Unreadable) => ZipList { listing: None, whole_only: false },
+        }
+    }
+
+    /// The bytes downloaded for these files of the zip: their records and its list.
+    pub fn zip_bytes(&self, listing: ZipListing, chosen: Vec<u32>) -> u64 {
+        listing_of(&listing).pick(&chosen.iter().map(|&i| i as usize).collect::<Vec<_>>()).bytes()
+    }
+
+    /// Adds only these files of the zip: their parts are fetched, then unpacked into a folder named after the zip
+    /// (§20). `name` is the zip's.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_zip_files(&self, url: String, folder: String, name: Option<String>, connections: u32, start: bool, early: Option<u64>, listing: ZipListing, chosen: Vec<u32>) -> AddResult {
+        let s = self.inner.settings();
+        let pick = listing_of(&listing).pick(&chosen.iter().map(|&i| i as usize).collect::<Vec<_>>());
+        let added = self.inner.add_or_mirror(manager::NewDownload {
+            url,
+            mirrors: Vec::new(),
+            folder: folder.into(),
+            name,
+            connections,
+            connections_per_server: s.connections_per_server,
+            retries: s.retries,
+            start,
+            size: Some(listing.size),
+            early,
+            stream: false,
+            choice: self.choice(false),
+            dress: None,
+            zip: Some(pick),
+            stays: false,
+        });
+        AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
+    }
+}
+
+// --- A download's own proxy (Part III §9.2) -----------------------------------------------------------------------
+
+/// A proxy typed as Type, Hostname and Port, as kept: `http://host:3128` or `socks5h://host:1080` (the proxy looks
+/// up names). `None` when it isn't one: no host, or a port outside 1–65535.
+#[uniffi::export]
+pub fn proxy_of(socks: bool, host: String, port: String) -> Option<String> {
+    let host = host.trim();
+    let scheme = if socks { "socks5h" } else { "http" };
+    hd_core::http::proxy_address(&format!("{scheme}://{host}:{}", port.trim()))
+}
+
+/// The host and port of a kept proxy, as Manual proxy shows them again: `(socks, host, port)`.
+#[uniffi::export]
+pub fn proxy_parts(proxy: String) -> Vec<String> {
+    let (scheme, rest) = proxy.split_once("://").unwrap_or(("http", &proxy));
+    let rest = rest.trim_end_matches('/');
+    let host_port = rest.rsplit_once('@').map_or(rest, |(_, h)| h);
+    let (host, port) = host_port.rsplit_once(':').unwrap_or((host_port, ""));
+    vec![if scheme.starts_with("socks") { "socks".into() } else { "http".into() }, host.to_string(), port.to_string()]
+}
+
+#[uniffi::export]
+impl DownloadManager {
+    /// Sets a download's proxy: "" for the phone's, "none", or an address from `proxy_of`. A running download
+    /// reconnects through it and goes on from where it was; its status says "Reconnecting through …" meanwhile.
+    pub fn set_proxy(&self, id: u64, proxy: String) {
+        use hd_core::http::DownloadProxy;
+        let proxy = match proxy.as_str() {
+            "" => DownloadProxy::System,
+            "none" => DownloadProxy::None,
+            address => match hd_core::http::proxy_address(address) {
+                Some(a) => DownloadProxy::Custom(a),
+                None => return,
+            },
+        };
+        self.inner.set_proxy(id, proxy);
     }
 }

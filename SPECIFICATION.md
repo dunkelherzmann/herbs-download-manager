@@ -997,9 +997,13 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   out under its own name ("Album", "Album 2"). Everything is unpacked into a hidden folder beside the archive first
   and moved into place only once all of it went in. A Mac's `__MACOSX` folder of resource forks is left out.
 - **Progress:** the share of the archive read so far, "Unpacking 45%"; then "Finished · unpacked into Photos".
-- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part, once every part in the same folder is
-  finished; any part names the set. Until then: "Waiting for parts 3 and 4" (the parts not there yet, up to the
-  highest one there or still downloading). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
+- **Split archives:** `.7z.001`, `.002`… (three digits, as 7-Zip names them) are read as one, from the first part,
+  once every part is finished; any part names the set. A part on disk beside it counts, and so does a finished
+  download in the list that lies in another folder (one left in Save to's folder while the others moved, §21): each
+  part is read where it is, and the set is unpacked beside its first part. A part beside it wins over a same-named one
+  elsewhere, so two whole sets of one name in two folders stay apart. Until then: "Waiting for parts 3 and 4" (the
+  parts not there yet, up to the highest one there or still downloading into its folder; a part waiting in another
+  folder holds no set back). `.z01` sets (spanned ZIPs) stay packed until a reader of our own passes a
   test with a real spanned ZIP.
 - **Passwords:** a locked archive fails with "Photos.zip needs a password", a wrong password with "Wrong password";
   the app asks for one, and again after a wrong one, at most three times (`PASSWORD_TRIES`). Skip leaves it packed,
@@ -1054,13 +1058,14 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   file type belongs to one category only.
 - **S31 Move finished files into their category's folder** (on): a file downloads where Save to says and moves into
   its category's folder once it finishes and its checksum is checked. It moves before §20 unpacks it, so the unpacked
-  folder is made beside it there; a split archive's parts each move as they finish and the set waits there for the
-  parts still in the list. A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
+  folder is made beside it there; a split archive's parts each move as they finish, and the set never waits for a part
+  already finished elsewhere (§20). A name in use there gets a number, as Keep Both numbers it (§5.6). Its row's Location
   follows it. A move never replaces a file, even one put there by another move a moment before. A file stays where it
   was saved when its folder was changed from Save to's in New Download or Add Links, when it was
   moved by hand (Move To…), when it is a torrent (it shares from where it is), when it fits no category, or when it
   can't be moved (a message in the log; it stays there from then on). Off, categories only group the sidebar's list,
-  and files stay where they were saved. Turning it on or off moves no file already finished.
+  and files stay where they were saved. Turning it on or off moves no file already finished. Whether a download
+  moves is decided once, the moment it finishes.
 - **S32 Categories:** the list itself, kept in `settings.json` (name, folder, types, sites; the built-ins by their
   key, so their names translate): the six built in first, in that order, then one's own in alphabetical order.
 
@@ -1903,7 +1908,10 @@ filters as a row of chips with their counts (no file-type groups), one row per d
 name (whole: a long one wraps to more lines, breaking after - . _, here and in the Trash), a slim bar of segments
 and one line of text, Pause, Resume or Retry at the row's end, and 🔍 Search downloads in the top app bar, which turns the
 bar into the search field (← · the field with ✕; the chips count only what matches, and a line under the rows says
-how many of the downloads match). The chips scroll to the chosen one as the screen opens. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · 2 waiting"), without the desktop's "Queue running".
+how many of the downloads match). The chips scroll to the chosen one as the screen opens. The row's first chip is
+**Category ▾** (Part I §21; `design/android/gd3-features` categories): its sheet has All categories, the six, one's own
+A to Z and Other, each with its count (empty ones dimmed), and Edit categories…; the chip then reads the category
+picked, tinted, and the status chips count inside it. The desktop's footer is the title row's status line ("2 active · 9.3 MB/s · 2 waiting"), without the desktop's "Queue running".
 
 ## 3. No toolbar, no Keep on Top
 
@@ -1931,6 +1939,12 @@ desktop's context menu (§4.1).
   player's token), and the page's files and videos are found there; several links open Add links. Paste on
   Downloads (☰ ▸ File ▸ Add from clipboard) opens Add links.
 - A name in use (§5.6) asks in a dialog, and Replace's file goes to the app's own Trash (§10).
+- **Files inside** (Part I §22; `design/android/gd3-features` zip-sheet, zip-states): for a zip on a server that
+  sends parts, a row under Name reads the zip's list ("Reading the zip's list of files…", then "All 12 files, as one
+  zip") with **Choose…**, which opens the zip's tree with a box on each file and folder, "3 of 12 files · 40 MB" and
+  Download; only those are downloaded, already unpacked, into a folder with the zip's name (the Name field drops
+  .zip). A server without parts says "Only the whole zip: this server can't send parts of it", with Choose… and the
+  connections dimmed.
 - The Link field wraps a long link a line at a time and grows; nothing is cut with "…".
 
 ### 5.1 Links other apps hand over
@@ -1983,6 +1997,13 @@ from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries
 archives when they finish (S27, off by default) and Then the archive (S28: Stays, or Goes to the trash, the app's own;
 dimmed while S27 is off).
 
+**Proxy** (Part I §6; `design/android/gd3-features` proxy) is a row on Options under Connections, its choice under
+the label: a tap opens "Proxy for this download" with **Phone's proxy** (the default, §9.2), **No proxy** and
+**Manual…**, which asks Type (HTTP, SOCKS5), Hostname and Port and checks only their form ("A port is a number from 1
+to 65535"). Changed while it runs, it reconnects and goes on, the core's words in a note with Undo ("Reconnecting
+through proxy.example.net:3128…", "Reconnecting through the phone's proxy…"). A download's Connections tab says how
+many connections auto speed-up uses and why it stopped adding (Part I §8).
+
 ## 7. Mirrors
 
 In the Mirrors tab a tap picks a source; Make main link, Remove (dimmed for the main link) and Add mirror… sit under
@@ -1999,8 +2020,13 @@ the list. Nothing is dropped on a row: a phone has no drag and drop between apps
   ended the app meanwhile; under a VPN, the network beneath it counts; the progress notification says Waiting for
   Wi-Fi and keeps the service, so they go on protected),
   Notifications ▸ Check for a VPN (the VPN note), Files ▸ Show thumbnails, and the Browser group (§16).
-- **Categories** (§21 of Part I): Android keeps S31 off, so its files stay where they were saved, until its own
-  Categories screen is built.
+- **Categories** (§21 of Part I; `design/android/gd3-features` settings-categories): Files ▸ Categories ("On · 7
+  categories, each with its own folder") opens the Categories screen: Auto-categorize downloads (S31, on), the six and
+  one's own A to Z with their folders, then Other, which stays in Save to's folder; New category at the foot. A
+  category's screen has Name (a built-in's follows the language), Folder (Android's folder picker; by default one
+  named after it in Save to's folder, or Download), File types and Websites, each saved as typed; a type another
+  category has is said in red ("pdf is already in Documents") and left out, a name in use too; until a new one has a
+  name the rest is dimmed. One's own has Delete category, asked first; its files stay where they are.
 - **Settings ▸ Language** (first, above the groups): Follow the phone (the phone's language when the app has it, else
   English), English, Español and each imported language; Export English saves `Herb's DM - English.json`, Import checks
   and keeps a translation (§1 of Part I), an imported one can be removed (asked first). The choice is the app's own

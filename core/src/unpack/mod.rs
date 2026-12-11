@@ -135,9 +135,16 @@ impl Plan {
     }
 }
 
-/// What `archive` is and whether it can be unpacked now. `pending`: the names of the downloads in its folder that
-/// aren't finished yet, so a split archive waits for them.
+/// What `archive` is and whether it can be unpacked now. `pending`: the names of the downloads that aren't finished
+/// yet, so a split archive waits for them.
 pub fn plan(archive: &Path, pending: &[String]) -> Plan {
+    plan_among(archive, pending, &[])
+}
+
+/// `plan`, where a split archive's part missing beside it may be one of `elsewhere`: finished files in other folders
+/// (one left in Save to's folder while the others moved, §21). A part beside it wins over a same-named one elsewhere,
+/// so two whole sets of one name in two folders stay apart; the set unpacks beside its first part.
+pub fn plan_among(archive: &Path, pending: &[String], elsewhere: &[PathBuf]) -> Plan {
     let Some(name) = archive.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Plan::NotArchive };
     let folder = archive.parent().unwrap_or(Path::new("."));
     match split::kind(&name) {
@@ -147,7 +154,17 @@ pub fn plan(archive: &Path, pending: &[String]) -> Plan {
         split::Kind::Whole { format, stem } => Plan::Ready(Set { format, parts: vec![archive.to_path_buf()], stem }),
         split::Kind::RarPart { stem } => Plan::Ready(Set { format: Format::Rar, parts: vec![archive.to_path_buf()], stem }),
         split::Kind::SevenZipPart { base, .. } => {
-            let on_disk = split::parts_in(folder, &base);
+            let mut on_disk = split::parts_in(folder, &base);
+            let numbered = |p: &PathBuf| match split::kind(&p.file_name()?.to_string_lossy()) {
+                split::Kind::SevenZipPart { base: b, number } if b.eq_ignore_ascii_case(&base) => Some((number, p.clone())),
+                _ => None,
+            };
+            for (n, p) in elsewhere.iter().filter_map(numbered) {
+                if !on_disk.iter().any(|(m, _)| *m == n) {
+                    on_disk.push((n, p));
+                }
+            }
+            on_disk.sort();
             let unfinished: Vec<u32> = pending
                 .iter()
                 .filter_map(|p| match split::kind(p) {

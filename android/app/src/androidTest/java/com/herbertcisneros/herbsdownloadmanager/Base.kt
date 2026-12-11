@@ -56,7 +56,12 @@ open class Base {
     open val downloadsName = "files"
 
     @After fun close() {
-        scenario?.close()
+        try {
+            scenario?.close()
+        } finally {
+            putBack.values.reversed().forEach { deviceShell(it) }
+            putBack.clear()
+        }
     }
 
     /** Whether the keyboard is on screen (the resumed window's insets, as Android reports them). */
@@ -145,6 +150,34 @@ open class Base {
         rule.waitUntil(seconds * 1000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
 
     fun waitUntil(seconds: Long = 30, what: () -> Boolean) = rule.waitUntil(seconds * 1000) { what() }
+
+    /**
+     * Keeps away Android's "Viewing full screen" notice (SystemUI's immersive-mode confirmation). While it shows it has
+     * the window focus, so Espresso's next key waits 10 s for a focused window and fails (the main guard at 1fca394,
+     * 2026-12-11). Android asks again after a full screen left within a few seconds, so call this before each entry.
+     */
+    fun noFullScreenNotice() = setForTest("settings", "secure", "immersive_mode_confirmations", "confirmed")
+
+    /** A shell command on the phone, as the shell user, and what it printed. */
+    fun deviceShell(command: String): String = InstrumentationRegistry.getInstrumentation().uiAutomation
+        .executeShellCommand(command).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes().decodeToString() }
+
+    /** What [setForTest] puts back after the test: the command for each setting, by "tool namespace key". */
+    private val putBack = LinkedHashMap<String, String>()
+
+    /**
+     * Sets one of the phone's settings for this test only (`tool` is `settings` with secure, system or global, or
+     * `device_config` with its namespace). Its value is saved first and put back in @After, a failed test too; the
+     * phone is Herbert's own. test-app.sh also puts back what a killed run left (its `kept` list names each one).
+     */
+    fun setForTest(tool: String, namespace: String, key: String, value: String) {
+        val id = "$tool $namespace $key"
+        if (id !in putBack) {
+            val was = deviceShell("$tool get $namespace $key").trim()
+            putBack[id] = if (was.isEmpty() || was == "null") "$tool delete $namespace $key" else "$tool put $namespace $key $was"
+        }
+        deviceShell("$tool put $namespace $key $value")
+    }
 
     /** Runs `what` with the phone's text at `scale` (Settings ▸ Display ▸ Font size), put back to 1.0 after. */
     fun fontScale(scale: Float, what: () -> Unit) {

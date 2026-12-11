@@ -84,7 +84,7 @@ fun isTorrentLink(link: String): Boolean {
 }
 
 /** A torrent's files as a tree: folders first, each with the files under it. */
-private sealed interface Node {
+internal sealed interface Node {
     val name: String
     val size: ULong
     val files: List<TorrentFileInfo>
@@ -101,7 +101,7 @@ private sealed interface Node {
     }
 }
 
-private fun treeOf(files: List<TorrentFileInfo>, prefix: String = ""): List<Node> {
+internal fun treeOf(files: List<TorrentFileInfo>, prefix: String = ""): List<Node> {
     val dirs = linkedMapOf<String, MutableList<TorrentFileInfo>>()
     val leaves = mutableListOf<Node>()
     for (f in files) {
@@ -136,7 +136,7 @@ private fun TypeTile(name: String) {
  * a folder's box ticks all of it. `line` is what shows under a name; `bar` a file's or folder's progress.
  */
 @Composable
-private fun FileTree(
+internal fun FileTree(
     nodes: List<Node>, chosen: Set<UInt>, onChoose: (Set<UInt>) -> Unit, depth: Int = 0,
     open: MutableMap<String, Boolean>, line: (Node, Boolean) -> String, bar: ((Node) -> Float?)? = null,
 ) {

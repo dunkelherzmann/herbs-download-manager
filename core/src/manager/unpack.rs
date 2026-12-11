@@ -297,22 +297,24 @@ impl Manager {
             return (!sets.is_empty()).then_some(Job { members: vec![id], sets, torrent: true, ask: false, origin, picked: false });
         }
         let folder = dest.parent().map(Path::to_path_buf);
-        // The names of the downloads in its folder not finished yet, or to be moved into it once they finish (S31, §21):
-        // a split archive waits for them. One just finished elsewhere counts until its move is done: it is marked
-        // Finished a moment before its own thread moves it, and two parts finishing at once read each other there. One
-        // that finished before (S31 off then) never moves now, so it isn't waited for.
+        let here = |p: &Path| folder.as_deref().is_some_and(|f| crate::names::same_place(p, f));
+        // A split archive waits for its parts still to come into its folder: those not finished yet that are saved or
+        // sorted there (S31, §21), and those just finished whose move there hasn't run (marked Finished a moment
+        // before their own thread moves them). Whether a download moves was decided when it finished, so one that
+        // finished before S31 went on is never waited for: it is read where it lies (§20). A part waiting in another
+        // folder isn't waited for, so a same-named download there never holds a set back.
         let sorting = self.inner.sorting.lock().unwrap();
         let pending: Vec<String> = slots
             .iter()
             .filter(|s| {
                 let e = &s.entry;
-                e.status != Status::Finished
-                    || sorting.contains(&e.id) && super::sorted_folder(e, &settings).is_some_and(|f| !e.dest.as_ref().and_then(|d| d.parent()).is_some_and(|p| crate::names::same_place(p, &f)))
-            })
-            .filter(|s| {
-                let e = &s.entry;
-                e.dest.as_ref().map(|d| d.parent().map(Path::to_path_buf)).unwrap_or(Some(e.folder.clone())) == folder
-                    || super::sorted_folder(e, &settings).is_some_and(|f| folder.as_deref().is_some_and(|d| crate::names::same_place(&f, d)))
+                let saved_here = e.dest.as_ref().and_then(|d| d.parent()).map_or_else(|| here(&e.folder), here);
+                match sorting.get(&e.id) {
+                    // Moving away, it is still beside it until it has gone.
+                    Some(to) => here(to) || saved_here,
+                    None if e.status == Status::Finished => false,
+                    None => saved_here || super::sorted_folder(e, &settings).is_some_and(|f| here(&f)),
+                }
             })
             .map(|s| {
                 // One not started yet has no name of its own: the list shows the link's.
@@ -320,10 +322,17 @@ impl Manager {
                 e.dest.as_ref().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).or_else(|| e.name.clone()).unwrap_or_else(|| super::name_from_url(&e.url))
             })
             .collect();
+        // Finished files in other folders: a part missing beside it may be one of them.
+        let elsewhere: Vec<PathBuf> = slots
+            .iter()
+            .filter(|s| s.entry.status == Status::Finished && !sorting.contains_key(&s.entry.id))
+            .filter_map(|s| s.entry.dest.clone())
+            .filter(|d| d.parent().is_some_and(|p| !here(p)) && d.is_file())
+            .collect();
         drop(sorting);
         let torrent = e.torrent.is_some();
         let picked = e.zip.is_some();
-        match unpack::plan(&dest, &pending) {
+        match unpack::plan_among(&dest, &pending, &elsewhere) {
             Plan::Ready(set) => {
                 // Every finished download that is a part of the set shows its unpacking.
                 let members = slots

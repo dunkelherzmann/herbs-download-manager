@@ -321,7 +321,7 @@ class BrowseTest : Base() {
         // Checked with the page's cookies and address: guarded.bin answers 401 to anything else.
         waitFor("resumable", 60)
         rule.onNodeWithTag("name").assertTextContains("guarded.bin")
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New") and !hasText("64-bit")).performScrollTo().performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New") and !hasText("64-bit")).inSight().performClick()
         finished(1)
         assertEquals(2L shl 20, File(dl, "guarded.bin").length())
     }
@@ -547,7 +547,7 @@ class BrowseTest : Base() {
         waitFor("YouTube video ·", 120)
         rule.onNodeWithTag("name").assertTextContains("Me at the zoo", substring = true)
         rule.onNode(hasText("YouTube video ·", substring = true) and hasText("0:19", substring = true) and hasTestTag("size")).assertExists()
-        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).performScrollTo().performClick()
+        rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).inSight().performClick()
         finished(1, 300)
         assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
     }
@@ -1579,6 +1579,10 @@ class BrowseTest : Base() {
         shown()
         tile("Full screen")
         hidden()
+        // Espresso's Back waits 10 s for the app's window to have the focus; another window holding it is named.
+        val focus = { deviceShell("dumpsys window").lines().firstOrNull { "mCurrentFocus" in it }?.trim() ?: "" }
+        val focused = (1..100).any { focus().contains(ctx.packageName) || run { Thread.sleep(100); false } }
+        assertTrue("another window has the focus: ${focus()}", focused)
         Espresso.pressBack()
         shown()
         assertTrue("Back left full screen, not the page: ${page.url}", page.url.contains("wikipedia.org/wiki/Web_browser"))
@@ -1726,6 +1730,7 @@ class BrowseTest : Base() {
 
     /** ☰ ▸ a tile of its grid. */
     private fun tile(name: String) {
+        if (name == "Full screen") noFullScreenNotice()
         rule.onNodeWithContentDescription("Main menu").performClick()
         rule.onNodeWithTag("tile:$name").performClick()
     }
