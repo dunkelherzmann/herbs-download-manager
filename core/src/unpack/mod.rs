@@ -283,7 +283,7 @@ fn into(set: &Set, options: &Options, temp: &Path, progress: &mut dyn FnMut(u8))
     });
     match result {
         // A password that opens nothing shows as damaged data: it's the password when the archive has one.
-        Err(Failure::Damaged) if options.password.is_some() && locked(set) => Err(Failure::WrongPassword),
+        Err(Failure::Damaged) if options.password.is_some() && crate::media::mp3::catching(|| locked(set)).unwrap_or(false) => Err(Failure::WrongPassword),
         Err(f) => Err(f),
         Ok(()) => Ok(sink.finish()),
     }

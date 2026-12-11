@@ -344,6 +344,8 @@ impl Manager {
         };
         // Saved before the row shows it, so what the row says is what the list keeps.
         self.set_unpacking(&job.members, state);
+        // Nor is it asked for a password.
+        let finished = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.status == Status::Finished);
         self.save();
         {
             let mut progress = self.inner.unpacks.progress.lock().unwrap();
@@ -352,7 +354,7 @@ impl Manager {
             }
         }
         // Asked only once it stopped: an answer then starts the unpack again.
-        if let Some(ask) = ask {
+        if let Some(ask) = ask.filter(|_| finished) {
             let mut asks = self.inner.unpacks.asks.lock().unwrap();
             asks.retain(|a| a.id != id);
             asks.push(ask);
@@ -378,9 +380,10 @@ impl Manager {
         (Unpacking::Failed(Failure::NeedsPassword.message(name)), Some(ask))
     }
 
+    /// Only on rows still finished: one restarted while it unpacked keeps no word of that unpack.
     fn set_unpacking(&self, ids: &[u64], state: Option<Unpacking>) {
         let mut slots = self.inner.slots.lock().unwrap();
-        for slot in slots.iter_mut().filter(|s| ids.contains(&s.entry.id)) {
+        for slot in slots.iter_mut().filter(|s| ids.contains(&s.entry.id) && s.entry.status == Status::Finished) {
             slot.entry.unpack = state.clone();
         }
     }
