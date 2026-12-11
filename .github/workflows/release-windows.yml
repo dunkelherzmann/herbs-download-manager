@@ -2,7 +2,6 @@
 # releases, waits, and takes its files; the Mac, Linux and extension files still come from release.sh.
 #   Herbs-Download-Manager-<version>-Windows-Setup.exe   the installer (Inno Setup), not code-signed
 #   install-windows.ps1                                  installs it as administrator without SmartScreen's warning
-#   Herbs-Download-Manager-<version>-Windows.zip         the same app and hdm.exe, to run without installing
 # A tag pushed without the Windows files on its release (one made by hand) gets them built and attached; a release
 # made by release.sh already has them, so the tag's run stops at once.
 name: Windows release
@@ -112,23 +111,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content version.txt -Raw).Trim()
           "VERSION=$version" >> $env:GITHUB_ENV
-      # The zip holds a folder with both programs: hdm.exe must stay beside the app (the browser's native host).
-      - name: Zip the app and check both files
+      # The installer and its script, with the programs it installs checked first.
+      - name: Check the installer and the programs in it
         run: |
           $setup = "Herbs-Download-Manager-$env:VERSION-Windows-Setup.exe"
-          $zip = "Herbs-Download-Manager-$env:VERSION-Windows.zip"
-          New-Item -ItemType Directory -Force release, stage\'Herbs Download Manager' | Out-Null
-          Copy-Item dist\HerbsDownloadManager.exe, dist\hdm.exe, LICENSE, THIRD-PARTY-NOTICES.md stage\'Herbs Download Manager'
-          Compress-Archive -Path stage\'Herbs Download Manager' -DestinationPath release\$zip
+          New-Item -ItemType Directory -Force release | Out-Null
           Copy-Item dist\$setup, app\packaging\windows\install-windows.ps1 release\
           $errors = $null
           [void][Management.Automation.Language.Parser]::ParseFile("$PWD\release\install-windows.ps1", [ref]$null, [ref]$errors)
           if ($errors) { throw "install-windows.ps1 doesn't parse: $errors" }
-          Expand-Archive release\$zip check
-          if (-not (Test-Path 'check\Herbs Download Manager\THIRD-PARTY-NOTICES.md')) { throw 'the zip has no THIRD-PARTY-NOTICES.md' }
-          & 'check\Herbs Download Manager\HerbsDownloadManager.exe' --self-check | Out-Host
+          & dist\HerbsDownloadManager.exe --self-check | Out-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($f in "release\$setup", 'check\Herbs Download Manager\HerbsDownloadManager.exe', 'check\Herbs Download Manager\hdm.exe') {
+          foreach ($f in "release\$setup", 'dist\HerbsDownloadManager.exe', 'dist\hdm.exe') {
             # Inno Setup pads its installer's text fields with spaces.
             $info = (Get-Item $f).VersionInfo
             $name = "$($info.ProductName)".Trim()
@@ -165,8 +159,8 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || { echo "No release for $GITHUB_REF_NAME yet: the files are in this run's windows-release artifact."; exit 0; }
           cd release
           gh release download "$GITHUB_REF_NAME" -p SHA256SUMS.txt 2>/dev/null || : > SHA256SUMS.txt
-          names="$(ls -- *-Windows-Setup.exe install-windows.ps1 *-Windows.zip)"
+          names="$(ls -- *-Windows-Setup.exe install-windows.ps1)"
           grep -v -F -f <(printf '%s\n' $names | sed 's/^/  /') SHA256SUMS.txt > sums.tmp || :
           sha256sum -- $names >> sums.tmp
           mv sums.tmp SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" --clobber -- *-Windows-Setup.exe install-windows.ps1 *-Windows.zip SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" --clobber -- *-Windows-Setup.exe install-windows.ps1 SHA256SUMS.txt

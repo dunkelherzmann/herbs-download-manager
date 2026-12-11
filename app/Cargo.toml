@@ -32,7 +32,6 @@ sys-locale = "0.3.2"
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["rt", "time"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
-zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # The Mac's own parts (desktop_native.rs): hiding to the Dock, keeping awake, Keep on Top over full-screen apps, the
 # Download finished notification. Already built for winit, apart from UserNotifications.

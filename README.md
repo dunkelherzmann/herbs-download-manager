@@ -239,7 +239,6 @@ you already have, once it matches its release's checksum).
 | File | For |
 |---|---|
 | `Herbs-Download-Manager-<version>-Windows-Setup.exe` | Installs for your account only, no administrator password. SmartScreen stops it the first time with "Windows protected your PC": click **More info**, then **Run anyway**. |
-| `Herbs-Download-Manager-<version>-Windows.zip` | Runs without installing. Keep `HerbsDownloadManager.exe` and `hdm.exe` in the same folder. |
 
 Either installer's copy is removed in Settings ▸ Apps.
 
@@ -274,7 +273,7 @@ flatpak run org.herbsdownloadmanager.app
 ```
 
 **Windows** (the Visual Studio Build Tools and Inno Setup 6: `winget install JRSoftware.InnoSetup`): puts the app and
-`hdm.exe` in `dist\`, with the portable zip and the installer.
+`hdm.exe` in `dist\`, with the installer.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File app\scripts\package-windows.ps1
