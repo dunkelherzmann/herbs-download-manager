@@ -2,3 +2,5 @@
   - [x] Mac
   - [x] Linux
   - [x] Windows
+- [ ] 2026-12-11: **The feature "The scheduler starts the queue, then the app offers to sleep" failed once on the Mac: "the app isn't counting down to sleep" after 10.2 s.** *Found while proving #413 on the Mac.* `do cancel-when-done` waits 10 s for the queue-done countdown (`core/src/scenario.rs`), and that run shared the Mac with a mutants run. The same binary then passed all 23 features in 4 runs from this branch's `features.sh` and 4 from main's (13:48-13:55), and the language pin can't touch it: the Mac already speaks English. A timing flake under load, not this PR's doing.
+  - [ ] Mac
