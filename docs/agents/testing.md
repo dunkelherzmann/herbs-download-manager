@@ -56,6 +56,10 @@ reinstall your build (theirs may have replaced it) and run again.
   another machine's run. To retake them on all three machines at once for a pushed branch, run
   `sh scripts/retake-pictures.sh [cargo test args]` from its worktree: it holds each machine's slot, runs the tests
   with `UPDATE_SNAPSHOTS=1` in throwaway worktrees there, and brings each machine's changed pictures back (uncommitted).
+- **A PR that adds or removes texts anywhere, Android's included, changes Settings ▸ Language's count** ("2 of N
+  texts translated"), so the `language` pictures fail on all three systems' checks (#430):
+  `sh scripts/retake-pictures.sh -p hdm-app --test language` before landing, then delete the ignored `.diff.png` and
+  `.old.png` files it leaves before `git add`.
 - **A change to the app's icon (`ICON_PNG`, `app/assets/`) changes that system's About and alert pictures** (34 on
   Windows, #215): take them all in one run on its machine, `UPDATE_SNAPSHOTS=1 cargo test -p hdm-app
   --no-fail-fast`, run it again without the variable, and check each new picture differs only in the icon's box. In
