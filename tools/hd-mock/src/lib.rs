@@ -458,6 +458,8 @@ pub async fn feature_servers(port: Option<u16>) -> std::io::Result<Vec<MockServe
         // Archives to unpack (§20; Android's UnpackTest): a plain zip, and one whose password is "secret".
         server.put("/album.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip").to_vec()));
         server.put("/locked-aes.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/locked-aes.zip").to_vec()));
+        // A zip cut short after its first bytes: its unpack fails (the row's red line).
+        server.put("/broken.zip", MockFile::new(include_bytes!("../../../core/tests/fixtures/unpack/album.zip")[..60].to_vec()));
         // A streamed video (SPECIFICATION.md §15): core/tests/media/h264-ts, at /clip/.
         for (name, bytes) in [
             ("index.m3u8", &include_bytes!("../../../core/tests/media/h264-ts/index.m3u8")[..]),

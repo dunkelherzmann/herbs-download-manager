@@ -82,7 +82,12 @@ class UnpackTest : Base() {
             .fetchSemanticsNodes().map { n -> n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().joinToString { it.text } }
         assertEquals("Open file", menu[0])
         assertEquals("Unpack", menu[1])
-        picture("menu")
+        // A font change closes the menu: it is opened again.
+        picture("menu", large = true) {
+            if (rule.onAllNodes(hasTestTag("row-menu")).fetchSemanticsNodes().isEmpty())
+                rule.onNodeWithText("album.zip").performTouchInput { longClick() }
+            button("Unpack").assertExists()
+        }
         button("Unpack").performClick()
         waitFor("unpacked into Album", 60)
         assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
@@ -135,20 +140,35 @@ class UnpackTest : Base() {
         waitFor("Wrong password: 2 tries left", 60)
         // What was typed stays, to correct: Unpack stays on.
         button("Unpack").assertIsEnabled()
-        picture("password-wrong")
+        picture("password-wrong", large = true)
         // Skip leaves it packed, its row no longer red.
         button("Skip").performClick()
         waitUntil { model.passwordAsks.value.isEmpty() && model.rows.value.single { it.id == id }.let { it.statusText == "Finished" && !it.unpackFailed } }
+        picture("row-skipped")
         // Unpack from its menu asks again, with Cancel in Skip's place, and the right one unpacks it.
         rule.onNodeWithText("locked-aes.zip").performTouchInput { longClick() }
         button("Unpack").performClick()
         waitFor("locked-aes.zip needs a password", 60)
         assertTrue(rule.onAllNodes(hasText("Skip")).fetchSemanticsNodes().isEmpty())
         button("Cancel").assertExists()
-        picture("password-cancel")
+        picture("password-cancel", large = true)
         rule.onNodeWithTag("archive-password-field").performTextInput("secret")
         button("Unpack").performClick()
         waitFor("unpacked into Album", 60)
         assertEquals("hello from the archive\n", File(dl, "Album/hello.txt").readText())
+    }
+
+    @Test fun aBrokenArchiveSaysWhyInRedAndStaysPacked() {
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/broken.zip")
+        waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
+        val why = model.rows.value.single { it.id == id }.statusText.removeSuffix(" broken.zip")
+        assertTrue("no reason given: \"$why\"", why.isNotBlank() && why != "Finished")
+        waitFor(why)
+        picture("row-failed", large = true)
+        assertTrue("the archive stays when its unpack fails", File(dl, "broken.zip").exists())
+        rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        waitFor(why)
+        picture("info-failed") { rule.onNodeWithTag("archive-field").inSight() }
     }
 }
