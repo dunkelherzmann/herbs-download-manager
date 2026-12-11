@@ -73,7 +73,21 @@ pub fn system_language(data_dir: &Path) -> String {
 }
 
 fn system_languages() -> Vec<String> {
+    if let Some(pretended) = PRETENDED.with(|p| p.borrow().clone()) {
+        return pretended;
+    }
     sys_locale::get_locales().collect()
+}
+
+thread_local! {
+    static PRETENDED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// For the tests: the system's languages as this thread sees them (None: the real ones), so a picture shows the same
+/// Follow the System on every machine whatever its own language.
+#[doc(hidden)]
+pub fn pretend_system_languages(languages: Option<&[&str]>) {
+    PRETENDED.with(|p| *p.borrow_mut() = languages.map(|l| l.iter().map(|s| s.to_string()).collect()));
 }
 
 static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

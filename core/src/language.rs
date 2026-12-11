@@ -96,9 +96,30 @@ fn put(lang: Language) {
     CURRENT.with(|c| *c.borrow_mut() = Arc::new(lang));
 }
 
+/// Why a file doesn't read as JSON, in plain words and where: "line 3, column 3: a comma or a closing } is missing",
+/// not the parser's own wording.
+fn not_json(e: &serde_json::Error) -> String {
+    let said = e.to_string();
+    let what = if e.is_eof() {
+        "language.error.json.end"
+    } else if said.contains("trailing comma") {
+        "language.error.json.extraComma"
+    } else if said.contains("expected `,` or `}`") || said.contains("expected `,` or `]`") {
+        "language.error.json.comma"
+    } else if said.contains("expected `:`") {
+        "language.error.json.colon"
+    } else if said.contains("key must be a string") {
+        "language.error.json.key"
+    } else if said.contains("control character") || said.contains("escape") {
+        "language.error.json.character"
+    } else {
+        "language.error.json.unknown"
+    };
+    text_with("language.error.jsonAt", &[("line", &e.line().to_string()), ("column", &e.column().to_string()), ("what", &text(what))])
+}
+
 fn parse(json: &str) -> Result<Language, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| text_with("language.error.json", &[("error", &e.to_string())]))?;
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| not_json(&e))?;
     let Some(object) = value.as_object() else { return Err(text("language.error.notObject")) };
     let mut texts = HashMap::new();
     for (key, value) in object {
@@ -493,6 +514,15 @@ mod tests {
     fn an_import_refuses_what_isnt_a_language_file() {
         let dir = temp();
         assert!(import(&dir, "not json").unwrap_err().contains("JSON"));
+        // Where and what, in plain words: never the parser's own text with its backticks.
+        let said = |json: &str| import(&dir, json).unwrap_err();
+        assert_eq!(said("{\n  \"language.code\": \"de\"\n  \"x\": \"y\"\n}"),
+                   "This isn't a language file: it doesn't read as JSON (line 3, column 3: a comma or a closing } is missing).");
+        assert!(said("{\"language.code\": \"de\",}").ends_with("there's a comma too many)."), "{}", said("{\"language.code\": \"de\",}"));
+        assert!(said("{\"language.code\" \"de\"}").ends_with("a colon is missing after a key)."));
+        assert!(said("{language: 1}").ends_with("a key isn't in quotes)."));
+        assert!(said("{\"language.code\": \"de\"").ends_with("the file ends too soon)."));
+        assert!(!said("{\"a\": \"b\" \"c\"}").contains('`'));
         assert!(import(&dir, "[1, 2]").is_err());
         assert_eq!(import(&dir, r#"{"status.waiting": "x"}"#).unwrap_err(), text("language.error.code"));
         assert_eq!(import(&dir, r#"{"language.code": "en", "status.waiting": "x"}"#).unwrap_err(), text("language.error.english"));

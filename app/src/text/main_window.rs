@@ -265,7 +265,6 @@ crate::texts! {
 
     // ── The footer ───────────────────────────────────────────────────────────────────────────────────────────────
     SEPARATOR = "desktop.main.separator";
-    SELECTED = "desktop.main.selected";
     ACTIVE = "desktop.main.active";
     REMOVED = "desktop.main.removed";
     PUT_BACK = "desktop.main.putBack";

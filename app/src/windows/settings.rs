@@ -466,6 +466,8 @@ impl SettingsWindow {
         row(ui, interned("desktop.language.label"), |ui| {
             let shown = chosen.as_ref().map(|l| l.name.clone()).unwrap_or_else(|| follow.clone());
             let secondary = theme::of(ui).secondary;
+            // The pop-up as tall as Remove beside it.
+            ui.spacing_mut().interact_size.y = widgets::BUTTON_SIZE.y;
             egui::ComboBox::from_id_salt("language")
                 .icon(widgets::chevron)
                 .selected_text(shown)
@@ -504,7 +506,7 @@ impl SettingsWindow {
             None => text("desktop.language.follow.line"),
             Some(l) if !l.imported => text("languages.builtIn"),
             Some(l) if l.translated >= l.total => text("languages.imported.all"),
-            Some(l) => text_with("languages.imported.some", &[("count", &l.translated.to_string()), ("total", &l.total.to_string())]),
+            Some(l) => text_with("languages.imported.some", &[("count", &grouped(l.translated as u64)), ("total", &grouped(l.total as u64))]),
         };
         row(ui, "", |ui| {
             ui.label(RichText::new(line).size(11.0).color(theme::of(ui).secondary));
@@ -512,6 +514,8 @@ impl SettingsWindow {
         row(ui, "", |ui| {
             ui.add(egui::Label::new(RichText::new(text("desktop.language.howTo")).size(11.0).color(theme::of(ui).secondary)).wrap());
         });
+        // The same gap above the buttons as between the lines above.
+        ui.add_space(6.0);
         row(ui, "", |ui| {
             let file = text("desktop.language.export.file");
             let export = ui.add(egui::Button::new(text("desktop.language.export")).min_size(widgets::BUTTON_SIZE));
@@ -608,7 +612,7 @@ impl SettingsWindow {
             }
             LanguageAlert::Imported(report) => {
                 let heading = text_with("desktop.language.imported.title", &[("language", &report.name)]);
-                let (count, total) = (report.translated.to_string(), report.total.to_string());
+                let (count, total) = (grouped(report.translated as u64), grouped(report.total as u64));
                 let body = if report.translated >= report.total {
                     text_with("desktop.language.imported.all", &[("total", &total)])
                 } else {
@@ -1369,6 +1373,11 @@ fn summary_cell(ui: &mut Ui, text: &str) -> egui::Response {
 
 /// What an import left out, in a box that scrolls (the keys can be many): the texts whose placeholders differ from
 /// English's, the keys the app doesn't have, and what to do about them.
+/// 2183 → "2,183", with the language's thousands mark.
+fn grouped(n: u64) -> String {
+    crate::windows::download::grouped(n)
+}
+
 fn imported_left_out(ui: &mut Ui, report: &hd_core::language::ImportReport) {
     let secondary = theme::of(ui).secondary;
     let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, theme::of(ui).separator)).corner_radius(6.0).inner_margin(8.0);

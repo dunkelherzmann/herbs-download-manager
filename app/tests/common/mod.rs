@@ -69,7 +69,7 @@ pub fn row(id: u64, name: &str, status: Status) -> Row {
         sources_in_use: 1,
         sources_known: 1,
         connections_text: if running { "4 / 32".into() } else { "4".into() },
-        mirrors_text: if running { "1 / 1".into() } else { "1 of 1".into() },
+        mirrors_text: if running { "1 / 1".into() } else { hd_core::language::text_with("mirrors.usedOfKnown", &[("used", "1"), ("known", "1")]) },
         connections_sort: 4,
         mirrors_sort: 1,
         added: (noon() - 3_600 * id as i64) as u64,
@@ -94,13 +94,13 @@ pub fn sample() -> Vec<Row> {
     let mut bunny = row(2, "Big Buck Bunny.mp4", Status::Downloading);
     bunny.note = "for the demo".into();
     bunny.fraction = Some(0.12);
-    bunny.status_text = "Downloading 12%".into();
+    bunny.status_text = hd_core::format::status_text(&Status::Downloading, Some(0.12));
     let mut photos = row(3, "photos-2026.zip", Status::Paused);
     photos.note = "Anna's trip".into();
     photos.fraction = Some(0.63);
-    photos.status_text = "Paused 63%".into();
+    photos.status_text = hd_core::format::status_text(&Status::Paused, Some(0.63));
     let mut setup = row(4, "setup-tools.dmg", Status::Waiting);
-    setup.status_text = "Waiting".into();
+    setup.status_text = hd_core::format::status_text(&Status::Waiting, None);
     setup.downloaded = 0;
     setup.fraction = Some(0.0);
     let mut podcast = row(5, "podcast-ep12.mp3", Status::Failed("404 Not Found".into()));
@@ -229,10 +229,10 @@ impl Engine for Fake {
         let waiting = s.rows.iter().filter(|r| r.status == Status::Waiting).count();
         // As the engine words it (Manager::queue_text).
         match (s.queue_running, waiting) {
-            (true, 0) => Some("Queue running".into()),
-            (true, n) => Some(format!("Queue running, {n} waiting")),
+            (true, 0) => Some(hd_core::language::text("queue.running")),
+            (true, n) => Some(hd_core::language::text_with("queue.runningWaiting", &[("n", &n.to_string())])),
             (false, 0) => None,
-            (false, n) => Some(format!("Queue stopped, {n} waiting")),
+            (false, n) => Some(hd_core::language::text_with("queue.stoppedWaiting", &[("n", &n.to_string())])),
         }
     }
     fn any_running(&self) -> bool {

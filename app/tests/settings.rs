@@ -71,6 +71,10 @@ fn alone(manager: &Manager, theme: Theme) -> Harness<'static, Alone> {
 }
 
 fn alone_with(manager: &Manager, theme: Theme, allowed: bool, page: Page) -> Harness<'static, Alone> {
+    // The system speaks the language the window is pictured in, on every machine (the Windows one is Spanish), so
+    // Follow the System names the same language everywhere and never contradicts the window.
+    let system = if hd_core::language::current_code() == "es" { "es-ES" } else { "en-US" };
+    hdm_app::text::pretend_system_languages(Some(&[system]));
     let mut window = SettingsWindow::with_login(manager.clone(), std::env::temp_dir().join("hdm-app-settings-ext"), login(allowed));
     window.page = page;
     let builder = Harness::builder()

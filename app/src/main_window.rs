@@ -391,7 +391,7 @@ impl MainWindow {
         // A part that would say 0 is left out (the Designer's rule), except active, which the line starts from.
         let mut parts = Vec::new();
         if !self.selection.is_empty() {
-            parts.push(fill(t::SELECTED(), &[("n", &self.selection.len().to_string())]));
+            parts.push(hd_core::language::plural("desktop.main.selected", self.selection.len() as u64, &[]));
         }
         parts.push(fill(t::ACTIVE(), &[("n", &active.len().to_string())]));
         let speed: u64 = active.iter().map(|r| r.speed).sum();
@@ -906,15 +906,15 @@ impl MainWindow {
             for (i, filter) in Filter::ALL.into_iter().enumerate() {
                 let open = self.layout.open_groups[i];
                 let on = self.layout.filter == filter && self.layout.kind.is_none();
-                let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter.title(), counts[i].0, on, 0.0, Some(open), palette);
-                let label = fill(t::COUNT_LABEL(), &[("title", filter.title()), ("count", &counts[i].0.to_string())]);
+                let (row, chevron) = sidebar_row(ui, Icon::of_filter(filter), filter_name(filter), counts[i].0, on, 0.0, Some(open), palette);
+                let label = fill(t::COUNT_LABEL(), &[("title", filter_name(filter)), ("count", &counts[i].0.to_string())]);
                 row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
                 if row.on_hover_text(filter_hover(filter)).clicked() {
                     self.layout.filter = filter;
                     self.layout.kind = None;
                 }
                 if let Some(chevron) = chevron {
-                    let groups = fill(t::GROUPS_HOVER(), &[("filter", filter.title())]);
+                    let groups = fill(t::GROUPS_HOVER(), &[("filter", filter_name(filter))]);
                     chevron.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &groups));
                     if chevron.on_hover_text(&groups).clicked() {
                         self.layout.open_groups[i] = !open;
@@ -926,10 +926,10 @@ impl MainWindow {
                 for (k, kind) in FileKind::ALL.into_iter().enumerate() {
                     let on = self.layout.filter == filter && self.layout.kind == Some(kind);
                     let n = counts[i].1[k];
-                    let (row, _) = sidebar_row(ui, Icon::of_kind(kind), kind.title(), n, on, 22.0, None, palette);
-                    let label = fill(t::COUNT_LABEL(), &[("title", &format!("{} {}", filter.title(), kind.title())), ("count", &n.to_string())]);
+                    let (row, _) = sidebar_row(ui, Icon::of_kind(kind), kind_name(kind), n, on, 22.0, None, palette);
+                    let label = fill(t::COUNT_LABEL(), &[("title", &format!("{} {}", filter_name(filter), kind_name(kind))), ("count", &n.to_string())]);
                     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
-                    let hover = fill(t::KIND_HOVER(), &[("kind", kind_words(kind)), ("filter", filter.title())]);
+                    let hover = fill(t::KIND_HOVER(), &[("kind", kind_words(kind)), ("filter", filter_name(filter))]);
                     if row.on_hover_text(hover).clicked() {
                         self.layout.filter = filter;
                         self.layout.kind = Some(kind);
@@ -2292,6 +2292,16 @@ fn filter_hover(f: Filter) -> &'static str {
         Filter::Finished => t::FILTER_FINISHED_HOVER(),
         Filter::Unfinished => t::FILTER_UNFINISHED_HOVER(),
     }
+}
+
+/// A status filter's name in the sidebar, in the language in use.
+fn filter_name(f: Filter) -> &'static str {
+    crate::text::interned(f.key())
+}
+
+/// A kind of file's name in the sidebar, in the language in use.
+fn kind_name(k: FileKind) -> &'static str {
+    crate::text::interned(k.key())
 }
 
 fn kind_words(k: FileKind) -> &'static str {

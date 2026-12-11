@@ -42,6 +42,8 @@ fn data(name: &str) -> Data {
     s.save_to = Some("/Users/test/Downloads".into());
     manager.set_settings(s);
     hd_core::language::set(&dir, "en");
+    // An English system on every machine (the Windows one is Spanish), so the pictures agree.
+    text::pretend_system_languages(Some(&["en-US"]));
     Data { manager, dir, _root: root, _turn: turn }
 }
 
@@ -164,6 +166,24 @@ fn the_language_group_is_pictured_with_its_menu_alerts_and_hover_texts() {
     });
     // Imported: its result, then (OK pressed) Deutsch chosen with Remove's hover text.
     both("imported", &mut results, |d, h| import_german(d, h));
+    // About 30 texts left out: the box scrolls inside the alert.
+    both("imported_many", &mut results, |d, h| {
+        let english: serde_json::Map<String, serde_json::Value> = serde_json::from_str(hd_core::language::ENGLISH_FILE).unwrap();
+        let mut json = serde_json::Map::new();
+        json.insert("language.code".into(), "de".into());
+        json.insert("language.name".into(), "Deutsch".into());
+        json.insert("desktop.main.pause".into(), "Anhalten".into());
+        for (i, key) in english.keys().filter(|k| !k.starts_with("language.")).take(15).enumerate() {
+            json.insert(format!("{key}.old{i}"), "Alt".into());
+        }
+        for key in english.iter().filter(|(_, v)| v.as_str().is_some_and(|t| t.contains('{'))).map(|(k, _)| k).take(15) {
+            json.insert(key.clone(), "{falsch}".into());
+        }
+        let file = d.dir.join("Herb's DM - Deutsch.json");
+        std::fs::write(&file, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+        h.state_mut().window.import_language(&file);
+        h.run_steps(3);
+    });
     both("hover_remove", &mut results, |d, h| {
         import_german(d, h);
         h.key_press(egui::Key::Enter);
@@ -179,6 +199,20 @@ fn the_language_group_is_pictured_with_its_menu_alerts_and_hover_texts() {
         h.run_steps(3);
     });
     both("refused", &mut results, |d, h| {
+        let file = d.dir.join("Herb's DM - Deutsch.json");
+        std::fs::write(&file, "{\n  \"language.code\": \"de\"\n  \"desktop.main.pause\": \"Anhalten\"\n}").unwrap();
+        h.state_mut().window.import_language(&file);
+        h.run_steps(3);
+    });
+    // Export's hover text and a refused file's alert in Spanish, where the words run longer.
+    both("hover_export_es", &mut results, |_, h| {
+        h.state_mut().window.pick_language(Some("es"));
+        h.run_steps(3);
+        h.get_by_label(&text::text("desktop.language.export")).hover();
+        h.run_steps(8);
+    });
+    both("refused_es", &mut results, |d, h| {
+        h.state_mut().window.pick_language(Some("es"));
         let file = d.dir.join("Herb's DM - Deutsch.json");
         std::fs::write(&file, "{\n  \"language.code\": \"de\"\n  \"desktop.main.pause\": \"Anhalten\"\n}").unwrap();
         h.state_mut().window.import_language(&file);
@@ -212,7 +246,7 @@ fn an_import_names_what_it_left_out_and_the_whole_app_speaks_it() {
     h.run_steps(3);
     assert_eq!(h.state().window.language_alert, None, "OK closes it");
     h.get_by_role_and_label(Role::ComboBox, "Language");
-    h.get_by_label(&format!("Imported · 2 of {} texts translated, the rest in English", report.total));
+    h.get_by_label(&format!("Imported · 2 of {} texts translated, the rest in English", hdm_app::windows::download::grouped(report.total as u64)));
 }
 
 #[test]
