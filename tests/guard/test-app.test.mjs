@@ -23,7 +23,8 @@ const ONE_TEST = `<testsuite><testcase classname="com.x.AboutTest" name="shows"/
 
 // gradle: what the stand-in Gradle writes to its log; xml: the results it leaves (none when absent); installed: the
 // version code `adb shell dumpsys package` reports (none when absent).
-function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, pyEncoding, mock, env: extra = {} }) {
+// adbAnswers: more lines for the stand-in adb (a `case "$*"` of what it answers).
+function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, pyEncoding, mock, env: extra = {}, adbAnswers = '' }) {
   const dir = mkdtempSync(join(tmpdir(), 'test-app-'));
   try {
     const app = join(dir, 'android/app');
@@ -48,6 +49,7 @@ function run({ gradleLog = '', gradleStatus = 0, xml, installed, cache = false, 
     exe(join(bin, 'adb'), [
       `echo "$*" >> '${calls}'`,
       installed === undefined ? '' : `case "$*" in *"dumpsys package"*) printf 'Packages:\\r\\n    versionCode=${installed} minSdk=26 targetSdk=36\\r\\n';; esac`,
+      adbAnswers,
     ].join('\n'));
     const home = join(dir, 'home');
     // The lock goes in env.sh's HDM_CACHE (the cut-down env.sh here sets none): on the Mac a folder in Application
@@ -162,4 +164,37 @@ test('a copy signed with another key is never uninstalled on the phone, and the 
     assert.match(r.out, /the phone's copy is signed with another key; nothing was uninstalled/);
     assert.doesNotMatch(r.adb, /uninstall/);
   }
+});
+
+// The phone's settings a test changes are saved at a run's start and put back at its end (Reviewer lows on #432).
+const GET = '*"settings get secure immersive_mode_confirmations"*)';
+
+test('a setting whose read fails at the start is neither deleted nor put back at the end', () => {
+  const r = run({ xml: ONE_TEST, adbAnswers: `case "$*" in ${GET} echo "adb: device offline" >&2; exit 1;; esac` });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.adb, /settings get secure immersive_mode_confirmations/);
+  assert.doesNotMatch(r.adb, /settings (delete|put) secure immersive_mode_confirmations/);
+});
+
+test('a setting read as nothing is neither deleted nor put back either', () => {
+  const r = run({ xml: ONE_TEST, adbAnswers: `case "$*" in ${GET} exit 0;; esac` });
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.adb, /settings (delete|put) secure immersive_mode_confirmations/);
+});
+
+test('an unset setting is deleted again at the end', () => {
+  const r = run({ xml: ONE_TEST, adbAnswers: `case "$*" in ${GET} printf 'null\\r\\n';; esac` });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.adb, /shell settings delete secure immersive_mode_confirmations/);
+});
+
+test('a value put back reaches the phone\'s shell quoted, as one word, spaces and quotes kept', () => {
+  const value = "a b'c;d";
+  const r = run({ xml: ONE_TEST, adbAnswers: `case "$*" in ${GET} printf '%s\\r\\n' "a b'c;d";; esac` });
+  assert.equal(r.status, 0, r.out);
+  const put = r.adb.split('\n').find((l) => l.startsWith('shell settings put secure immersive_mode_confirmations '));
+  assert.ok(put, r.adb);
+  // What the phone's sh makes of it: the value, whole.
+  const words = spawnSync('sh', ['-c', `printf '%s\\n' ${put.slice('shell settings put secure immersive_mode_confirmations '.length)}`], { encoding: 'utf8' });
+  assert.equal(words.stdout, `${value}\n`);
 });

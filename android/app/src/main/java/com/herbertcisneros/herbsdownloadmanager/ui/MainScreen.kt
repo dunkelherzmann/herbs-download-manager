@@ -498,7 +498,8 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
     val thumbnails by ui.model.showThumbnails.collectAsState()
     val selecting = ui.selection.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
-    val fileThere = row.status.isFinished && row.path?.let { File(it).exists() } == true
+    fun fileNow() = row.status.isFinished && row.path?.let { File(it).exists() } == true
+    val fileThere = fileNow()
     Box {
     Row(
         Modifier
@@ -509,7 +510,8 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                     when {
                         selecting -> if (selected) ui.selection.remove(row.id) else ui.selection.add(row.id)
                         // A finished file opens; one whose file is gone opens its screen instead (android-bugs.md).
-                        fileThere -> openFile(ctx, row.path!!)
+                        // Looked up at the tap: a file deleted outside the app redraws nothing, so `fileThere` can be stale.
+                        fileNow() -> openFile(ctx, row.path!!)
                         else -> ui.go(Screen.Detail(row.id))
                     }
                 },

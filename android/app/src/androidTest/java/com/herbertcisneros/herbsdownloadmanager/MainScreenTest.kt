@@ -853,6 +853,11 @@ class MainScreenTest : Base() {
     @Test fun tappingAFinishedDownloadWhoseFileIsGoneOpensItsScreen() {
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
+        // The list drawn with the file there, then the file deleted outside the app: nothing redraws the row (main
+        // 8475b92 on the phone opened Android's "Open with" for the gone file), so the tap itself must look.
+        rule.waitForIdle()
+        Thread.sleep(1500)
+        rule.waitForIdle()
         assertTrue(File(dl, "small.bin").delete())
         rule.onNodeWithText("small.bin").performClick()
         waitFor("The file isn't there any more")
