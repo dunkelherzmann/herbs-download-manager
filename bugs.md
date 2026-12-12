@@ -1186,3 +1186,17 @@ No bugs reported yet.
   - [x] Linux (#444)
   - [x] Windows (#444)
   - [x] Android (#444)
+- [x] **Android: `http::tests::reconnecting_names_the_proxy_without_its_sign_in` fails on the phone** (*found in testing* 2026-12-12, P2's `android/scripts/test-core.sh` on the Pixel; the test is unchanged on main). It expects "Reconnecting through the system's proxy…" for the system proxy, but on Android `reconnecting_text` gives `connections.reconnectPhone` (Part III §9.2). Fix: expect that key's text when `cfg!(target_os = "android")`. Fixed in fix/android-proxy-reconnect-test: on Android the test expects the phone's text; red on main 5d9c517d (298 passed, 1 failed on the emulator), 299 passed with the fix.
+  - [x] Android
+- [ ] 2026-12-12: **Under a speed limit of about 13 KB/s or less, auto speed-up can still add a connection for one period.** *Found in review* (the Reviewer on #444). A download's time waiting on the limits is counted only when a chunk's wait ends. At about 13 KB/s or less with 4 connections, one chunk's wait outlasts the 5 s period, so the periods in between read as not held, and their swings can add a 5th (closed again the next period). A connection closed or stopped mid-wait also loses its waited time. Fix: count the waited time in slices, on each tick of the wait and when it leaves; test: a 5 KB/s limit with a 64 KB chunk adds none.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [x] 2026-12-12: **Android: a YouTube download read as "not whole" on Herbert's Pixel, one test per run (main at 5d9c517 and 9beb4ad).** *Found by main-android's phone runs; the emulator run at 00535e4 passed them.* A test fault, not the app's. The row reads Finished before Auto-categorize (S31) moves the file into Videos or Music, and the list hears of the new path only after the move. On the phone the move is a copy: its shared storage refuses hard links (`avc: denied { link }` on the file, then on the copy's `.hdpart`, 24 ms apart, 230 ms before the failure). So the path the test read at Finished was already gone and its length read 0. #430's fix (`Base.sorted`) missed the tests that read a row's path. Every test that reads a finished row's file now finds it through `Base.savedFile`, which waits until the file is there with the row's size: BrowseTest's YouTube, YouTube Music, pasted-link, MP3 and HTTPS-video tests, BrowserHistoryTest's incognito download and MainScreenTest's thumbnails.
+  - [x] Android
+- [ ] 2026-12-12: **A file whose first sound track is Dolby and second is AAC is refused as sound alone.** *Found in review* (the Reviewer on #447; low). Sound alone keeps only the first sound track, so a whole MP4 or MP4 pieces with AC-3 first and AAC second fail with "Dolby (AC-3) audio" when the AAC could be saved. Fix: in `Joiner::finish`, take the first sound track that isn't Dolby before keeping one; test: a media_join file with both tracks gives the AAC. Also, a whole MP4 with only Dolby sound, chosen as Audio only, is now kept as it came with no reason shown (`save_whole_as`), as the spec allows.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
