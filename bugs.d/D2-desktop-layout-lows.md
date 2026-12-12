@@ -1,0 +1,4 @@
+- [ ] **Download window, Mirrors tab: the longest states still cut short** (*found in review* 2026-12-12, D2; low). The State column now fits "Archivo distinto" on every system, but "No resume support" / "Sin compatibilidad para reanudar" and "Failed: {reason}" still end in "…" (whole in the hover text). Fix: a shorter Spanish wording, or a State column sized to its longest fixed state.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
