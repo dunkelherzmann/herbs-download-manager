@@ -178,7 +178,23 @@ open class Base {
     fun waitGone(text: String, seconds: Long = 30) =
         rule.waitUntil(seconds * 1000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty() }
 
-    fun waitUntil(seconds: Long = 30, what: () -> Boolean) = rule.waitUntil(seconds * 1000) { what() }
+    /**
+     * Waits until `what` holds; given up, it says what was on screen and in the page in sight instead (a bare timeout
+     * said nothing when YouTube Music left a song's page for its home on the phone, 2026-12-12).
+     */
+    fun waitUntil(seconds: Long = 30, what: () -> Boolean) = try {
+        rule.waitUntil(seconds * 1000) { what() }
+    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        throw AssertionError("not so in $seconds s; on screen: ${onScreen()}; ${pageInSight()}", e)
+    }
+
+    /** The in-app browser's page in sight: its address and what it found (kind, title, size, qualities). */
+    fun pageInSight(): String = runCatching {
+        val page = com.herbertcisneros.herbsdownloadmanager.browser.Browser.shown ?: return "no page in sight"
+        "page ${page.url}, found " + page.items.map {
+            "${it.optString("kind")} “${it.optString("title")}” ${it.optLong("size")} bytes, ${it.optJSONArray("qualities")?.length() ?: 0} qualities"
+        }
+    }.getOrElse { "(page: $it)" }
 
     /**
      * Keeps away Android's "Viewing full screen" notice (SystemUI's immersive-mode confirmation). While it shows it has

@@ -511,7 +511,23 @@ class BrowseTest : Base() {
         for ((n, url, seconds, reference) in listOf(Mp3Case(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0, 97.2),
                                                      Mp3Case(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0, 244.0))) {
             rule.runOnUiThread { page.go(url) }
-            waitUntil(120) { page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(url.substringAfter("v=")) } }
+            // YouTube Music's own page once left the song for its home (music.youtube.com/) 0.6 s after it loaded, and
+            // nothing was found (the phone, main at 78e89ec, 2026-12-12; not seen again in 15 more opens, bugs.md). The
+            // song is opened once more, as a person would, and the log says so ("left the song's page").
+            val id = url.substringAfter("v=")
+            var there = false
+            var reopened = false
+            waitUntil(120) {
+                val at = Browser.shown?.url.orEmpty()
+                if (id in at) there = true
+                else if (there && !reopened) {
+                    reopened = true
+                    there = false
+                    android.util.Log.w("HDMTEST", "left the song's page: $url went to $at; opened again")
+                    rule.runOnUiThread { page.go(url) }
+                }
+                page.items.any { it.optString("kind") == "youtube" && it.optLong("size") > 0 && it.optString("url").contains(id) }
+            }
             val title = page.items.first { it.optString("kind") == "youtube" && it.optString("url").contains(url.substringAfter("v=")) }.optString("title")
             foundSheet()
             openFormats(hasTestTag("played:$title"), title)
@@ -656,7 +672,8 @@ class BrowseTest : Base() {
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
         foundSheet()
         // (The sheet draws its cards as it opens: waited for, not asked at once; it failed so once, 2026-12-03.)
-        waitUntil(30) { shown(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:$title"))) }
+        // (60 s: on the phone in a full run the sheet once hadn't drawn the card after 30 s, main at 98c354a, 2026-12-12.)
+        waitUntil(60) { shown(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:$title"))) }
         val download = inCard(title, "Download").fetchSemanticsNode().size
         assertTrue("Download is ${download.width}×${download.height}", download.width > download.height)
     }
