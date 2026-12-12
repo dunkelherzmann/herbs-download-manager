@@ -130,7 +130,8 @@ Cost is our work; none adds a paid service. All are *adapt* or *redo*, since LG 
 
 **Herbert's decision (2026-12-12):** "Adopt 1 to 4 and 6, if 5 and 7 require signpath, discard them". Items 1-4 are
 in `enhancements.md`, item 6 in Herb's AI Coding Setup. Item 5 is discarded. Item 7 needs no SignPath (minisign is a key
-of our own), so it stays a proposal for when self-update ships.
+of our own) and costs nothing, so he adopted it too (10:46: "if 7 needs no signpath and doesnt cost money but helps
+then add it to the board"): the crew's piece LG5, with its own tracker entry.
 
 | # | What | How | Cost | The fault or loss it fixes |
 |---|---|---|---|---|
@@ -140,7 +141,7 @@ of our own), so it stays a proposal for when self-update ships.
 | 4 | **Start the built app up to its window** on each OS, then quit | Adapt: extend the existing `--self-check` runs, or add a run that waits for a "window created" log line, in build.yml for every PR | Small; about 1 min per OS on free runners | HDM already starts the built binary with `--self-check`: on the Mac in `scripts/test.sh:55-61` and `scripts/release.sh:105-110`, on Windows at release in `release-windows.yml:123`. But `--self-check` exits before the window code runs (`app/src/main.rs:110-112`), it doesn't run on Linux or on PRs, and the data-folder and window startup that follow are never run on a built binary [O]. A startup fault there would still reach a release |
 | 5 | ~~Free Windows code signing through the SignPath Foundation~~ **Discarded** | n/a | n/a | Herbert, 2026-12-12: "Discard signpath, we tried this before and they rejected my request." SignPath declined on 2026-11-26 and offered only a paid plan (`enhancements.md:322`, `docs/agents/checking.md:16`) |
 | 6 | **A path → command table in our check skills** | Adapt LG's `ui-lint` table: each changed path names the exact check to run | Minutes per skill | Agents pick the wrong or a too-wide check after a change |
-| 7 | **minisign on updates** | Adapt when self-update ships, as `docs/self-update.md:53-55` already foresees | Small, plus a key to guard on the Mac | A digest proves the file arrived whole, not that it came from us |
+| 7 | **minisign on updates** | Adapt into the self-update that ships (`app/src/update.rs`), as `docs/self-update.md:53-55` foresaw | Small, plus a key to guard on the Mac | A digest proves the file arrived whole, not that it came from us |
 
 **Not proposed:** yt-dlp fetched at runtime (it breaks our self-contained rule); a localhost HTTP bridge with
 pairing (our native messaging is better); a dev → main branch flow (it is weaker than our PR per change); CodeRabbit
