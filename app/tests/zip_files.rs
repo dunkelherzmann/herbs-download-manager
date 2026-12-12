@@ -253,6 +253,8 @@ fn a_zip_its_server_sends_only_whole_is_downloaded_whole_on_one_connection() {
     wait(&mut h, "the server's answer", |nd| nd.whole_zip());
     assert!(nd_mut(&mut h).zip_files().is_none());
     h.get_by_label(&text("desktop.zip.wholeOnly"));
+    // Its note runs the form taller than New Download opens: the window grows, as in the app.
+    grow(&mut h);
     h.get_by_role_and_label(Role::Button, &text("desktop.add.add")).click();
     h.run_steps(2);
     let links = added(&mut h);
