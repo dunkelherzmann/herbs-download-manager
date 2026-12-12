@@ -19,4 +19,5 @@ When egui moves to a newer smithay-clipboard, copy the new one here and make the
   a web page with its relative links counted against the page (`app/src/drop_target.rs`, SPECIFICATION.md §5.2).
 - `src/lib.rs`, `src/worker.rs`, `src/state.rs`: a load gives up on a clipboard owner that stays silent (`read_all`,
   `READ_LIMIT`, 2 s: the pipe is closed and the read answers `TimedOut`), and every load carries a number its reply
-  goes back with, so `ask` (at most 3 s, `wait_for_reply`) never takes a late reply for the next load (bugs.md, #451).
+  goes back with, so `ask` never takes a late reply for the next load (bugs.md, #451). `ask` waits at most 3 s for the whole read
+  (`wait_for_reply`), as the window waits on it: a copy that streams in more slowly than that fails the paste.

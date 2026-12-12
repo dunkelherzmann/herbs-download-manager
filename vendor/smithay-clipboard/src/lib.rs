@@ -60,11 +60,8 @@ struct Worker {
     clipboard_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
-/// The workers by display. A worker lives while any window of its display has a clipboard: the compositor keeps one
-/// data device per client and unlinks the older one when another is made, so a worker of each window's own would
-/// take the others' drags and pastes away. It ends with the last one, before its display closes, so a display opened
-/// later (the window closed and opened again) gets a worker of its own even at the same address.
-/// The longest a load waits for the worker's reply: past the worker's own limit on a silent owner (HDM).
+/// The longest a load waits for the worker's reply, the whole read included: past the worker's own limit on a silent
+/// owner, and short, as the window waits on it (HDM).
 const ASK_LIMIT: Duration = Duration::from_secs(3);
 
 /// Waits up to `limit` for the reply to load `id`, passing over late replies to loads given up on before (HDM).
@@ -88,6 +85,10 @@ pub fn wait_for_reply(receiver: &Receiver<(u64, Result<String>)>, id: u64, limit
 #[doc(hidden)]
 pub use state::{READ_LIMIT, read_all};
 
+/// The workers by display. A worker lives while any window of its display has a clipboard: the compositor keeps one
+/// data device per client and unlinks the older one when another is made, so a worker of each window's own would
+/// take the others' drags and pastes away. It ends with the last one, before its display closes, so a display opened
+/// later (the window closed and opened again) gets a worker of its own even at the same address.
 static WORKERS: Mutex<Vec<(usize, Arc<Worker>)>> = Mutex::new(Vec::new());
 
 /// Access to a Wayland clipboard.
