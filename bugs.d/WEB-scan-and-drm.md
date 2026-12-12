@@ -1,9 +1,0 @@
-- [ ] 2026-12-12: **A page scan can list a link with `&amp;` left in it.** *Found building PR #450* (W1, `hdm scan https://vimeo.com/1084537` on the Mac). Its picture was listed as `https://i.vimeocdn.com/video/…-d?f=webp&amp;region=us`: an HTML entity in an address the page's text names wasn't decoded, so the link asks for a parameter `amp;region`. Vimeo still answered, but another server may not. Fix: decode entities in every address the scan takes from page text (`scan_text::decode_entities`); test: a page naming `a.jpg?x=1&amp;y=2` lists `a.jpg?x=1&y=2`.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
-- [ ] 2026-12-12: **Add Links' footer calls a page with nothing to save "offline".** *Found building PR #450* (W1, Linux and Windows test copies). A row that reads "Web page: no files found", or "This stream is protected (DRM): it can't be saved", counts in the footer as "1 of 2 links checked; 1 offline", though its server answered. Every `Known::Problem` row is counted as offline (`add_links.rs`). Fix: count only rows that couldn't be reached as offline, and the others as "nothing to save"; test: a scanned empty page doesn't count as offline.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
