@@ -26,7 +26,7 @@
 {"role": "CheckBox", "label": "Solo audio", "x": 120.0, "y": 313.0, "w": 88.1, "h": 22.0},
 {"role": "Label", "label": "Transmisión:", "x": 31.0, "y": 315.8, "w": 81.0, "h": 16.5},
 {"role": "TextRun", "label": "Transmisión:", "x": 31.0, "y": 315.8, "w": 80.9, "h": 16.5},
-{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 367.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 402.0, "y": 367.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 494.0, "y": 367.5, "w": 86.0, "h": 28.0}
+{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 379.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 402.0, "y": 379.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 494.0, "y": 379.0, "w": 86.0, "h": 28.0}
 ]

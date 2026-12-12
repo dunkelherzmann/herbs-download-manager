@@ -146,7 +146,7 @@ fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Alone(window));
     h.run_steps(3);
     h
@@ -395,7 +395,7 @@ fn form(w: &World, link: &str, theme: Theme) -> Harness<'static, Form> {
         .with_step_dt(0.1)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Form(open));
     h.run_steps(2);
     h
@@ -481,8 +481,8 @@ fn a_torrent_file_is_pictured_with_two_files_unticked() {
     let w = world("file-pictures");
     let link = write_torrent(&w, "blender-open-movies.torrent", &blender_torrent());
     let _results = pictures("add", &w, &link, |h| {
+        // Not grown yet: `pictures` grows the window once the folders are closed, to the tree as pictured.
         wait_details(h);
-        grow(h);
         // The link as the mockup has it, not the scratch folder's: the details already read stay.
         nd_mut(h).link = LINK.into();
         // Two folders closed, so every line fits.
@@ -503,9 +503,8 @@ fn new_download_for_a_torrent_is_pictured_with_adds_hover_text() {
     let link = write_torrent(&w, "blender-open-movies.torrent", &blender_torrent());
     let _results = pictures("add_add_hover", &w, &link, |h| {
         wait_details(h);
-        grow(h);
         nd_mut(h).link = LINK.into();
-        // As the form's own picture: two folders closed, two files unticked.
+        // As the form's own picture: two folders closed, two files unticked, then grown to the tree as pictured.
         for folder in ["Sprite Fright", "Wing It!"] {
             h.get_by_role_and_label(Role::Button, &hdm_app::text::text_with("torrentWindow.closeFolder", &[("name", folder)])).click();
             h.run_steps(2);
@@ -514,6 +513,7 @@ fn new_download_for_a_torrent_is_pictured_with_adds_hover_text() {
             h.get_by_role_and_label(Role::CheckBox, file).click();
             h.run_steps(2);
         }
+        grow(h);
         h.get_by_role_and_label(Role::Button, &text("desktop.add.add")).hover();
         h.run_steps(8);
         h.get_by_label(&text("desktop.add.addIt.hover"));

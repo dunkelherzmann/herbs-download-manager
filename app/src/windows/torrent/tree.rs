@@ -17,6 +17,8 @@ use crate::{theme, widgets};
 /// Each line's height, and how far a level is set in.
 const LINE: f32 = 24.0;
 const INDENT: f32 = 20.0;
+/// The width of a folder's ▸ or ▾.
+const DISCLOSURE: f32 = 16.0;
 
 /// What a tree keeps between frames: the folders closed, by their path in the torrent.
 #[derive(Default)]
@@ -126,13 +128,15 @@ pub fn show(ui: &mut Ui, id: &str, nodes: &[Node], chosen: &[usize], folders: &m
                                     toggled = Some(line.path.clone());
                                 }
                             } else {
-                                ui.add_space(16.0);
+                                // The disclosure's room and the gap after it, so a file's box lines up with a sibling folder's.
+                                ui.add_space(DISCLOSURE + ui.spacing().item_spacing.x);
                             }
                             let mut on = all;
                             let (label, hover) = if n.file.is_none() {
                                 let count = plural("torrentWindow.fileCount", n.files.len() as u64, &[]);
                                 let label = if folders.is_open(&line.path) { n.name.clone() } else { format!("{}  ({count})", n.name) };
-                                (label, text_with("torrentWindow.folder.hover", &[("name", &n.name)]))
+                                let hover = text_with("torrentWindow.folder.hover", &[("name", &n.name)]);
+                                (label, format!("{hover} ({count}, {})", format::bytes(n.size)))
                             } else if progress.is_some() {
                                 (n.name.clone(), text_with("torrentWindow.file.hover", &[("name", &n.name)]))
                             } else {
@@ -181,7 +185,7 @@ fn inked(words: &str, ink: Option<egui::Color32>) -> RichText {
 
 /// ▸ or ▾ before a folder: closes or opens it.
 fn disclosure(ui: &mut Ui, open: bool, name: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(16.0, LINE), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(DISCLOSURE, LINE), Sense::click());
     let hover = if open { text_with("torrentWindow.closeFolder", &[("name", name)]) } else { text_with("torrentWindow.openFolder", &[("name", name)]) };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &hover));
     let color = theme::of(ui).secondary;

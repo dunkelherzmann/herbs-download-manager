@@ -120,7 +120,7 @@ fn form(w: &World, link: &str, theme: Theme) -> Harness<'static, Form> {
         .with_step_dt(0.1)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Form(open, None));
     h.run_steps(2);
     h
@@ -253,6 +253,8 @@ fn a_zip_its_server_sends_only_whole_is_downloaded_whole_on_one_connection() {
     wait(&mut h, "the server's answer", |nd| nd.whole_zip());
     assert!(nd_mut(&mut h).zip_files().is_none());
     h.get_by_label(&text("desktop.zip.wholeOnly"));
+    // Its note runs the form taller than New Download opens: the window grows, as in the app.
+    grow(&mut h);
     h.get_by_role_and_label(Role::Button, &text("desktop.add.add")).click();
     h.run_steps(2);
     let links = added(&mut h);
@@ -345,8 +347,19 @@ fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
     });
     pictures(&mut results, "pick_folder_hover", &w, &link, |h| {
         as_pick(h);
+        // The folder's name, then how many files it holds and their size, as the mockup's hover text.
         let words = hdm_app::text::text_with("torrentWindow.folder.hover", &[("name", "february")]);
-        hover_shows(h, Role::CheckBox, "february", &words);
+        hover_shows(h, Role::CheckBox, "february", &format!("{words} ("));
+        let start = format!("{words} (");
+        let node = h.get_by_label_contains(&start);
+        let access = node.accesskit_node();
+        let hover = access.label().or_else(|| access.value()).unwrap_or_default().to_string();
+        assert!(hover[start.len()..].contains(", "), "the folder's hover text gives its file count and size: {hover:?}");
+    });
+    pictures(&mut results, "none_download_hover", &w, &link, |h| {
+        wait_list(h);
+        tick(h, "photos-2026");
+        hover_shows(h, Role::Button, &text("desktop.add.download"), &before_key(&text("desktop.zip.download.hover")));
     });
     pictures(&mut results, "reading_download_hover", &w, &slow, |h| {
         wait(h, "the list to be asked for", |nd| nd.zip_files().is_some_and(|z| z.reading()));
@@ -362,4 +375,50 @@ fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
         h.run_steps(8);
         h.get_by_label(&text("desktop.zip.oneConnection.hover"));
     });
+}
+
+/// How far Cancel · Add · Download sit below the lowest thing above them, in points.
+fn room_above_buttons(h: &Harness<'_, Form>) -> f64 {
+    let scale = f64::from(h.ctx.pixels_per_point());
+    let cancel = h.get_by_role_and_label(Role::Button, &text("desktop.add.cancel")).accesskit_node().bounding_box().unwrap().y0;
+    let mut lowest = 0.0_f64;
+    let mut waiting: Vec<_> = h.root().children().collect();
+    while let Some(node) = waiting.pop() {
+        waiting.extend(node.children());
+        if let Some(r) = node.accesskit_node().bounding_box()
+            && r.y1 <= cancel + 0.5
+            && r.height() > 0.0
+        {
+            lowest = lowest.max(r.y1);
+        }
+    }
+    (cancel - lowest) / scale
+}
+
+/// One gap above the buttons whatever the form shows: files to pick, none ticked (with its red line), a zip sent only
+/// whole, or the usual form (bugs.md, 2026-12-11: 44, 30 and 24 pt).
+#[test]
+fn the_buttons_keep_one_gap_in_every_state() {
+    let w = world("gaps", false);
+    let mut gaps = Vec::new();
+    let mut h = form(&w, &w.server.url("/files/photos-2026.zip"), Theme::Light);
+    as_pick(&mut h);
+    grow(&mut h);
+    gaps.push(("pick", room_above_buttons(&h)));
+    let mut h = form(&w, &w.server.url("/files/photos-2026.zip"), Theme::Light);
+    wait_list(&mut h);
+    tick(&mut h, "photos-2026");
+    h.get_by_label(&text("torrentWindow.noneChosenWhy"));
+    grow(&mut h);
+    gaps.push(("none", room_above_buttons(&h)));
+    let mut h = form(&w, &w.server.url("/whole/photos-2026.zip"), Theme::Light);
+    wait(&mut h, "the server's answer", |nd| nd.whole_zip());
+    grow(&mut h);
+    gaps.push(("whole", room_above_buttons(&h)));
+    // The usual form, in a window with room to spare.
+    let mut h = form(&w, &w.server.url("/files/notes.txt"), Theme::Light);
+    grow(&mut h);
+    gaps.push(("plain", room_above_buttons(&h)));
+    let (least, most) = gaps.iter().fold((f64::MAX, 0.0_f64), |(a, b), (_, g)| (a.min(*g), b.max(*g)));
+    assert!(most - least <= 4.0, "one gap above the buttons: {gaps:?}");
 }

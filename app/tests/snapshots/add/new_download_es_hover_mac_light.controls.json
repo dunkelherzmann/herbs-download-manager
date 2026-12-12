@@ -26,8 +26,8 @@
 {"role": "CheckBox", "label": "Solo audio", "x": 120.0, "y": 311.7, "w": 80.2, "h": 22.0},
 {"role": "Label", "label": "Transmisión:", "x": 41.5, "y": 314.7, "w": 70.5, "h": 16.0},
 {"role": "TextRun", "label": "Transmisión:", "x": 41.5, "y": 314.7, "w": 70.4, "h": 16.0},
-{"role": "Label", "label": "Descargar: lo empieza ahora (Retorno)", "x": 358.0, "y": 340.0, "w": 215.1, "h": 16.0},
-{"role": "Button", "label": "Cancelar", "x": 312.0, "y": 366.9, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 404.0, "y": 366.9, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 496.0, "y": 366.9, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "Descargar: lo empieza ahora (Retorno)", "x": 358.0, "y": 350.5, "w": 215.1, "h": 16.0},
+{"role": "Button", "label": "Cancelar", "x": 312.0, "y": 377.7, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 404.0, "y": 377.7, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 496.0, "y": 377.7, "w": 84.0, "h": 28.0}
 ]
