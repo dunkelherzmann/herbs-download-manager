@@ -15,6 +15,11 @@
 # the certificate android/release-cert.sha256 names, or nothing is published: a phone takes an update only from the
 # key its copy came with), and
 # Herbs-DM-extension-<extension version>.zip; SHA256SUMS.txt has a line for each (docs/self-update.md).
+# Every one of them, SHA256SUMS.txt too, is published with its minisign signature (<file>.minisig), made here by
+# scripts/release-sign.sh with the key in ~/.config/herbs-download-manager/update-signing-1.key, which is on this Mac
+# only and never in git or on GitHub: the app takes an update only with it (docs/self-update.md, "The signature").
+# The Windows files are signed here too, once GitHub's runner has built them. Without the key, or with one the
+# commit's app doesn't carry, nothing is built.
 # Every build runs in a throwaway worktree of that commit, so no checkout changes and Herbert's running copies are
 # never touched. The notes are scripts/release-notes.md with VERSION and EXTENSION filled in.
 # HDM_RELEASE_REF=origin/BRANCH builds a pushed branch instead, to try the files before merging (never with --publish).
@@ -58,6 +63,9 @@ trap cleanup EXIT
 git -C "$ROOT" worktree add -q --detach "$WT" "$COMMIT"
 VERSION="$(sh "$WT/scripts/version.sh")"
 EXT="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$WT/extension/manifest.json" | head -1)"
+# The public keys this commit's app is built with; the signing key must be one of them, checked before the builds.
+KEYS="$WT/app/src/update/keys"
+sh "$WT/scripts/release-sign.sh" --check "$KEYS" || exit 1
 OUT="$ROOT/dist/release-$VERSION"
 LOGS="$OUT/logs"
 mkdir -p "$LOGS"
@@ -79,13 +87,15 @@ LIN_HOME="$(mc-exec "$LINUX_MACHINE" 'echo $HOME')"
 mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh app/scripts/build-linux.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION app/packaging/linux/.build/build/files/bin/herbs-download-manager app/packaging/linux/.build/build/files/bin/hdm && sh app/scripts/build-linux.sh --portable ~/$LINPORT && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
 LINUX=$!
 # The workflow runs from the branch's copy of it and checks out COMMIT; the run is found by the name it's given.
-REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)"
+# The name ends in random letters nobody can guess before the run exists, and the oldest run of that name is taken:
+# the files it gives are signed here, so no other run may pass for it.
+REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 windows_release() {
     gh workflow run release-windows.yml --repo "$REPO" --ref "${REF#origin/}" -f commit="$COMMIT" -f request="$REQUEST" || return 1
     run=""
     for _ in $(seq 60); do
         run="$(gh run list --repo "$REPO" --workflow release-windows.yml --event workflow_dispatch --limit 20 \
-            --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"Windows release $REQUEST\") | .databaseId" | head -1)"
+            --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"Windows release $REQUEST\") | .databaseId" | tail -1)"
         [ -n "$run" ] && break
         sleep 5
     done
@@ -156,10 +166,13 @@ echo "extension: $EXTZIP"
 sed -e "s/VERSION/$VERSION/g" -e "s/EXTENSION/$EXT/g" "$WT/scripts/release-notes.md" >"$OUT/notes.md"
 [ "$failed" = 0 ] || exit 1
 (cd "$OUT" && shasum -a 256 $ASSETS >SHA256SUMS.txt)
+# Each file's signature, read back with the app's public key; a file that can't be signed stops the release.
+sh "$WT/scripts/release-sign.sh" "$KEYS" "$OUT" $ASSETS SHA256SUMS.txt || exit 1
+SIGNATURES="$(for f in $ASSETS SHA256SUMS.txt; do printf '%s.minisig ' "$f"; done)"
 
 if [ "$PUBLISH" = 1 ]; then
     (cd "$OUT" && gh release create "v$VERSION" --repo "$REPO" --target "$COMMIT" --latest \
-        --title "Herb's Download Manager $VERSION" --notes-file notes.md $ASSETS SHA256SUMS.txt)
+        --title "Herb's Download Manager $VERSION" --notes-file notes.md $ASSETS SHA256SUMS.txt $SIGNATURES)
     # The published APK goes to Herbert's NAS too (scripts/nas-apk.sh); the release stands whatever happens there.
     sh "$WT/scripts/nas-apk.sh" "$OUT/$APK" "$VERSION" || echo "release.sh: $VERSION is published, but its APK isn't on the NAS (see above)" >&2
 fi

@@ -390,7 +390,7 @@ fn run(install: &Install, release: &Release, progress: Arc<Progress>) -> Result<
     let name = install.file_name(&release.version);
     let folder = install.download_folder(&release.version);
     let client = hd_core::http::client();
-    let file = super::block_on(super::download(&client, release, &name, &folder, progress.clone()))?;
+    let file = super::block_on(super::download(&client, release, &name, &folder, &super::signature::Keys::ours(), progress.clone()))?;
     if !install.replaces_itself() {
         progress.step.store(super::STEP_REPLACING, Ordering::Relaxed); // both steps done
         return replace::hand_over(&file, &release.version).map(Outcome::HandedOver).map_err(Failure::Other);
@@ -413,6 +413,9 @@ fn failure_words(failure: &Failure, file: &str) -> (String, String, bool) {
         Failure::Mismatch => (t::NOT_CHECKED().into(), t::MISMATCH().into(), true),
         Failure::Disagree => (t::NOT_CHECKED().into(), fill(t::DISAGREE(), &[("file", file)]), true),
         Failure::NoChecksum => (t::NOT_CHECKED().into(), fill(t::NO_CHECKSUM(), &[("file", file)]), true),
+        Failure::NoSignature => (t::NOT_CHECKED().into(), fill(t::NO_SIGNATURE(), &[("file", file)]), true),
+        Failure::UnknownSigner => (t::NOT_CHECKED().into(), fill(t::UNKNOWN_SIGNER(), &[("file", file)]), true),
+        Failure::BadSignature => (t::NOT_CHECKED().into(), t::WRONG_SIGNATURE().into(), true),
         Failure::NoFile(name) => (t::NOT_DOWNLOADED().into(), fill(t::NO_FILE(), &[("file", name)]), true),
         Failure::Replace(e) => (t::NOT_REPLACED().into(), unchanged(e), true),
         Failure::Other(e) => (t::NOT_DOWNLOADED().into(), unchanged(e), false),
@@ -670,6 +673,22 @@ mod tests {
         assert_eq!(heading, t::NOT_CHECKED());
         assert!(body.contains("x.zip") && body.contains("nothing was downloaded") && page);
         assert!(!failure_words(&Failure::Mismatch, "x.zip").1.contains("nothing was downloaded"));
+    }
+
+    #[test]
+    fn a_signature_that_is_missing_unknown_or_wrong_says_so_and_offers_the_page() {
+        let (heading, body, page) = failure_words(&Failure::NoSignature, "x.zip");
+        assert_eq!(heading, t::NOT_CHECKED());
+        assert_eq!(body, "The release has no signature for x.zip, so nothing was downloaded and this copy is unchanged.");
+        assert!(page);
+        let (heading, body, page) = failure_words(&Failure::UnknownSigner, "x.zip");
+        assert_eq!(heading, t::NOT_CHECKED());
+        assert_eq!(body, "The signature on x.zip isn\u{2019}t from a key this copy knows, so nothing was downloaded and this copy is unchanged.");
+        assert!(page);
+        let (heading, body, page) = failure_words(&Failure::BadSignature, "x.zip");
+        assert_eq!(heading, t::NOT_CHECKED());
+        assert_eq!(body, "The downloaded file isn\u{2019}t the one Herb\u{2019}s DM\u{2019}s key signed, so it was thrown away and this copy is unchanged.");
+        assert!(page);
     }
 
     #[test]
