@@ -55,7 +55,7 @@
 {"role": "Label", "label": "The ticked files, unpacked into a folder named after the zip. With every file ticked, the zip itself is saved.", "x": 120.0, "y": 500.5, "w": 454.8, "h": 33.0},
 {"role": "TextRun", "label": "The ticked files, unpacked into a folder named after the zip. With every ", "x": 120.0, "y": 500.5, "w": 454.8, "h": 16.5},
 {"role": "TextRun", "label": "file ticked, the zip itself is saved.", "x": 120.0, "y": 517.0, "w": 206.9, "h": 16.5},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 577.8, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 577.8, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 577.8, "w": 84.0, "h": 28.0}
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 577.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 577.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 577.5, "w": 84.0, "h": 28.0}
 ]
