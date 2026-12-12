@@ -43,6 +43,8 @@ data class PageFile(val url: String, val name: String, val size: ULong?, val kin
  * list gets them) and the files a scan of it found (`files`).
  */
 class Page(val context: Context, val hidden: Boolean = false, val incognito: Boolean = false, val id: Long = 0, open: Boolean = true) {
+    /** Opened by a page's link for a new window: Gecko loads its address, so its tab is never a blank one. */
+    val fromWindow = !open
     private val ctx get() = context
     // A page out of sight asks as a desktop browser: YouTube's desktop page starts its player by itself (its mobile
     // page waits for a tap), and youtube.js was made with it.
