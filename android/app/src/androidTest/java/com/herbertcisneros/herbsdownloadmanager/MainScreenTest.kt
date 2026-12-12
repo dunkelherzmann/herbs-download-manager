@@ -1032,7 +1032,7 @@ class MainScreenTest : Base() {
         val names = listOf("picture.png", "clip.mp4", "song.mp3", "plain.mp3")
         for (n in names) addDirect("$L/thumbs/$n")
         waitUntil(60) { model.rows.value.size == 4 && model.rows.value.all { it.status.isFinished } }
-        val made = model.rows.value.associate { it.name to (com.herbertcisneros.herbsdownloadmanager.ui.Thumbnails.of(it.path!!, it.kind) != null) }
+        val made = model.rows.value.associate { it.name to (com.herbertcisneros.herbsdownloadmanager.ui.Thumbnails.of(savedFile(it).path, it.kind) != null) }
         assertEquals(mapOf("picture.png" to true, "clip.mp4" to true, "song.mp3" to true, "plain.mp3" to false), made)
         val shown = { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("thumbnail"), useUnmergedTree = true).fetchSemanticsNodes().size }
         try {
