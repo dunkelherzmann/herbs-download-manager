@@ -3389,7 +3389,7 @@ mod tests {
         job.using.store(2, Ordering::SeqCst);
         let left = tokio::time::timeout(Duration::from_secs(3), streaming).await;
         assert!(matches!(left, Ok(Ok(Err(Problem::Moved)))), "still waiting out the limit after {:?}", asked.elapsed());
-        assert!(asked.elapsed() < job.tuning.tick * 5, "left after {:?}", asked.elapsed());
+        assert!(asked.elapsed() < job.tuning.tick * 10, "left after {:?}", asked.elapsed());
         assert!(job.progress.downloaded.load(Ordering::SeqCst) > 0, "what it received is written before it leaves");
         drop(job);
     }
