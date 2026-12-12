@@ -779,14 +779,16 @@ mod wayland {
         #[test]
         fn an_owner_that_keeps_writing_is_read_to_the_end_past_the_limit() {
             let (pipe, mut owner) = pipe();
-            let (out, took) = read(pipe, Duration::from_millis(300), move || {
-                for part in [&b"<a href="[..], b"\"x.zip\"", b">x</a>"] {
+            // Never 800 ms silent, but 1.5 s in all: the limit is on silence, not on the whole read. The gaps leave
+            // half a second for a loaded machine (a 100 ms margin failed on GitHub's runner).
+            let (out, took) = read(pipe, Duration::from_millis(800), move || {
+                for part in [&b"<a "[..], b"href=", b"\"x.zip\"", b">x", b"</a>"] {
                     owner.write_all(part).unwrap();
-                    std::thread::sleep(Duration::from_millis(200));
+                    std::thread::sleep(Duration::from_millis(300));
                 }
             });
             assert_eq!(out.expect("the read never ended").unwrap(), b"<a href=\"x.zip\">x</a>");
-            assert!(took >= Duration::from_millis(500), "read the whole of it ({took:?})");
+            assert!(took >= Duration::from_millis(1200), "read past the limit ({took:?})");
         }
 
         #[test]
