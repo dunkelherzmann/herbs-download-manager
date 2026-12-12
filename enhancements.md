@@ -590,10 +590,10 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux
   - [x] Windows
 - [ ] **Torrents, and unpacking archives.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features (torrents and magnet links; unpacking finished archives).
-  - [ ] Mac
-  - [ ] Linux
+  - [x] Mac (T1 #361, U1 #397)
+  - [x] Linux (T1 #361, U1 #397)
   - [ ] Windows
-  - [ ] Android
+  - [x] Android (T2 #369, U2 #399)
 - [x] **Proxy setup scripts (PAC) and secure DNS (DNS over HTTPS).** (#375) *Requested 2026-12-07 · Mac, Linux, Windows, Android.* Herbert: "Add these", from the misterdownloadmanager study's standout features.
   - [x] Mac (#375)
   - [x] Linux (#375)
@@ -762,11 +762,11 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Android
 - [x] 2026-12-08 (Overlord, trial T13): docs-only branches skip Linux and Windows in check.sh. A branch that changed only `docs/`, `design/`, `bugs.d/`, `enhancements.d/` or top-level `.md` files (not `THIRD-PARTY-NOTICES.md`) builds the same code as main, so the pr and gui tiers print "linux: skipped (docs only: the same code as main)" and the same for Windows, taking no slot; security still runs, and the full tier still runs everything. Windows was 94% busy while #282 and #288 (docs only) queued for it. Checked by `tests/release/check-mac-skip.test.mjs`.
   - [x] Mac
-- [ ] **The torrent engine in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB7.* `core/src/torrent` runs torrents on librqbit 9.1.0 (SPECIFICATION.md Part I §19): adds a magnet link or a .torrent file after checking the disk has room, fetches a magnet's details (60 seconds, then "No peer sent the torrent's details: try again later"), lists the files as a tree, chooses files also while one runs (files not chosen are never written), pauses, resumes after a restart from the pieces it has, reports speeds, peers and progress, and shares after finishing as S25 and S26 set (ratio 1.0, stop at once, or until stopped), on a listening port chosen at random once and kept. Proven by `core/tests/torrent.rs` with two local sessions and no internet. On the desktop it shows through the torrent windows (T1, `enhancements.d/T1-desktop-torrents.md`); Android's box waits for its own windows.
+- [x] **The torrent engine in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB7.* `core/src/torrent` runs torrents on librqbit 9.1.0 (SPECIFICATION.md Part I §19): adds a magnet link or a .torrent file after checking the disk has room, fetches a magnet's details (60 seconds, then "No peer sent the torrent's details: try again later"), lists the files as a tree, chooses files also while one runs (files not chosen are never written), pauses, resumes after a restart from the pieces it has, reports speeds, peers and progress, and shares after finishing as S25 and S26 set (ratio 1.0, stop at once, or until stopped), on a listening port chosen at random once and kept. Proven by `core/tests/torrent.rs` with two local sessions and no internet. On the desktop it shows through the torrent windows (T1, `enhancements.d/T1-desktop-torrents.md`); Android's box waits for its own windows.
   - [x] Mac
   - [x] Linux
   - [x] Windows
-  - [ ] Android
+  - [x] Android (#369)
 - [ ] **Unpacking archives in the core.** *Part of "Torrents, and unpacking archives" (2026-12-07 · Mac, Linux, Windows, Android); the crew's piece MB10.* `core/src/unpack` unpacks ZIP, 7z (split `.7z.001` sets too) and tar with gz, bz2, xz or zst, with pure-Rust readers (SPECIFICATION.md Part I §20): into a folder beside the archive ("Photos 2" when taken, no second folder around a single top one), with progress, passwords asked for again on a wrong one, names that would leave the folder and links left out, and stops at the disk's reserve, 100 times and 10 GB, or 100,000 entries, removing what was unpacked. RAR and spanned ZIPs stay packed. Proven by `core/tests/unpack.rs` with real archives from the Mac's bsdtar and zip. Each platform's box is ticked once its app shows it: the desktop with U1 (`enhancements.d/U1-desktop-unpack.md`), Android with U2.
   - [x] Mac
   - [x] Linux
