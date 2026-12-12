@@ -26,8 +26,8 @@
 {"role": "CheckBox", "label": "Audio only", "x": 120.0, "y": 313.0, "w": 88.7, "h": 22.0},
 {"role": "Label", "label": "Stream:", "x": 63.0, "y": 315.8, "w": 49.0, "h": 16.5},
 {"role": "TextRun", "label": "Stream:", "x": 63.0, "y": 315.8, "w": 48.9, "h": 16.5},
-{"role": "Label", "label": "Download: start it now (Enter)", "x": 383.5, "y": 360.0, "w": 189.7, "h": 16.5},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 387.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 387.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 387.5, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "Download: start it now (Enter)", "x": 383.5, "y": 351.5, "w": 189.7, "h": 16.5},
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 379.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 379.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 379.0, "w": 84.0, "h": 28.0}
 ]

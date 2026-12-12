@@ -55,7 +55,7 @@
 {"role": "Label", "label": "Una carpeta con el nombre del torrent, en la carpeta donde se guardan las descargas", "x": 120.0, "y": 490.0, "w": 457.3, "h": 33.0},
 {"role": "TextRun", "label": "Una carpeta con el nombre del torrent, en la carpeta donde se guardan ", "x": 120.0, "y": 490.0, "w": 457.3, "h": 16.5},
 {"role": "TextRun", "label": "las descargas", "x": 120.0, "y": 506.5, "w": 88.6, "h": 16.5},
-{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 573.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 402.0, "y": 573.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 494.0, "y": 573.5, "w": 86.0, "h": 28.0}
+{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 567.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 402.0, "y": 567.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 494.0, "y": 567.0, "w": 86.0, "h": 28.0}
 ]
