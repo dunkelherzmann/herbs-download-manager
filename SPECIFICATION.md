@@ -1794,8 +1794,9 @@ browser (on the Mac "Version/… Safari/…" is added: without it Vimeo sends no
 page's player finds nothing more and a YouTube link says its page didn't play it. On Windows each page gets a WebView2
 data folder of its own, removed when it closes, and a page's player has its network watched as well as its scripts,
 so a frame whose messages don't arrive is still seen; where the WebView2 runtime is missing it is the same as Linux
-without WebKitGTK. Vimeo's player gives WebView2 only a DRM-protected stream (Widevine and PlayReady), which page scans
-leave out (§15), so on Windows a Vimeo page out of sight says its stream is protected (DRM).
+without WebKitGTK. Vimeo's player gives WebView2 only a DRM-protected stream (Widevine and PlayReady), and WebKit on the Mac a
+FairPlay one for some videos (a master playlist whose qualities carry the key); page scans leave those out (§15), so
+such a page out of sight says its stream is protected (DRM).
 
 **The extension's list** (its toolbar button, §13):
 

@@ -1,0 +1,5 @@
+- [ ] 2026-12-12: **A page scan can list a link with `&amp;` left in it.** *Found building PR #450* (W1, `hdm scan https://vimeo.com/1084537` on the Mac). Its picture was listed as `https://i.vimeocdn.com/video/…-d?f=webp&amp;region=us`: an HTML entity in an address the page's text names wasn't decoded, so the link asks for a parameter `amp;region`. Vimeo still answered, but another server may not. Fix: decode entities in every address the scan takes from page text (`scan_text::decode_entities`); test: a page naming `a.jpg?x=1&amp;y=2` lists `a.jpg?x=1&y=2`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
