@@ -1,0 +1,2 @@
+- [ ] **Flaky test on CI: `a_pause_right_after_it_is_added_anew_pauses_the_new_torrent` failed where the change can't reach it** (*found by pr-land* 2026-12-12, dunkelherzmann/herbs-download-manager#463's macos job, attempt 1: https://github.com/dunkelherzmann/herbs-download-manager/actions/runs/48989528043/job/150680619310). Thread panicked at core/tests/torrent.rs:745:9: "it went on while paused: 177320 then 226472"; #463 changes only unpack planning. Rerun once: passed.
+  - [ ] Mac
