@@ -6,3 +6,4 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [x] 2026-12-12 (Linux): **The torrent and zip window tests still crash with SIGSEGV at random in the Flatpak SDK** (*found in testing*, D2's retake; also on main). `cargo test -p hdm-app --test torrent` on the Linux worker died with signal 11 in 1 of 3 runs at main c6741447; the D2 branch passed 3 of 3 by luck. **Cause:** `torrent.rs` and `zip_files.rs` still drew with egui_kittest's plain `.wgpu()`, so they missed the earlier fix for the SDK's Vulkan loader crash (`common::wgpu_setup()`, without wgpu's DEBUG flag, which the other window tests use). **Fixed:** both use `common::wgpu_setup()`. The Mac and Windows draw as before.

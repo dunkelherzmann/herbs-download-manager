@@ -146,7 +146,7 @@ fn alone(fake: &Fake, id: u64, tab: Tab, theme: Theme) -> Harness<'static, Alone
         .with_step_dt(0.25)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Alone(window));
     h.run_steps(3);
     h
@@ -395,7 +395,7 @@ fn form(w: &World, link: &str, theme: Theme) -> Harness<'static, Form> {
         .with_step_dt(0.1)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Form(open));
     h.run_steps(2);
     h

@@ -120,7 +120,7 @@ fn form(w: &World, link: &str, theme: Theme) -> Harness<'static, Form> {
         .with_step_dt(0.1)
         .with_render_cursor(false)
         .with_context_setup(hdm_app::theme::install)
-        .wgpu()
+        .wgpu_setup(common::wgpu_setup())
         .build_eframe(|_| Form(open, None));
     h.run_steps(2);
     h
