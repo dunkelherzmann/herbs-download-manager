@@ -1782,12 +1782,24 @@ impl Job {
                     stat.received.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     buf.extend_from_slice(&bytes);
                     if !self.limits.is_empty() {
-                        // Woken early when a limit is lifted or raised (crate::limit::pay).
-                        tokio::select! {
-                            _ = crate::limit::pay(&self.limits, bytes.len()) => {}
-                            _ = stopped_ref(&mut stop) => {
-                                self.flush(id, &source, &mut buf)?;
-                                return Err(Problem::Stopped);
+                        // Woken early when a limit is lifted or raised (crate::limit::pay). A low limit's wait can
+                        // last minutes, so one asked to leave (closed by auto speed-up, moved) leaves within a tick.
+                        let pay = crate::limit::pay(&self.limits, bytes.len());
+                        tokio::pin!(pay);
+                        loop {
+                            tokio::select! {
+                                _ = &mut pay => break,
+                                _ = stopped_ref(&mut stop) => {
+                                    self.flush(id, &source, &mut buf)?;
+                                    return Err(Problem::Stopped);
+                                }
+                                _ = tokio::time::sleep(self.tuning.tick) => {
+                                    if let Some(p) = self.asked_to_leave(id, &source) {
+                                        self.taken.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+                                        self.flush(id, &source, &mut buf)?;
+                                        return Err(p);
+                                    }
+                                }
                             }
                         }
                     }
@@ -2915,6 +2927,11 @@ mod tests {
     }
 
     fn job_limited(folder: &Path, per_server: u32, limits: Vec<Arc<crate::limit::Limiter>>) -> Arc<Job> {
+        job_with(folder, per_server, limits, &control())
+    }
+
+    /// `job_limited` under `control`: one kept alive, as streaming needs (a dropped control reads as stopped).
+    fn job_with(folder: &Path, per_server: u32, limits: Vec<Arc<crate::limit::Limiter>>, control: &Control) -> Arc<Job> {
         let sources = ["http://fast.test/f.bin", "http://slow.test/f.bin"]
             .map(|url| SavedSource { url: url.into(), validator: None, enabled: true, status: SourceStatus::Working });
         let dest = folder.join("f.bin");
@@ -2932,7 +2949,7 @@ mod tests {
         };
         let req = Request { connections_per_server: per_server, retries: 3, limits, ..Request::default() };
         let segs = Segments::new(1 << 24, tuning.min_split);
-        let job = Job::new(&crate::http::client(), &req, tuning, state, sources.to_vec(), file, segs, Progress::new(), &control(), false, 3);
+        let job = Job::new(&crate::http::client(), &req, tuning, state, sources.to_vec(), file, segs, Progress::new(), control, false, 3);
         for (id, src) in [(0, 0), (1, 1), (2, 1)] {
             job.conns[id].source.store(src, Ordering::SeqCst);
         }
@@ -3342,6 +3359,38 @@ mod tests {
             tick(&job, [0, 1_000, 1_000]);
         }
         assert!(!job.conns[1].handoff.load(Ordering::SeqCst) && !job.conns[2].handoff.load(Ordering::SeqCst));
+        drop(job);
+    }
+
+    #[tokio::test]
+    async fn a_connection_closed_while_it_waits_out_a_speed_limit_leaves_within_a_tick() {
+        // Auto speed-up closing a connection that made it no faster (bugs.d/feat-a3-android-gd3.md): at 1 KB/s its
+        // first chunk owes seconds of waiting, and it stayed listed as Downloading until that wait was over.
+        let server = hd_mock::MockServer::start().await.unwrap();
+        server.put("/f.bin", hd_mock::MockFile::new(hd_mock::pattern(1 << 20, 7)));
+        let folder = scratch("leave-limited");
+        let control = control();
+        let job = job_with(&folder, 32, vec![Arc::new(crate::limit::Limiter::new(Some(1_000)))], &control);
+        job.using.store(3, Ordering::SeqCst);
+        job.segs.lock().unwrap().take(2).unwrap();
+        let mut response = reqwest::get(server.url("/f.bin")).await.unwrap();
+        let streaming = {
+            let job = job.clone();
+            tokio::spawn(async move { job.stream(2, 1, &mut response, Vec::new()).await })
+        };
+        let receiving = async {
+            while job.conns[2].received.load(Ordering::SeqCst) == 0 && !streaming.is_finished() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), receiving).await.expect("the connection should receive its first chunk");
+        assert!(!streaming.is_finished(), "it ended before it was asked to leave");
+        let asked = Instant::now();
+        job.using.store(2, Ordering::SeqCst);
+        let left = tokio::time::timeout(Duration::from_secs(3), streaming).await;
+        assert!(matches!(left, Ok(Ok(Err(Problem::Moved)))), "still waiting out the limit after {:?}", asked.elapsed());
+        assert!(asked.elapsed() < job.tuning.tick * 10, "left after {:?}", asked.elapsed());
+        assert!(job.progress.downloaded.load(Ordering::SeqCst) > 0, "what it received is written before it leaves");
         drop(job);
     }
 
