@@ -417,7 +417,8 @@ impl Manager {
                 let later = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).and_then(|s| s.entry.torrent.as_ref()?.chosen.clone());
                 match later.filter(|c| *c != chosen) {
                     Some(later) => {
-                        let mut t = torrent.clone();
+                        // The one in the engine now: a choice just after the insert can have put a new one in place.
+                        let mut t = self.inner.torrents.runs.lock().unwrap().get(&id).map_or_else(|| torrent.clone(), |r| r.torrent.clone());
                         match engine.choose(&mut t, &later).await {
                             Ok(_) => {
                                 if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {

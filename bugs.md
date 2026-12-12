@@ -1011,7 +1011,7 @@ No bugs reported yet.
   - [x] Linux
   - [x] Windows
   - [x] Android
-- [x] **Torrents: Delete for Good erases files that were his before the torrent was added** (*found in review* 2026-12-10, #361's Reviewer; low). A torrent added to share files he already had sends them to the Trash on Restart since #361, but Delete for Good removes them like downloaded ones. Its alert should say so, or those files should go to the Trash. Decided: those files go to the Trash, as on Restart (a way back, the safe default); files the torrent downloaded are still erased (`delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash`).
+- [x] **Torrents: Delete for Good erases files that were his before the torrent was added** (*found in review* 2026-12-10, #361's Reviewer; low). A torrent added to share files he already had sends them to the Trash on Restart since #361, but Delete for Good removes them like downloaded ones. Its alert should say so, or those files should go to the Trash. Decided: those files go to the Trash, as on Restart (a way back, the safe default); a torrent that downloaded its files still erases them (`delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash`).
   - [x] Mac
   - [x] Linux
   - [x] Windows

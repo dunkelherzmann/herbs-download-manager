@@ -659,8 +659,8 @@ fn his_files(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     (dir, folder, trash)
 }
 
-/// bugs.md "Delete for Good erases files that were his before the torrent was added": they go to the Trash, as on
-/// Restart; files the torrent downloaded are still erased.
+/// bugs.md "Delete for Good erases files that were his before the torrent was added": a torrent added to share
+/// his files sends its files to the Trash, as on Restart; other torrents' files are still erased.
 #[test]
 fn delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash() {
     let rt = tokio::runtime::Runtime::new().unwrap();
