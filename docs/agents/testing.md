@@ -21,6 +21,10 @@ reinstall your build (theirs may have replaced it) and run again.
 
 ## Writing tests (learned the hard way)
 
+- **A red test must fail, not hang.** Give every wait loop in a test its own deadline, and run a new test under
+  `timeout 300 cargo test ...`: a red test that spun on a condition that never came held a worker 95 minutes
+  (C1, 2026-12-12). In `transfer.rs` tests, streaming needs a live `Control` (`job_with`): `job()` and
+  `job_limited()` drop theirs, which the stream reads as Stopped at once.
 - `hd-mock` servers that fake a dying or changed file must also cut responses already under way; otherwise "source
   dies midway" tests pass or fail by timing and never exercise recovery (#7).
 - A test that acts once a download reaches N bytes must pick N well before the event it races with: progress counts
