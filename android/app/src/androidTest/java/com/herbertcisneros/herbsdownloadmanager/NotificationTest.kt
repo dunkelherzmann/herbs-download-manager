@@ -114,7 +114,7 @@ class NotificationTest : Base() {
         waitUntil { Background.serviceRunning && progress()?.notification?.text?.contains("16.8 MB") == true }
         val n = progress()!!.notification
         assertEquals("slow.bin", n.title)
-        assertTrue(n.text!!, n.text!!.matches(Regex("""([\d.]+ (KB|MB)|0 bytes) / 16\.8 MB( · .+ left)?""")))
+        assertTrue(n.text!!, n.text!!.matches(Regex("""([\d.]+ (KB|MB)|0 B) / 16\.8 MB( · .+ left)?""")))
         assertTrue((n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0)
         assertEquals(R.drawable.ic_notification, n.smallIcon.resId)
         model.pause(listOf(id))

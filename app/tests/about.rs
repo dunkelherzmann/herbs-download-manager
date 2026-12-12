@@ -233,6 +233,33 @@ fn the_arrows_on_licences_focused_ok_scroll_the_text_and_keep_ok_focused() {
 }
 
 #[test]
+fn with_a_screen_reader_on_the_keys_still_scroll_licence_from_a_focused_paragraph() {
+    // egui's screen reader option lets the paragraphs take focus: Space must still page, and the arrows scroll
+    // rather than move the focus from paragraph to paragraph.
+    let mut h = alone(Theme::Light);
+    h.ctx.options_mut(|o| o.screen_reader = true);
+    h.get_by_label(&text("about.licence")).click();
+    h.run_steps(3);
+    let at = |h: &Harness<'static, Alone>| hdm_app::windows::about::licence_scrolled(&h.ctx);
+    h.get_by_label("MIT License").focus();
+    h.run_steps(2);
+    assert!(h.get_by_label("MIT License").is_focused(), "the paragraph didn't take focus");
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    let space = at(&h);
+    assert!(space > 100.0, "Space on a focused paragraph scrolled {space} pt");
+    h.key_press(egui::Key::Home);
+    h.run_steps(3);
+    assert_eq!(at(&h), 0.0);
+    for _ in 0..3 {
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(2);
+    }
+    assert!(at(&h) > 0.0, "Down didn't scroll");
+    assert!(h.get_by_label("MIT License").is_focused(), "the arrows moved the focus off the paragraph");
+}
+
+#[test]
 fn licences_text_is_a_label_a_paragraph_and_can_be_selected_and_copied() {
     let mut h = alone(Theme::Light);
     h.get_by_label(&text("about.licence")).click();

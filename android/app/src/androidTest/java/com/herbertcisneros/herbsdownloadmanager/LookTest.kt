@@ -115,7 +115,7 @@ class LookTest : Base() {
         waitUntil { model.core.detail(id)?.checksumAlgorithm == ChecksumAlgorithm.MD5 }
     }
 
-    /** Round 3: a row with nothing fetched and no size says only its state, not "0 bytes / Unknown". */
+    /** Round 3: a row with nothing fetched and no size says only its state, not "0 B / Unknown". */
     @Test fun aRowWithNothingFetchedLeavesOutItsSize() {
         val id = addDirect("$L/no-such-file.bin")
         waitUntil { model.rows.value.first { it.id == id }.status.isFailed }

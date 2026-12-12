@@ -25,7 +25,9 @@ pub struct Palette {
     /// an alert's sheet), as small text needs (`tests::small_text_reads`). The light systems' own greys (#808080, #767676) reach it only on white.
     pub secondary: Color32,
     pub separator: Color32,
-    /// Red words (a wrong entry, a button that deletes): 4.5:1 too, so the Mac's light one is its accessible red.
+    /// Red words (a wrong entry, a button that deletes): 4.5:1 too, on a button's fill as well. The Mac's light one is
+    /// its accessible red; its dark one is the system's #ff4245 made lighter in the same hue (that reached only 4.2:1
+    /// on an alert's sheet and 3.4:1 on a button).
     pub danger: Color32,
     /// The red behind white words, on a button that deletes: solid on every system.
     pub danger_fill: Color32,
@@ -44,7 +46,7 @@ pub fn palette(dark: bool) -> Palette {
     return explorer(dark);
     #[allow(unreachable_code)]
     if dark {
-        Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x42, 0x45), danger_fill: Color32::from_rgb(0xff, 0x42, 0x45), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
+        Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x75, 0x77), danger_fill: Color32::from_rgb(0xff, 0x42, 0x45), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
     } else {
         Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x6e), separator: grey(0xe6), danger: Color32::from_rgb(0xd7, 0x00, 0x15), danger_fill: Color32::from_rgb(0xff, 0x38, 0x3c), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
     }
@@ -289,18 +291,14 @@ mod tests {
         for dark in [false, true] {
             let p = palette(dark);
             for (surface, behind) in [("content", p.content), ("sidebar", p.sidebar), ("bar", p.bar), ("sheet", base(dark).sheet)] {
-                // The Mac's dark red is the system's own and short of this on bars and sheets (bugs.d).
-                let reds = if dark { None } else { Some(("danger", p.danger)) };
-                for (what, colour) in [Some(("secondary", p.secondary)), reds].into_iter().flatten() {
+                for (what, colour) in [("secondary", p.secondary), ("danger", p.danger)] {
                     let ratio = contrast(colour, behind);
                     assert!(ratio >= 4.5, "{what} on the {surface} ({}): {ratio:.2}:1", if dark { "dark" } else { "light" });
                 }
             }
-            if !dark {
-                // A button that deletes has red words on the button's own fill.
-                let ratio = contrast(p.danger, p.capsule);
-                assert!(ratio >= 4.5, "danger on a button (light): {ratio:.2}:1");
-            }
+            // A button that deletes has red words on the button's own fill.
+            let ratio = contrast(p.danger, p.capsule);
+            assert!(ratio >= 4.5, "danger on a button ({}): {ratio:.2}:1", if dark { "dark" } else { "light" });
         }
     }
 }

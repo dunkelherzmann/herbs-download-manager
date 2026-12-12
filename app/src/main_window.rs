@@ -34,7 +34,7 @@ fn column_samples(c: Column) -> Vec<String> {
             &["Failed (404 Not Found)", "Downloading 100%", "Failed · retry 3 of 3 in 5:00", "Finished · unpacked into Photos"],
             vec![status_text(&Status::Failed("404 Not Found".into()), None), status_text(&Status::Downloading, Some(1.0)), status_text(&Status::Paused, Some(1.0))],
         ),
-        Column::Size => (&["0 bytes / Unknown", "88.8 GB / 88.8 GB"], vec![size_text(0, None, false)]),
+        Column::Size => (&["0 B / Unknown", "88.8 GB / 88.8 GB"], vec![size_text(0, None, false)]),
         Column::Speed => (&["10.5 MB/s"], Vec::new()),
         Column::TimeLeft => (&["1 h 05 min"], vec![time_left_text(Some(3_900))]),
         Column::Connections => (&["32 / 32"], Vec::new()),
@@ -2705,8 +2705,7 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
     } else if row.hovered() {
         painter.rect_filled(rect, 6.0, palette.capsule);
     }
-    let text = ui.visuals().text_color();
-    let quiet = if count == 0 { palette.secondary } else { text };
+    let (quiet, count_ink) = sidebar_inks(on || row.hovered(), count, ui.visuals().text_color(), palette.secondary);
     let mut x = rect.left() + 4.0 + indent;
     let mut chevron = None;
     if let Some(open) = open {
@@ -2722,8 +2721,14 @@ fn sidebar_row(ui: &mut Ui, icon: Icon, title: &str, count: usize, on: bool, ind
     icons::paint(ui.painter(), icon_rect, 15.0, icon, quiet);
     let font = egui::TextStyle::Body.resolve(ui.style());
     ui.painter().text(egui::pos2(x + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font.clone(), quiet);
-    ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, count.to_string(), font, palette.secondary);
+    ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, count.to_string(), font, count_ink);
     (row, chevron)
+}
+
+/// A sidebar row's colours: its icon and title, then its count. An empty row and every count are grey, but on a
+/// selected or hovered row's tint the grey falls under the 4.5:1 small text needs, so there they take the label's.
+fn sidebar_inks(lit: bool, count: usize, label: egui::Color32, secondary: egui::Color32) -> (egui::Color32, egui::Color32) {
+    if lit { (label, label) } else { (if count == 0 { secondary } else { label }, secondary) }
 }
 
 /// L1: the file type's icon, the name, and under it while unfinished a thin bar of how much is in; while an archive
@@ -2816,4 +2821,18 @@ pub(crate) fn drop_overlay(ui: &Ui, said: &str) {
     let words = egui::WidgetText::from(theme::bold(RichText::new(said).size(22.0)))
         .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
     painter.galley(card.center() + vec2(-words.size().x / 2.0, 2.0), words, ui.visuals().strong_text_color());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_selected_or_hovered_rows_count_and_empty_title_take_the_labels_colour() {
+        let (label, grey) = (egui::Color32::WHITE, egui::Color32::GRAY);
+        assert_eq!(sidebar_inks(false, 3, label, grey), (label, grey));
+        assert_eq!(sidebar_inks(false, 0, label, grey), (grey, grey));
+        assert_eq!(sidebar_inks(true, 3, label, grey), (label, label));
+        assert_eq!(sidebar_inks(true, 0, label, grey), (label, label));
+    }
 }

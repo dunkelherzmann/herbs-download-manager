@@ -96,6 +96,11 @@ fn top_id(ctx: &egui::Context) -> egui::Id {
     egui::Id::unique(("about licence top", ctx.viewport_id()))
 }
 
+/// Where Licence keeps its OK button's id, to tell OK's focus from a paragraph's.
+fn ok_key(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("about licence ok", ctx.viewport_id()))
+}
+
 fn held_id(ctx: &egui::Context) -> egui::Id {
     egui::Id::unique(("about licence space held", ctx.viewport_id()))
 }
@@ -139,9 +144,12 @@ fn licence(ui: &mut Ui) -> bool {
         (none, egui::Key::End, -1e6),
         (none, egui::Key::Home, 1e6),
     ];
-    // Space is a focused control's own (Tab on OK): then it presses that, and scrolls nothing. Nor does the Space
-    // held down from the press that opened Licence, until it is let go.
-    let focused = ui.memory(|m| m.focused().is_some());
+    // Space is OK's own when it has the keyboard (Tab on OK): then it presses that, and scrolls nothing. Nor does the
+    // Space held down from the press that opened Licence, until it is let go. A paragraph a screen reader focused
+    // (egui's screen reader option) doesn't count: Space pages from there too.
+    let ok_key = ok_key(ui.ctx());
+    let ok_id = ui.data(|d| d.get_temp::<egui::Id>(ok_key));
+    let focused = ok_id.is_some() && ui.memory(|m| m.focused()) == ok_id;
     let held = held_id(ui.ctx());
     let space_held = ui.data(|d| d.get_temp::<bool>(held).unwrap_or(false)) && ui.input(|i| i.key_down(egui::Key::Space));
     ui.data_mut(|d| d.insert_temp(held, space_held));
@@ -168,6 +176,11 @@ fn licence(ui: &mut Ui) -> bool {
         let seen = ui.clip_rect();
         for (piece, gap) in pieces {
             let label = ui.add(egui::Label::new(piece).wrap().selectable(true));
+            // The arrows scroll the text, not move the screen reader's focus from paragraph to paragraph.
+            if label.has_focus() {
+                let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+                ui.memory_mut(|m| m.set_focus_lock_filter(label.id, arrows));
+            }
             // Its place for screen readers is the part in sight: one scrolled away doesn't lie under OK.
             let shown = label.rect.intersect(seen);
             let shown = if shown.is_positive() { shown } else { egui::Rect::from_min_size(seen.min, egui::Vec2::ZERO) };
@@ -186,7 +199,9 @@ fn licence(ui: &mut Ui) -> bool {
     ui.data_mut(|d| d.insert_temp(scrolled, out.state.clamped_offset().y));
     ui.add_space(8.0);
     widgets::bottom_row(ui, |ui| {
-        if widgets::default_button(ui, t::OK()).on_hover_text(BACK_HOVER).clicked() {
+        let ok = widgets::default_button(ui, t::OK()).on_hover_text(BACK_HOVER);
+        ui.data_mut(|d| d.insert_temp(ok_key, ok.id));
+        if ok.clicked() {
             back = true;
         }
     });

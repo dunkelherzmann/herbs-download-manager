@@ -792,7 +792,7 @@ pub fn peers_text(peers: u32, sending: u32) -> String {
     crate::language::plural("torrent.peers", peers as u64, &[("sending", &sending.to_string())])
 }
 
-/// A torrent's speed, "0 bytes/s" when nothing moves: the list's speed_text leaves 0 empty, which read "↓  · ↑ " here.
+/// A torrent's speed, "0 B/s" when nothing moves: the list's speed_text leaves 0 empty, which read "↓  · ↑ " here.
 pub fn speed(bytes_per_second: u64) -> String {
     format!("{}/s", crate::format::bytes(bytes_per_second))
 }
@@ -1001,7 +1001,7 @@ mod tests {
         let one = Status { peers: 1, sending: 0, ..s.clone() };
         assert!(status_line(&one).ends_with("1 peer (0 sending)"), "{}", status_line(&one));
         // Nothing moving still says so (the phone showed "↓  · ↑ " while sharing, 2026-12-10).
-        assert!(status_line(&s).starts_with("↓ 0 bytes/s · ↑ 0 bytes/s · "), "{}", status_line(&s));
+        assert!(status_line(&s).starts_with("↓ 0 B/s · ↑ 0 B/s · "), "{}", status_line(&s));
         // Finished, it only sends: no fading ↓ from the last seconds of its download.
         let sharing = Status { finished: true, down: 2_500_000, up: 180_000, peers: 2, sending: 0, ..s.clone() };
         assert_eq!(status_line(&sharing), "↑ 180 KB/s · 2 peers (0 sending)");

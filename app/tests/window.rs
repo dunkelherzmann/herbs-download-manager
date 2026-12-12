@@ -156,7 +156,7 @@ fn every_column_shown_at_first_fits_the_first_window_size() {
         assert!(pair[1] - pair[0] >= words + 8.0, "{}'s title touches the next column ({} wide for {words})", c.title(), pair[1] - pair[0]);
     }
     // Status and Size show their usual longest text whole (the Designer's round 2: cut on the PC fonts).
-    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 bytes / Unknown")] {
+    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 B / Unknown")] {
         let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
         let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.into(), font, egui::Color32::WHITE).size().x);
         assert!(layout.width(c) >= words, "{} is {} wide for \"{text}\" ({words})", c.title(), layout.width(c));
