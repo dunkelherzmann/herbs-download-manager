@@ -541,6 +541,13 @@ fn the_sidebar_groups_are_the_categories_with_their_menu() {
         h.get_by_label("All Videos, 1").click();
         h.run_steps(3);
     });
+    // A selected empty row and one under the pointer: their grey count and title take the label's colour on the tint.
+    results.extend(both("sidebar_empty_selected_and_hovered", |h| {
+        h.get_by_label("All Pictures, 0").click();
+        h.run_steps(3);
+        h.get_by_label("All Other, 0").hover();
+        h.run_steps(3);
+    }));
     results.extend(both("menu_category", |h| {
         right_click_low(h, "All Documents, 2");
         h.run_steps(3);
