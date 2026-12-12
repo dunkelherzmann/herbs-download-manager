@@ -238,7 +238,8 @@ Each download has a view of its own (the desktop's Download window, Part II §6;
   - **Connections**: one row per connection: source (host), byte range, downloaded, speed, state (Connecting,
     Downloading, Idle, Retrying in 5 s, Failed: reason). Buttons **+** and **−** add or remove a connection now.
     Beside them, "2 of 8 connections in use"; while auto speed-up (§8) runs, its line instead: "6 of 32 connections
-    in use: a 7th made it no faster" (while adding: "…adding while each makes it faster"), and + and − say "Add a
+    in use: a 7th made it no faster" (while adding: "…adding while each makes it faster"; held by a speed limit:
+    "…the speed limit holds it back"), and + and − say "Add a
     connection now; from then on this download keeps the number you set" (and "Close a connection now; …").
   - **Mirrors**: the sources list (§7.3), with **Add Mirror…** and **Remove**.
   - **Options**: connections for this download, speed limit for this download ("Limit to [500] [KB/s ▾]", applied
@@ -356,7 +357,9 @@ the file, that mirror becomes its link.
   doesn't, it closes that one and stops adding. An added connection's 5 seconds start once it receives, so its
   connecting isn't counted against it; one still not receiving after 5 seconds is judged as it is. It tries again if
   the speed stays a quarter lower for two of those periods in a row. It adds none while a connection in use received
-  nothing all period (a server turning more away) or when what is left would come in within two periods. Connections
+  nothing all period (a server turning more away) or when what is left would come in within two periods. Nor while
+  the speed limits hold it back (its connections wait on them a tenth of the time or more): more connections would only
+  wait longer, so one added then is closed; a limit lifted, raised or set starts it over, after a warm-up. Connections
   per download (S2, or the download's own number), S3 and each server's own limit (§7.4) are the ceiling. Setting the
   number by hand (Control's connections, the Connections tab's + and −) stops auto speed-up for that run of the
   download. While it holds a download below the ceiling, the list and the download's window count the connections in

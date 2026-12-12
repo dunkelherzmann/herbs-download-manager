@@ -203,7 +203,8 @@ pub struct Progress {
     /// Connections auto speed-up uses now (§8), at most `allowed`.
     pub using: AtomicUsize,
     /// Auto speed-up's state: `SPEED_UP_OFF` (the number was set by hand, or it doesn't apply), `SPEED_UP_ADDING` or
-    /// `SPEED_UP_DONE` (one more made it no faster, or the ceiling is reached).
+    /// `SPEED_UP_DONE` (one more made it no faster, or the ceiling is reached) or `SPEED_UP_LIMITED` (the speed
+    /// limits hold it back).
     pub speed_up: AtomicU8,
     /// The ranges and who works on them, refreshed every tick (the Download window's segments bar).
     pub segments: Mutex<Vec<Segment>>,
@@ -228,6 +229,8 @@ pub struct Progress {
 pub const SPEED_UP_OFF: u8 = 0;
 pub const SPEED_UP_ADDING: u8 = 1;
 pub const SPEED_UP_DONE: u8 = 2;
+/// Not adding while the speed limits hold the download back (a lifted or raised limit starts it over).
+pub const SPEED_UP_LIMITED: u8 = 3;
 
 /// A connection as the Connections tab shows it (§6).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -594,14 +597,18 @@ struct SpeedUp {
     on: bool,
     /// Still adding: off once one more made it no faster, or none could be added.
     adding: bool,
+    /// The last period, the speed limits held it back: why it isn't adding.
+    limited: bool,
     /// The first period, while the connections open and the line gets going, is only a warm-up: measured, it would
     /// make the next one look faster than it is.
     warm: bool,
     /// When the current period began (tokio's clock, so tests can stop it), and what came in since.
     since: tokio::time::Instant,
-    /// `taken` when last looked at.
+    /// `taken` and `held` when last looked at.
     seen: u64,
     got: u64,
+    seen_held: u64,
+    held: u64,
     /// The speed of the period before the last one was added; once done adding, the speed it holds to.
     before: u64,
     /// One was added at this period's start: judged at its end.
@@ -628,6 +635,9 @@ struct Job {
     /// Bytes received and paid to the speed limits: the speed the download really gets, which auto speed-up measures.
     /// (Counted as they arrive, a limited line's bytes come in growing lumps at first and read faster than it is.)
     taken: AtomicU64,
+    /// Time its connections spent waiting on the speed limits, in nanoseconds: a download held at its limit can't get
+    /// faster with more connections, so auto speed-up adds none then.
+    held: AtomicU64,
     /// Tasks of connections added while running.
     extra: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     client: reqwest::Client,
@@ -1250,7 +1260,8 @@ impl Job {
             allowed: AtomicUsize::new(allowed),
             using: AtomicUsize::new(held),
             taken: AtomicU64::new(0),
-            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, before: 0, added: false, low: false, most: 0, joining: None }),
+            held: AtomicU64::new(0),
+            speed_up: Mutex::new(SpeedUp { on: auto, adding: using < allowed, limited: false, warm: false, since: tokio::time::Instant::now(), seen: 0, got: 0, seen_held: 0, held: 0, before: 0, added: false, low: false, most: 0, joining: None }),
             extra: Mutex::new(Vec::new()),
             client: client.clone(),
             tuning,
@@ -1338,20 +1349,23 @@ impl Job {
         }
         let taken = self.taken.load(Ordering::SeqCst);
         let got = taken - std::mem::replace(&mut s.seen, taken);
+        let held = self.held.load(Ordering::SeqCst);
+        let held = held - std::mem::replace(&mut s.seen_held, held);
         // Nothing coming in (connecting, or waiting on a server): nothing to measure.
         let now = tokio::time::Instant::now();
         if receiving == 0 {
-            (s.since, s.got, s.most) = (now, 0, 0);
+            (s.since, s.got, s.held, s.most) = (now, 0, 0, 0);
             return;
         }
         if let Some(at) = s.joining {
             if receiving < self.using.load(Ordering::SeqCst) && now.duration_since(at) < every {
-                (s.since, s.got, s.most) = (now, 0, 0);
+                (s.since, s.got, s.held, s.most) = (now, 0, 0, 0);
                 return;
             }
             s.joining = None;
         }
         s.got += got;
+        s.held += held;
         s.most = s.most.max(receiving);
         let took = now.duration_since(s.since);
         if took < every {
@@ -1360,6 +1374,10 @@ impl Job {
         // Bytes a second over the time it really took: a tick that runs late under load would read as faster.
         let got = (std::mem::take(&mut s.got) as f64 / took.as_secs_f64()) as u64;
         let receiving = std::mem::take(&mut s.most);
+        // The speed limits held it back: its connections waited on them a tenth of their time or more. More
+        // connections only wait longer, and the speed's ups and downs under a limit would read as a gain.
+        let limited = std::mem::take(&mut s.held) as f64 * 10.0 >= took.as_secs_f64() * 1e9 * receiving as f64;
+        s.limited = limited;
         s.since = now;
         if !std::mem::replace(&mut s.warm, true) {
             return;
@@ -1367,9 +1385,12 @@ impl Job {
         let using = self.using.load(Ordering::SeqCst);
         // Nothing to gain once what is left comes in within two periods.
         let worth = self.segs.lock().unwrap().left() as f64 > got as f64 * every.as_secs_f64() * 2.0;
-        if std::mem::take(&mut s.added) && got * 10 < s.before * 11 {
+        if std::mem::take(&mut s.added) && (limited || got * 10 < s.before * 11) {
             s.adding = false;
             self.use_connections(using - 1);
+        } else if limited {
+            // Nothing to add, and nothing to try again while the limit holds it: a lifted or raised limit starts over.
+            (s.adding, s.low, s.before) = (false, false, got);
         } else if !s.adding && got * 4 >= s.before * 3 {
             // Holding: a faster line raises what it holds to.
             s.low = false;
@@ -1386,6 +1407,32 @@ impl Job {
                 self.use_connections(using + 1);
             }
         }
+        self.progress.speed_up.store(
+            match (s.adding, s.limited) {
+                (true, _) => SPEED_UP_ADDING,
+                (false, true) => SPEED_UP_LIMITED,
+                (false, false) => SPEED_UP_DONE,
+            },
+            Ordering::SeqCst,
+        );
+    }
+
+    /// A speed limit changed: what auto speed-up found under the old one says nothing now, so it starts over (§8),
+    /// with a warm-up first. One added and not yet judged is closed: it would be judged against the old speed.
+    fn speed_up_again(self: &Arc<Self>) {
+        let mut s = self.speed_up.lock().unwrap();
+        if !s.on {
+            return;
+        }
+        let mut using = self.using.load(Ordering::SeqCst);
+        if std::mem::take(&mut s.added) {
+            using -= 1;
+            self.use_connections(using);
+        }
+        let now = tokio::time::Instant::now();
+        (s.warm, s.low, s.limited, s.before, s.joining) = (false, false, false, 0, None);
+        (s.since, s.got, s.held, s.most) = (now, 0, 0, 0);
+        s.adding = using < self.allowed.load(Ordering::SeqCst);
         self.progress.speed_up.store(if s.adding { SPEED_UP_ADDING } else { SPEED_UP_DONE }, Ordering::SeqCst);
     }
 
@@ -1786,9 +1833,13 @@ impl Job {
                         // last minutes, so one asked to leave (closed by auto speed-up, moved) leaves within a tick.
                         let pay = crate::limit::pay(&self.limits, bytes.len());
                         tokio::pin!(pay);
+                        let paying = tokio::time::Instant::now();
                         loop {
                             tokio::select! {
-                                _ = &mut pay => break,
+                                _ = &mut pay => {
+                                    self.held.fetch_add(paying.elapsed().as_nanos() as u64, Ordering::SeqCst);
+                                    break;
+                                }
                                 _ = stopped_ref(&mut stop) => {
                                     self.flush(id, &source, &mut buf)?;
                                     return Err(Problem::Stopped);
@@ -2087,6 +2138,9 @@ impl Job {
         let limit_rates: Vec<Option<u64>> = self.limits.iter().map(|l| l.rate()).collect();
         if std::mem::replace(&mut *self.limit_rates.lock().unwrap(), limit_rates.clone()) != limit_rates {
             self.forget_figures();
+            if !self.sequential {
+                self.speed_up_again();
+            }
         }
         let mut rates = Vec::new();
         for (id, c) in self.conns.iter().enumerate() {
@@ -3819,6 +3873,66 @@ mod tests {
             tokio::time::sleep(job.tuning.tick).await;
             job.tick();
         }
+    }
+
+    /// `speed_period`, with every connection in use waiting on a speed limit the whole time.
+    async fn held_period(job: &Arc<Job>, every: u32, total: impl Fn(usize) -> u64) {
+        for _ in 0..every {
+            let n = job.allowed() as u64;
+            job.held.fetch_add(n * job.tuning.tick.as_nanos() as u64, Ordering::SeqCst);
+            speed_period(job, 1, &total).await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_adds_none_while_a_speed_limit_holds_it() {
+        let (_folder, job) = speed_job("held", 32, 3);
+        // A limited speed swings: a tenth more, a quarter less, back again. None of it is a reason to add.
+        for total in [400_000, 480_000, 250_000, 240_000, 500_000, 230_000, 260_000, 600_000] {
+            held_period(&job, 3, |_| total).await;
+            assert_eq!(speed_up(&job), (4, SPEED_UP_LIMITED), "{total}");
+        }
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_closes_the_one_it_added_once_a_speed_limit_holds_it() {
+        let (_folder, job) = speed_job("held-added", 32, 3);
+        speed_period(&job, 3, |_| 400_000).await;
+        assert_eq!(job.allowed(), 5);
+        // Faster by a quarter, but only because the limit's saved-up quarter second came in.
+        held_period(&job, 3, |_| 500_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_LIMITED));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_speed_up_counts_a_limit_that_holds_it_only_a_little_as_none() {
+        let (_folder, job) = speed_job("held-little", 32, 3);
+        // Waiting under a tenth of the time: a limit near the line's speed, not holding it.
+        for _ in 0..3 {
+            job.held.fetch_add(job.tuning.tick.as_nanos() as u64 * 4 * 9 / 100, Ordering::SeqCst);
+            speed_period(&job, 1, |_| 400_000).await;
+        }
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_speed_limit_starts_auto_speed_up_over() {
+        let (_folder, job) = speed_job("limit-changed", 32, 3);
+        held_period(&job, 3, |_| 400_000).await;
+        assert_eq!(speed_up(&job), (4, SPEED_UP_LIMITED));
+        job.speed_up_again();
+        assert_eq!(speed_up(&job), (4, SPEED_UP_ADDING));
+        speed_period(&job, 3, |n| n as u64 * 200_000).await;
+        assert_eq!(job.allowed(), 4, "the first period after the change only warms up");
+        speed_period(&job, 3, |n| n as u64 * 200_000).await;
+        assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        // A change while the one added is still to be judged closes it: it would be judged against the old speed.
+        job.speed_up_again();
+        assert_eq!(speed_up(&job), (4, SPEED_UP_ADDING));
+        drop(job);
     }
 
     fn speed_up(job: &Job) -> (usize, u8) {

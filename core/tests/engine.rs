@@ -556,7 +556,7 @@ async fn auto_speed_up_adds_connections_while_each_makes_the_download_faster() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn auto_speed_up_keeps_four_when_a_fifth_makes_the_download_no_faster() {
+async fn auto_speed_up_keeps_four_when_a_speed_limit_holds_the_download_back() {
     // Each connection could take 2 MiB/s, but the line (a speed limit) gives 4 MiB/s in all. Periods of 4 s, near
     // the app's 5: the quarter second a limit saves up while connections change ranges is under a tenth of one.
     let server = MockServer::start().await.unwrap();
@@ -570,8 +570,9 @@ async fn auto_speed_up_keeps_four_when_a_fifth_makes_the_download_no_faster() {
     let (outcome, progress) = run(req, speedy(Duration::from_secs(4))).await;
     assert_eq!(std::fs::read(finished(&outcome)).unwrap(), data);
     assert_eq!(progress.using.load(Ordering::SeqCst), 4);
-    assert_eq!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_DONE);
-    assert!(progress.peak.load(Ordering::SeqCst) <= 5, "one tried, then closed");
+    // The limit holds four back (they wait on it half the time), so none is tried (transfer_speed_up.rs).
+    assert_eq!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_LIMITED);
+    assert_eq!(progress.peak.load(Ordering::SeqCst), 4, "none tried");
     assert_eq!(progress.allowed.load(Ordering::SeqCst), 16, "the ceiling is still the one set");
 }
 
