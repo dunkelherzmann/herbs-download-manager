@@ -545,8 +545,13 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
                 user_agent: r.user_agent.clone(),
                 played: Vec::new(),
             };
-            match manager.scan_page_given(url, given) {
+            // hdm and MCP (no page from a browser): the page is scanned as Add Links scans it, its player run too.
+            let from_browser = !r.pages.is_empty() || !r.resources.is_empty();
+            let scanned = if from_browser { manager.scan_page_given(url, given) } else { scan_as_add_links(manager, url, given) };
+            match scanned {
                 Err(e) => Answer::error(crate::language::text_with("browser.cantScan", &[("url", url), ("error", &e.to_string())])),
+                // Its only streams are protected: said so, never got round.
+                Ok(scan) if scan.found.is_empty() && scan.protected => Answer::error(crate::language::text("media.drm")),
                 Ok(scan) => Answer {
                     ok: true,
                     message: Some(scan.title),
@@ -633,6 +638,20 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
             }
             if r.urls.is_empty() {
                 return Answer::error(crate::language::text("browser.giveLink"));
+            }
+            // A YouTube link is its video, as in Add Links (§15), never its watch page: through the app's player.
+            if !r.stream && r.urls.len() == 1 && crate::media::youtube::video_id(&r.urls[0]).is_some() && let Some(player) = crate::media::scan::player() {
+                let line = (player.describe)(&r.urls[0]);
+                let lines = manager.settings().stream_choice().quality;
+                match line.as_deref().and_then(|l| crate::media::youtube::found(l, lines)) {
+                    Some(f) => {
+                        r.urls = vec![f.url];
+                        r.name = r.name.take().or(Some(f.name));
+                        r.stream = true;
+                        r.check = false;
+                    }
+                    None => return Answer::error(crate::media::youtube::why_not(line.as_deref())),
+                }
             }
             let saved = |u: &reqwest::Url| u.scheme() == "file" && u.path().contains("/manifests/");
             let fed = |u: &str| crate::media::feed::is_feed_link(u);
@@ -769,6 +788,28 @@ pub fn handle(manager: &Manager, downloads: &Path, r: &Request) -> Answer {
         }
         other => Answer::error(format!("No command “{other}”.")),
     }
+}
+
+/// A page scanned for hdm and MCP as Add Links scans it (§15): with the app's player lent (`scan::player`), a YouTube
+/// link is its video, and a page whose text names no video, audio or stream is run out of sight and what it played is
+/// checked. Without one, its text only. Blocks for up to `youtube::WAIT_SECS`.
+pub fn scan_as_add_links(manager: &Manager, url: &str, given: crate::media::scan::Given) -> Result<crate::media::scan::Scan, String> {
+    use crate::media::{played, scan, youtube};
+    let player = scan::player();
+    if let Some(p) = player.filter(|_| youtube::video_id(url).is_some()) {
+        let line = (p.describe)(url);
+        let lines = manager.settings().stream_choice().quality;
+        let found = line.as_deref().and_then(|l| youtube::found(l, lines)).ok_or_else(|| youtube::why_not(line.as_deref()))?;
+        return Ok(scan::Scan { title: found.name.trim_end_matches(".mp4").to_string(), found: vec![found], protected: false });
+    }
+    let first = manager.scan_page_given(url, given.clone())?;
+    let Some(p) = player.filter(|_| first.needs_player()) else { return Ok(first) };
+    let seen: Vec<_> = (p.played)(url).iter().filter_map(|j| played::parse(j)).collect();
+    if seen.is_empty() {
+        return Ok(first);
+    }
+    let again = manager.scan_page_given(url, scan::Given { played: played::picked(&seen), ..given })?;
+    Ok(scan::Scan { protected: again.protected || first.protected, ..again })
 }
 
 /// Sends a request to the app whose data folder is `dir` and returns its answer; `Err` when it can't be reached.

@@ -74,9 +74,14 @@ pub fn describe(url: &str) -> Receiver<Option<String>> {
     rx
 }
 
-/// Starts the driver, which feeds each YouTube download the app made as soon as it starts (called once, at launch).
+/// Starts the driver, which feeds each YouTube download the app made as soon as it starts, and lends the core its
+/// pages out of sight, so `hdm scan` and `hdm add` run a page's player as Add Links does (called once, at launch).
 pub fn start() {
     driver();
+    hd_core::media::scan::lend_player(hd_core::media::scan::Player {
+        played: |url| played(url).recv().unwrap_or_default(),
+        describe: |url| describe(url).recv().ok().flatten(),
+    });
 }
 
 fn send(input: Input) {
