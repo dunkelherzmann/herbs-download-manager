@@ -841,11 +841,19 @@ class BrowseTest : Base() {
     throw AssertionError("the helper's button gave the app nothing: $tries; videos ${players()}; at the video's middle $probe")
     }
 
-    /** The one download, once finished: its file whole. */
+    /**
+     * The one download, once finished: its file whole. Auto-categorize (S31, on since #430) moves it into its
+     * category's folder after Finished, and the row keeps the path it was saved at, so the file is looked for there
+     * and in each folder of the downloads folder, whatever the phone's language names them.
+     */
     private fun theDownload(seconds: Long = 120): File {
         finished(1, seconds)
         val row = model.rows.value.single()
-        val file = File(row.path!!)
+        val saved = File(row.path!!)
+        fun found() = (listOf(saved) + (dl.listFiles { f -> f.isDirectory }.orEmpty().map { File(it, saved.name) }))
+            .firstOrNull { it.length().toULong() == row.size }
+        runCatching { waitUntil(30) { found() != null } }
+        val file = found() ?: saved
         assertEquals("${row.name} (${row.url}) is whole", row.size, file.length().toULong())
         return file
     }

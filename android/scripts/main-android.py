@@ -8,7 +8,10 @@ Android phase, so four tests stayed red on main for about 21 hours with nothing 
         a newer merge adds none, since the waiting run tests whatever main is newest when its slot comes.
     main-android.py run         (what slot.py runs once the slot is granted)
         Moves the locked worktree ~/Projects/wt-hdm-android-main (MAIN_ANDROID_WT) to origin/main and runs
-        test-app.sh there. The result goes into the agent queue's main-android.json under this repo's name:
+        test-app.sh there; a run on the emulator lane uses wt-hdm-android-main-emulator. The phone and the emulator
+        can each hold a run at once, and in one worktree the second run's checkout and build replaced the first's
+        mid-run, so a run labelled with the new main ran the old one's tests (12-12 00:43, daa375c and 3ada7a8).
+        A result from an older main that ends after a newer one's is not recorded. The result goes into the agent queue's main-android.json under this repo's name:
         {sha, result: passed | failed | error, fails, time}. The setup's health.py shows a failed one in red until a
         later main passes; error (no test ran: a refused install, no device) shows amber. The run's log is
         main-android-herbs-download-manager.log beside it.
@@ -101,12 +104,26 @@ def parse(out, rc):
     return ("failed", fails) if fails else ("error", [])
 
 
-def record(sha, result, fails, path=None):
+def is_older(sha, other):
+    """True when `sha` is an earlier main than `other` (its ancestor, not the same commit)."""
+    return sha != other and git("merge-base", "--is-ancestor", sha, other).returncode == 0
+
+
+def worktree_for(lane):
+    """The worktree a run on `lane` uses: the phone's (and a lane-less run's) is WT, any other lane's is WT-lane."""
+    return WT if lane in ("", "phone") else f"{WT}-{lane}"
+
+
+def record(sha, result, fails, path=None, older=is_older):
     path = path or os.path.join(QUEUE, "main-android.json")
     try:
         data = json.load(open(path))
     except (OSError, ValueError):
         data = {}
+    last = (data.get(NAME) or {}).get("sha")
+    if last and older(sha, last):
+        print(f"main-android: {sha[:7]} is older than the recorded {last[:7]}: its result is not recorded")
+        return
     if result == "error" and (data.get(NAME) or {}).get("result") == "failed":
         return   # a run that tested nothing proves nothing: the failure stays until a pass
     data[NAME] = {"sha": sha, "result": result, "fails": fails, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -117,26 +134,27 @@ def record(sha, result, fails, path=None):
 
 
 def run():
+    wt = worktree_for(os.environ.get("SLOT_LANE", ""))
     try:
         os.unlink(wait_file())   # running now: a later merge may queue the next run
     except FileNotFoundError:
         pass
     if git("fetch", "-q", "origin", "main").returncode:
         print("main-android: fetch failed; testing the last fetched main", file=sys.stderr)
-    if not os.path.isdir(WT):
-        if git("worktree", "add", "-q", "--detach", WT, "origin/main").returncode:
-            print(f"main-android: can't add {WT}", file=sys.stderr)
+    if not os.path.isdir(wt):
+        if git("worktree", "add", "-q", "--detach", wt, "origin/main").returncode:
+            print(f"main-android: can't add {wt}", file=sys.stderr)
             record(git("rev-parse", "origin/main").stdout.strip(), "error", [])
             return 1
-        git("worktree", "lock", "--reason", "main-android.py: main's Android runs (keep)", WT)
-    elif git("checkout", "-q", "--force", "--detach", "origin/main", cwd=WT).returncode:
-        print(f"main-android: can't move {WT} to origin/main", file=sys.stderr)
+        git("worktree", "lock", "--reason", "main-android.py: main's Android runs (keep)", wt)
+    elif git("checkout", "-q", "--force", "--detach", "origin/main", cwd=wt).returncode:
+        print(f"main-android: can't move {wt} to origin/main", file=sys.stderr)
         record(git("rev-parse", "origin/main").stdout.strip(), "error", [])
         return 1
-    sha = git("rev-parse", "HEAD", cwd=WT).stdout.strip()
-    print(f"main-android: testing main {sha[:7]} in {WT}", flush=True)
-    tests = os.environ.get("MAIN_ANDROID_TESTS") or os.path.join(WT, "android/scripts/test-app.sh")  # tests: a stand-in
-    p = subprocess.run(["sh", os.path.join(WT, "android/scripts/slot-lane.sh"), "run", "sh", tests], cwd=WT,
+    sha = git("rev-parse", "HEAD", cwd=wt).stdout.strip()
+    print(f"main-android: testing main {sha[:7]} in {wt}", flush=True)
+    tests = os.environ.get("MAIN_ANDROID_TESTS") or os.path.join(wt, "android/scripts/test-app.sh")  # tests: a stand-in
+    p = subprocess.run(["sh", os.path.join(wt, "android/scripts/slot-lane.sh"), "run", "sh", tests], cwd=wt,
                        capture_output=True, text=True, env={**os.environ, "SLOT_HELD": "1"})
     print(p.stdout + p.stderr)
     result, fails = parse(p.stdout + p.stderr, p.returncode)
@@ -178,6 +196,10 @@ def test():
         ok(json.load(open(p))[NAME]["sha"] == "abc", "an error keeps an earlier failure")
         record("def", "passed", [], p)
         ok(json.load(open(p))[NAME]["sha"] == "def", "a later run replaces it")
+        record("abc", "failed", ["A.b"], p, older=lambda a, b: (a, b) == ("abc", "def"))
+        ok(json.load(open(p))[NAME]["sha"] == "def", "an older main finishing later keeps the newer main's result")
+    ok(worktree_for("phone") == WT and worktree_for("") == WT, "the phone keeps the first worktree")
+    ok(worktree_for("emulator") == WT + "-emulator", "the emulator runs in a worktree of its own")
     print("main-android.py: all tests passed" if not bad else f"main-android.py: {bad} failed")
     return 1 if bad else 0
 

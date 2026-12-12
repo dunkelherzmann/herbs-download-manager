@@ -43,7 +43,10 @@
   `core/`, `ffi/`, `extension/`, `tools/hd-mock/`, `vendor/`, the Cargo files, `VERSION`, `scripts/version.sh` or
   `tests/features.scenario`). It waits in `android-any` as `--bg`, behind every PR's
   own run; at most one waits, and it tests the newest main once its slot comes. It runs in the locked worktree
-  `~/Projects/wt-hdm-android-main` (never edit there) and writes its result to agent-queue's `main-android.json`;
+  `~/Projects/wt-hdm-android-main` on the phone and `~/Projects/wt-hdm-android-main-emulator` on the emulator (never edit
+  there): two runs at once in one worktree swapped each other's checkout and build, and the run named for daa375c ran
+  3ada7a8's tests (2026-12-12). It writes its result to agent-queue's `main-android.json`, unless a newer main's
+  result is already there;
   the setup's health.py shows RED "Android app tests fail on main SHA: TESTS" until a later main passes. Its log is
   agent-queue's `main-android-herbs-download-manager.log`.
 - **Which device** (2026-12-08): outside the phone slot the scripts use only the test emulator (env.sh's `HDM_AVD`),
