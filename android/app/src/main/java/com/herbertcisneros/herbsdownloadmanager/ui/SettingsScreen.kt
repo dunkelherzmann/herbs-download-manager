@@ -628,6 +628,7 @@ fun CategoryScreen(ui: Ui, start: String?) {
     }
     if (delete && cat != null) Question(t("gd3Ui.deleteTitle", "name" to cat.name), t("gd3Ui.deleteBody"), t("gd3Ui.delete"), onDismiss = { delete = false }) {
         delete = false
+        nameEdited = false
         model.deleteCategory(cat.key)
         ui.back()
     }

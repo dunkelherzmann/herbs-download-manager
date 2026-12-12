@@ -1793,10 +1793,15 @@ impl DownloadManager {
     /// Saves a category (`key` None: a new one of one's own). `types` and `sites` as typed, with spaces between; a
     /// built-in one's name isn't changed. A type another category has stays there and is returned; an empty name
     /// or another category's keeps the name it had (a new one isn't made).
+    /// A key no longer there (deleted meanwhile) saves nothing.
     pub fn save_category(&self, key: Option<String>, name: String, folder: Option<String>, types: String, sites: String) -> CategorySaved {
         use hd_core::categories::{Category, Id};
         let now = self.inner.settings().categories;
         let index = key.as_deref().and_then(Id::from_key).and_then(|id| now.list.iter().position(|c| c.id() == id));
+        // A key no longer in the list was deleted: nothing is saved, so a late save can't bring it back.
+        if key.is_some() && index.is_none() {
+            return CategorySaved { key: String::new(), taken: Vec::new(), name_taken: false };
+        }
         let mut category = index.map(|i| now.list[i].clone()).unwrap_or_else(|| Category::own(&name));
         let name = name.trim().to_string();
         let mut name_taken = false;
@@ -2022,7 +2027,11 @@ mod tests {
         let own = m.save_category(None, "TEST Talks".into(), None, String::new(), String::new());
         assert!(!m.category_name_taken(Some(own.key.clone()), "test talks".into()), "its own name");
         assert!(m.category_name_taken(None, "TEST Talks".into()));
-        assert!(m.save_category(Some(own.key), "Music".into(), None, String::new(), String::new()).name_taken);
+        assert!(m.save_category(Some(own.key.clone()), "Music".into(), None, String::new(), String::new()).name_taken);
+        m.delete_category(own.key.clone());
+        let late = m.save_category(Some(own.key), "TEST Talks 2".into(), None, String::new(), String::new());
+        assert!(late.key.is_empty(), "a deleted category came back");
+        assert_eq!(m.inner.settings().categories.list.len(), before);
     }
 
     /// bugs.md "Android: a zip's picked files drop the mirrors New download shows": its mirrors go with it, and a Name

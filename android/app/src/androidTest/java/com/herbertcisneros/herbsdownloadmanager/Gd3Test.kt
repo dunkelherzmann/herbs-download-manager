@@ -119,9 +119,13 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("cat-name").performImeAction()
         waitUntil { model.categories.value.list.any { !it.builtin } }
         assertEquals("TEST Talks", model.categories.value.list.single { !it.builtin }.name)
+        // A name changed and not yet done doesn't bring the category back once it's deleted.
+        rule.onNodeWithTag("cat-name").performTextInput(" 2")
         rule.onNodeWithText("Delete category").performClick()
         button("Delete").performClick()
         waitUntil { model.categories.value.list.none { !it.builtin } }
+        rule.waitForIdle()
+        assertTrue("the deleted category came back", model.categories.value.list.none { !it.builtin })
     }
 
     @Test fun categoriesInSettingsAddCheckAndDeleteOnesOwn() {
