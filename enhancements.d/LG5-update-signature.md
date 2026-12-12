@@ -1,4 +1,4 @@
-- [ ] 2026-12-12 (Mac, Linux, Windows): **Self-update takes only files signed with our key.** *His words (2026-12-12, on the LibreGet study's item 7): "if 7 needs no signpath and doesnt cost money but helps then add it to the board".* Every release file is published with a minisign signature made on his Mac, and the app refuses an update whose signature is missing, isn't ours or doesn't fit the file, before anything is replaced, saying which. <!-- humanize: ok -->
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] 2026-12-12 (Mac, Linux, Windows): **Self-update takes only files signed with our key.** *His words (2026-12-12, on the LibreGet study's item 7): "if 7 needs no signpath and doesnt cost money but helps then add it to the board".* Every release file is published with a minisign signature made on his Mac, and the app refuses an update whose signature is missing, isn't ours or doesn't fit the file, before anything is replaced, saying which. Takes effect with the first release made after it (#PR). <!-- humanize: ok -->
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
