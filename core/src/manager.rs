@@ -2309,6 +2309,9 @@ fn speed_up_text(p: &transfer::Progress) -> Option<String> {
             let next = ordinal(using + 1);
             Some(crate::language::plural("connections.speedUp.stopped", ceiling, &[("using", &u), ("ceiling", &c), ("next", &next)]))
         }
+        transfer::SPEED_UP_LIMITED if using < ceiling => {
+            Some(crate::language::plural("connections.speedUp.limited", ceiling, &[("using", &u), ("ceiling", &c)]))
+        }
         _ => None,
     }
 }
@@ -2780,11 +2783,13 @@ mod speed_up_tests {
 
     #[test]
     fn auto_speed_ups_line_says_why_it_uses_the_number_it_does() {
-        use crate::transfer::{SPEED_UP_ADDING, SPEED_UP_DONE, SPEED_UP_OFF};
+        use crate::transfer::{SPEED_UP_ADDING, SPEED_UP_DONE, SPEED_UP_LIMITED, SPEED_UP_OFF};
         assert_eq!(line(SPEED_UP_DONE, 6, 32).as_deref(), Some("6 of 32 connections in use: a 7th made it no faster"));
         assert_eq!(line(SPEED_UP_ADDING, 5, 32).as_deref(), Some("5 of 32 connections in use: adding while each makes it faster"));
         // At the ceiling, or set by hand: the tab's usual count says it all.
+        assert_eq!(line(SPEED_UP_LIMITED, 4, 32).as_deref(), Some("4 of 32 connections in use: the speed limit holds it back"));
         assert_eq!(line(SPEED_UP_DONE, 32, 32), None);
+        assert_eq!(line(SPEED_UP_LIMITED, 32, 32), None);
         assert_eq!(line(SPEED_UP_OFF, 6, 32), None);
     }
 

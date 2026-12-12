@@ -665,11 +665,11 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Linux (#414)
   - [x] Windows (#414)
   - [x] Android (#430)
-- [ ] **Auto speed-up: a download adds connections while each new one makes it faster, and stops once it doesn't.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today a download uses a fixed number of connections. The core measures the speed after each added connection and stops adding (or drops back) when the gain stops, within the connection cap already in Settings and each server's own limit.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Auto speed-up: a download adds connections while each new one makes it faster, and stops once it doesn't.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). Today a download uses a fixed number of connections. The core measures the speed after each added connection and stops adding (or drops back) when the gain stops, within the connection cap already in Settings and each server's own limit.
+  - [x] Mac (#444)
+  - [x] Linux (#444)
+  - [x] Windows (#444)
+  - [x] Android (#444)
 - [x] **Files from inside a zip: pick only the files wanted from a large zip online, and download just those parts.** *Requested 2026-12-07 · Mac, Linux, Windows, Android.* From the GD3 comparison ("All six"). For a server that accepts byte ranges, the core reads the zip's table of contents from its end, lists the files inside, and fetches only the chosen ones, unpacking each as it arrives. A server without ranges downloads the whole zip, as now. *Desktop: New Download shows the zip's files as a tree with Filter by name (`design/desktop/gd3-features/zip-pick.svg`, `zip-states.svg`); the picked files' parts are fetched, then unpacked together by §20 (its password question and safety rules) rather than each as it arrives (Part I §22 says why). Proven by `core/tests/remote_zip.rs` and `app/tests/zip_files.rs`, pictured on all three. Android's picker is the piece A3.*
   - [x] Mac
   - [x] Linux

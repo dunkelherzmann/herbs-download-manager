@@ -246,26 +246,26 @@ class Gd3Test : Base() {
     private fun rowsMatchTheLine() = waitUntil(60) {
         val line = runCatching { rule.onNodeWithTag("connections-line").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } }.getOrDefault("")
         val rows = rule.onAllNodesWithTag("connection-row").fetchSemanticsNodes()
-        line.contains("made it no faster") && rows.size == line.substringBefore(" of ").trim().toIntOrNull() &&
+        line.contains("the speed limit holds it back") && rows.size == line.substringBefore(" of ").trim().toIntOrNull() &&
             rows.all { r -> r.config[androidx.compose.ui.semantics.SemanticsProperties.Text].any { it.text.startsWith("Downloading") } }
     }
 
     /**
-     * Auto speed-up stops once a connection makes it no faster: under a 256 KB/s limit (16 MiB: about a minute) for the download a 5th
-     * connection gains nothing, so the line says so, the stepper shows the 4 in use (+ and − start from it, Part I §8)
-     * and the 4 rows are downloading.
+     * Auto speed-up adds none while a speed limit holds the download back: under a 256 KB/s limit (16 MiB: about a
+     * minute) the line says so, the stepper shows the 4 in use (+ and − start from it, Part I §8) and the 4 rows are
+     * downloading.
      */
     @Test fun autoSpeedUpsStoppedLineMatchesTheStepperAndTheRowsRun() {
         val id = model.core.add("$L/slow.bin", emptyList(), dl.path, null, null, 32u, false, null, false, false).id
         model.core.setSpeedLimit(id, 256uL * 1024uL)
         model.core.resume(listOf(id))
         model.refresh()
-        waitUntil(60) { model.core.detail(id)?.speedUp?.contains("made it no faster") == true }
+        waitUntil(60) { model.core.detail(id)?.speedUp?.contains("the speed limit holds it back") == true }
         val line = model.core.detail(id)!!.speedUp!!
         val using = line.substringBefore(" of ").trim()
         rule.onNodeWithText("slow.bin").performClick()
         rule.onNodeWithText("Connections").performClick()
-        waitFor("made it no faster")
+        waitFor("the speed limit holds it back")
         waitFor("Downloading")
         rule.onNodeWithTag("connections-line").assertExists()
         rule.onNodeWithTag("stepper-value", useUnmergedTree = true).assertTextEquals(using)

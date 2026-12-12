@@ -19,6 +19,8 @@
   "connections.speedUp.adding.other": "{using} de {ceiling} conexiones en uso: añade más mientras cada una la acelera",
   "connections.speedUp.stopped.one": "{using} de {ceiling} conexión en uso: una {next} no la hizo más rápida",
   "connections.speedUp.stopped.other": "{using} de {ceiling} conexiones en uso: una {next} no la hizo más rápida",
+  "connections.speedUp.limited.one": "{using} de {ceiling} conexión en uso: el límite de velocidad la frena",
+  "connections.speedUp.limited.other": "{using} de {ceiling} conexiones en uso: el límite de velocidad la frena",
   "connections.ordinal.st": "{n}.ª",
   "connections.ordinal.nd": "{n}.ª",
   "connections.ordinal.rd": "{n}.ª",
