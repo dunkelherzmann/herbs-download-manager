@@ -23,7 +23,7 @@ W=~/Projects/wt-hdm-linux-pictures-$topic
 [ -d "\$W" ] && git worktree remove --force "\$W"
 git worktree add -q --detach "\$W" origin/$branch
 cd "\$W" && git log --oneline -1
-flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-check-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | awk '/panicked/ { print; getline; print; next } /test result|FAILED|^error/'" || true
+flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-check-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | awk '/panicked/ { print; getline; print; next } /test result|FAILED|^error|exit successfully/'" || true
 git status --short app/tests/snapshots | awk '{print \$2}' | grep -v '\.old\.png$\|\.new\.' > ~/pictures-$topic.txt || true
 tar czf ~/pictures-$topic.tgz -T ~/pictures-$topic.txt
 cd ~/Projects/herbs-download-manager && git worktree remove --force "\$W"
@@ -42,7 +42,7 @@ git log --oneline -1
 # Four build jobs: a full app run with the default ran out of paging file (os error 1455) and left corrupt rlibs, and
 # no picture came back (D1, 2026-12-12).
 \$env:CARGO_BUILD_JOBS = '4'
-cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error' -Context 0,1
+cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error|exit successfully' -Context 0,1
 \$files = git status --short app/tests/snapshots | ForEach-Object { \$_.Substring(3) } | Where-Object { \$_ -notmatch '\.old\.png\$|\.new\.' }
 # tar reads the names from a file: 512 changed pictures passed as arguments overran Windows' 32 KB command line, and
 # no picture came back (G1, 2026-12-11).
@@ -64,12 +64,12 @@ mc-exec linux --put "$tmp/linux.sh" "/home/herbert/pictures-$topic.sh" >/dev/nul
 mc-exec windows --put "$tmp/windows.ps1" "$home\\pictures-$topic.ps1" >/dev/null
 python3 "$slot" run linux --who "pictures $branch (Linux)" -- mc-exec linux "bash ~/pictures-$topic.sh" > "$tmp/linux.log" 2>&1 &
 python3 "$slot" run windows --who "pictures $branch (Windows)" -- mc-exec windows "powershell -ExecutionPolicy Bypass -File $home\\pictures-$topic.ps1" > "$tmp/windows.log" 2>&1 &
-python3 "$slot" run mac --who "pictures $branch (Mac)" -- sh -c "UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | grep -E 'test result|panicked|FAILED|^error'" > "$tmp/mac.log" 2>&1
+python3 "$slot" run mac --who "pictures $branch (Mac)" -- sh -c "UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | grep -E 'test result|panicked|FAILED|^error|exit successfully'" > "$tmp/mac.log" 2>&1
 wait
 status=0
 for m in mac linux windows; do
     echo "== $m"
-    grep -E 'test result|panicked|FAILED|^error|^[0-9a-f]{8} ' "$tmp/$m.log" | grep -v 'ok\. 0 passed'
+    grep -E 'test result|panicked|FAILED|^error|exit successfully|^[0-9a-f]{8} ' "$tmp/$m.log" | grep -v 'ok\. 0 passed'
     grep -qE 'FAILED|^error' "$tmp/$m.log" && status=1
     # A run that never got to its tests (a failed build, a lost machine) says so, rather than bringing back nothing quietly.
     grep -q 'test result' "$tmp/$m.log" || { echo "error: $m ran no tests"; status=1; }
