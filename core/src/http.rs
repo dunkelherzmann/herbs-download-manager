@@ -672,7 +672,10 @@ mod tests {
     fn reconnecting_names_the_proxy_without_its_sign_in() {
         assert_eq!(DownloadProxy::Custom("socks5://me:secret@127.0.0.1:1080".into()).reconnecting_text(), "Reconnecting through 127.0.0.1:1080…");
         assert_eq!(DownloadProxy::None.reconnecting_text(), "Reconnecting without a proxy…");
-        assert_eq!(DownloadProxy::System.reconnecting_text(), "Reconnecting through the system's proxy…");
+        // On a phone the system's proxy is the phone's (Part III §9.2).
+        let system = if cfg!(target_os = "android") { "connections.reconnectPhone" } else { "connections.reconnectSystem" };
+        assert_eq!(DownloadProxy::System.reconnecting_text(), crate::language::text(system));
+        assert_eq!(crate::language::text("connections.reconnectSystem"), "Reconnecting through the system's proxy…");
     }
 
     #[test]
