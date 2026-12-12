@@ -1,6 +1,11 @@
 package com.herbertcisneros.herbsdownloadmanager.ui
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.herbertcisneros.herbsdownloadmanager.t
 import com.herbertcisneros.herbsdownloadmanager.tn
@@ -549,7 +554,8 @@ fun CategoriesScreen(ui: Ui) {
 }
 
 /**
- * A category's screen (P12): Name, Folder, File types, Websites; each change applies at once. A type another
+ * A category's screen (P12): Name, Folder, File types, Websites; each change applies at once, the name once it's done
+ * (focus leaves it, Done, or the screen closes), and a name in use is said in red as it's typed. A type another
  * category has turns File types red and stays there (P13). Delete category only for one of one's own.
  */
 @Composable
@@ -575,6 +581,15 @@ fun CategoryScreen(ui: Ui, start: String?) {
             tn("gd3Ui.typeTaken", list.size, "types" to list.joinToString(", ") { it.fileType }, "category" to list.first().category)
         }
     }
+    // The name is saved once it's done, not letter by letter: each letter saved left a stray category ("Musi").
+    var nameEdited by remember { mutableStateOf(false) }
+    fun commitName() {
+        if (!nameEdited) return
+        nameEdited = false
+        save()
+    }
+    val latestCommit = rememberUpdatedState { commitName() }
+    DisposableEffect(Unit) { onDispose { latestCommit.value() } }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val path = uri?.let { treeUriToPath(it) } ?: return@rememberLauncherForActivityResult
         if (canWriteIn(path)) save(path) else problem = t("settings.folderNotAllowed", "folder" to folderName(path))
@@ -584,15 +599,18 @@ fun CategoryScreen(ui: Ui, start: String?) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             OutlinedTextField(
-                name, { name = it; save() }, label = { Text(t("gd3Ui.name")) }, singleLine = true, enabled = !builtin,
+                name, { name = it; nameEdited = true; nameTaken = model.core.categoryNameTaken(key, it) },
+                label = { Text(t("gd3Ui.name")) }, singleLine = true, enabled = !builtin,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { commitName() }),
                 isError = nameTaken, supportingText = when {
                     nameTaken -> { { Text(t("gd3Ui.nameTaken", "name" to name.trim())) } }
                     builtin -> { { Text(t("gd3Ui.nameBuiltIn")) } }
                     else -> null
                 },
-                modifier = Modifier.fillMaxWidth().testTag("cat-name"),
+                modifier = Modifier.fillMaxWidth().testTag("cat-name").onFocusChanged { if (!it.isFocused) commitName() },
             )
-            val named = key != null
+            // A new one is made once it has a free name: from then on the rest can be filled in.
+            val named = key != null || (name.isNotBlank() && !nameTaken)
             ValueRow(t("gd3Ui.folder"), cat?.let { folderName(it.folderShown) } ?: "${folderName(model.categoryBase())}/${name.trim()}",
                 Modifier.clickable(enabled = named, role = Role.Button) { folder.launch(null) }.alpha(if (named) 1f else 0.38f).testTag("cat-folder"),
             ) { Icon(Icons.Outlined.FolderOpen, contentDescription = null) }
@@ -610,6 +628,7 @@ fun CategoryScreen(ui: Ui, start: String?) {
     }
     if (delete && cat != null) Question(t("gd3Ui.deleteTitle", "name" to cat.name), t("gd3Ui.deleteBody"), t("gd3Ui.delete"), onDismiss = { delete = false }) {
         delete = false
+        nameEdited = false
         model.deleteCategory(cat.key)
         ui.back()
     }

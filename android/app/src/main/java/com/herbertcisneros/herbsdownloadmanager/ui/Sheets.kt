@@ -274,6 +274,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             return
         }
         val chosen = keptName ?: name.trim().ifEmpty { null }
+        val mirrorLinks = findLinks(mirrors.joinToString("\n")).filter { it != url }
         // Only some of a zip's files: their parts, unpacked into a folder named after the zip.
         val listed = (zip as? ZipState.Listed)?.listing
         if (listed != null && zipChosen.size < listed.files.size) {
@@ -282,7 +283,7 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
             early = null
             ui.adding {
                 val go = start && !model.heldForWifi
-                model.core.addZipFiles(url, folder, chosen?.let { zipName(it) }, connections, go, token, listed, zipChosen.sorted())
+                model.core.addZipFiles(url, mirrorLinks, folder, chosen?.let { zipName(it) }, connections, go, token, listed, zipChosen.sorted())
                 if (start && !go) model.showNote(t("model.waitingForWifi"))
                 model.rememberFolder(folder)
                 model.refresh()
@@ -298,7 +299,6 @@ fun NewDownloadSheet(ui: Ui, request: NewRequest) {
         val token = if (soundOnly) null else early
         early = null
         if (soundOnly) dropEarly()
-        val mirrorLinks = findLinks(mirrors.joinToString("\n")).filter { it != url }
         ui.adding {
             model.add(url, mirrorLinks, folder, chosen, size, connections, start, token, stream && soundOnly, soundOnly, request)
             ui.newDownload = null
