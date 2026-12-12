@@ -54,6 +54,13 @@ fun shadeOf(rows: List<DownloadRow>, queueText: String?, held: Boolean = false):
     val percent = if (known.isEmpty()) null else percentOf(known.sumOf { it.downloaded }, known.sumOf { it.size!! })
     val left = running.filter { it.timeLeft != null }.maxByOrNull { it.timeLeft!! }
         ?.timeLeftText?.takeIf { it.isNotEmpty() }?.let { t("notification.timeLeft", "time" to it) }
+    // Only unpacking (the rows are finished): the archive and "Unpacking 45%", so the service has something to say.
+    val unpacking = rows.filter { it.unpackPercent != null }
+    if (running.isEmpty() && unpacking.isNotEmpty()) {
+        val p = unpacking.sumOf { it.unpackPercent!!.toInt() } / unpacking.size
+        return if (unpacking.size == 1) Shade(null, null, unpacking[0].name, unpacking[0].statusText, p, emptyList(), emptyList())
+        else Shade(null, null, t("unpack.progress", "percent" to p), "", p, unpacking.map { ShadeLine(it.name, it.unpackPercent!!.toInt()) }, emptyList())
+    }
     return when (running.size) {
         0 -> queueText?.let { Shade(null, null, it, "", null, emptyList(), listOf(t("notification.stopQueue"))) }
             ?: if (held) Shade(null, null, t("model.waitingForWifi"), "", null, emptyList(), emptyList()) else null
@@ -109,7 +116,7 @@ fun barRuns(segments: List<SegmentInfo>, size: ULong): List<BarRun> {
  * downloads back (`held`): Android 12 and later refuse to start it from the background when Wi-Fi comes back.
  */
 fun needsService(rows: List<DownloadRow>, queueRunning: Boolean, held: Boolean = false): Boolean =
-    held || rows.any { it.status.isRunning } || (queueRunning && rows.any { it.status.isWaiting })
+    held || rows.any { it.status.isRunning || it.unpackPercent != null } || (queueRunning && rows.any { it.status.isWaiting })
 
 /** One network Android knows of: whether it's the default (what downloads use), Wi-Fi or Ethernet, a VPN, validated. */
 data class Net(val isDefault: Boolean, val wifi: Boolean, val vpn: Boolean, val validated: Boolean)
@@ -434,38 +441,46 @@ object Background {
         if (done.isNotEmpty()) summary(ctx)
     }
 
-    /** Downloads whose unpack had failed at the last reading (a password still being asked for doesn't count). */
+    /** Downloads whose unpack had failed at the last reading (the core doesn't count a password being asked for). */
     private val unpackFailed = mutableSetOf<ULong>()
 
     /**
-     * An archive whose unpack failed since the last reading (§20, gd3-features P6): its "Finished: name" notice again,
-     * its line §20's whole message ("Not enough space to unpack Photos.zip"). The archive stays, so nothing to undo.
+     * An archive whose unpack failed since the last reading (§20, gd3-features P6): its notice again, "Couldn't
+     * unpack: name", its line §20's message without the name the title gives ("The archive is damaged. Restart to
+     * download it again"), and the step it names: Restart for a damaged archive, else Open (another app may read it).
+     * The archive stays, so nothing to undo.
      */
     private fun announceUnpackFailed(ctx: Context, model: AppModel, rows: List<DownloadRow>) {
-        val asking = model.passwordAsks.value.map { it.id }.toSet()
-        val now = rows.filter { it.unpackFailed && it.id !in asking }
+        val now = rows.filter { it.unpackFailed }
         // Not at the first reading (seen is empty then): a failure from before the app started was said then.
         val fresh = now.filter { it.id !in unpackFailed && it.id in seen }
         unpackFailed.clear()
         unpackFailed += now.map { it.id }
         if (!model.settings.value.notifyWhenFinished) return
-        for (r in fresh) finishedNotice(ctx, r, r.statusText)
+        for (r in fresh) finishedNotice(ctx, r, com.herbertcisneros.herbsdownloadmanager.ui.unpackFailure(r), t("unpackUi.failedNotice", "name" to r.name),
+            restart = r.statusText == t("unpack.damaged", "name" to r.name))
         if (fresh.isNotEmpty()) summary(ctx)
     }
 
-    /** "Finished: name" with [text] as its line and Open; a tap opens the download's screen. */
-    private fun finishedNotice(ctx: Context, r: DownloadRow, text: String) {
+    /** "Finished: name" (or [title]) with [text] as its line and Open, or [restart]; a tap opens the download's screen. */
+    private fun finishedNotice(ctx: Context, r: DownloadRow, text: String, title: String = t("notification.finished", "name" to r.name), restart: Boolean = false) {
         channels(ctx)
         val b = Notification.Builder(ctx, FINISHED_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(t("notification.finished", "name" to r.name))
+            .setContentTitle(title)
             .setContentText(text)
             // Expanded, the whole line: a failed unpack's next step comes last (§20).
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setGroup(DONE_GROUP)
             .setContentIntent(tap(ctx, r.id))
-        r.path?.let { path ->
+        if (restart) {
+            // Restart throws the data away: the app opens on the download and asks first, as its Restart does.
+            val i = Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_RESTART).putExtra(MainActivity.EXTRA_ID, r.id.toLong())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val pi = PendingIntent.getActivity(ctx, r.id.toInt(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            b.addAction(Notification.Action.Builder(null, t("detail.restart"), pi).build())
+        } else r.path?.let { path ->
             val open = PendingIntent.getActivity(ctx, r.id.toInt(), openIntent(ctx, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             b.addAction(Notification.Action.Builder(null, t("common.open"), open).build())

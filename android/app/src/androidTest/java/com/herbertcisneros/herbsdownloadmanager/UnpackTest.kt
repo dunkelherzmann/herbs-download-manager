@@ -31,6 +31,15 @@ class UnpackTest : Base() {
 
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
 
+    private val nm get() = ctx.getSystemService(android.app.NotificationManager::class.java)
+    /** The failed-unpack notices on the phone ("Couldn't unpack: name"). */
+    private fun unpackNotices() = nm.activeNotifications.map { it.notification }.filter {
+        it.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.startsWith("Couldn't unpack") == true
+    }
+    override fun beforeLaunch() {
+        nm.cancelAll()
+    }
+
     /**
      * With `shots` (light or dark) and `shotsDir` (shots.sh with SHOTS_CLASS=UnpackTest), the tests picture each
      * unpack screen for the design check into Download/shotsDir, once more at font scale 1.3; without them, nothing.
@@ -138,6 +147,8 @@ class UnpackTest : Base() {
         waitFor("locked-aes.zip needs a password", 60)
         waitFor("Skip leaves it packed")
         picture("password-skip", large = true)
+        // With the keyboard up, as it is while typing: the box stays in sight above it, at a large font size too.
+        picture("password-keyboard", large = true) { keyboardFor(rule.onNodeWithTag("archive-password-field")) }
         rule.onNodeWithTag("archive-password-field").performTextInput("wrong")
         button("Unpack").performClick()
         waitFor("Wrong password: 2 tries left", 60)
@@ -161,30 +172,59 @@ class UnpackTest : Base() {
         assertEquals("hello from the archive\n", File(archives, "Album/hello.txt").readText())
     }
 
+    @Test fun threeWrongPasswordsGiveOneNoticeAfterTheLast() {
+        // A password asked for isn't a failure: the row keeps its colour and no notice comes until the last wrong try
+        // (the core never reads it as failed between an answer and its try either: unpack_downloads.rs).
+        model.setSettings(model.settings.value.copy(unpackOn = true, notifyWhenFinished = true))
+        val id = addDirect("$L/locked-aes.zip")
+        for (n in 1..3) {
+            waitUntil(60) { model.passwordAsks.value.any { it.id == id } }
+            assertFalse("a row whose password is asked for reads as failed", model.rows.value.single { it.id == id }.unpackFailed)
+            Thread.sleep(1500) // a reading or two of the list, for a notice that shouldn't come
+            assertTrue("a failure notice before the last try: ${unpackNotices().map { it.extras }}", unpackNotices().isEmpty())
+            rule.runOnUiThread { model.answerPassword(id, "nope $n") }
+            waitUntil(60) { model.passwordAsks.value.none { it.id == id } }
+        }
+        waitUntil(60) { model.rows.value.single { it.id == id }.unpackFailed }
+        waitUntil(10) { unpackNotices().isNotEmpty() }
+        Thread.sleep(1500)
+        val notices = unpackNotices()
+        assertEquals(1, notices.size)
+        assertEquals("Wrong password", notices[0].extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString())
+    }
+
     @Test fun aBrokenArchiveSaysWhyInRedAndStaysPacked() {
-        model.setSettings(model.settings.value.copy(unpackOn = true))
+        model.setSettings(model.settings.value.copy(unpackOn = true, notifyWhenFinished = true))
         val id = addDirect("$L/broken.zip")
         waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
         // The cause and the next step (§20); the row leaves out the name its title already shows (P6).
         val full = model.rows.value.single { it.id == id }.statusText
-        assertEquals("The archive broken.zip is damaged. Restart downloads it again", full)
-        val why = "The archive is damaged. Restart downloads it again"
+        assertEquals("The archive broken.zip is damaged. Restart to download it again", full)
+        val why = "The archive is damaged. Restart to download it again"
         val line = com.herbertcisneros.herbsdownloadmanager.ui.rowLine(model.rows.value.single { it.id == id })
         assertTrue("the row's line repeats the name or drops the next step: \"$line\"", line.startsWith("$why ·"))
         // Only the whole name goes: an archive named "a" keeps the "a" of "archive".
-        val short = model.rows.value.single { it.id == id }.let { it.copy(name = "a", statusText = "The archive a is damaged. Restart downloads it again") }
+        val short = model.rows.value.single { it.id == id }.let { it.copy(name = "a", statusText = "The archive a is damaged. Restart to download it again") }
         assertTrue(com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short), com.herbertcisneros.herbsdownloadmanager.ui.rowLine(short).startsWith("$why ·"))
         waitFor(why)
         picture("row-failed", large = true)
         assertTrue("the archive stays when its unpack fails", File(archives, "broken.zip").exists())
+        // Its notice names the archive in its title, so its line doesn't, and offers the step it names: Restart.
+        waitUntil(10) { unpackNotices().isNotEmpty() }
+        unpackNotices().single().let { n ->
+            assertEquals("Couldn't unpack: broken.zip", n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
+            assertEquals(why, n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString())
+            assertEquals(listOf("Restart"), n.actions.orEmpty().map { it.title.toString() })
+        }
+        // Info's Archive line too sits under a title that names it.
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
-        waitFor(full)
+        rule.onNode(hasTestTag("archive-field") and androidx.compose.ui.test.hasAnyDescendant(hasText(why))).assertExists()
         picture("info-failed", large = true) { rule.onNodeWithTag("archive-field").inSight() }
         // Its finished notification says why (§20), in the phone's shade.
         if (shotsMode != null) {
             val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
             device.openNotification()
-            val said = androidx.test.uiautomator.By.textContains("Restart downloads it again")
+            val said = androidx.test.uiautomator.By.textContains("Restart to download it again")
             device.wait(androidx.test.uiautomator.Until.findObject(said), 10_000)
                 ?: throw AssertionError("no notification saying the archive is damaged and what to do")
             // Expanded (its own expand button, found from its line up), so the picture shows the whole line. The shade
@@ -199,10 +239,53 @@ class UnpackTest : Base() {
                 device.waitForIdle()
             }
             device.waitForIdle()
-            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("The archive broken.zip is damaged. Restart downloads it again")), 5_000)
+            device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Restart")), 5_000)
             save("notification-failed")
             device.pressBack()
         }
+    }
+
+    @Test fun theLongestFailureLinesFitTheirRowsWhole() {
+        // The longest of §20's failures, in Spanish (the longer language), on the row at 1.0 and 1.3: each line keeps
+        // its next step (three lines at most). The size and file-count stops can't be made on a phone, so the list is
+        // saved with them, as a list the app quit with, and opened again.
+        model.setSettings(model.settings.value.copy(unpackOn = true))
+        val id = addDirect("$L/broken.zip")
+        waitUntil(60) { model.rows.value.any { it.id == id && it.unpackFailed } }
+        val broken = File(archives, "broken.zip")
+        val failures = listOf(
+            "Fotos de la boda.zip" to "Se detuvo: el archivo comprimido Fotos de la boda.zip ocuparía más de 1,0 TB descomprimido. Si confías en él, usa otra app",
+            "Escaneos 2026.zip" to "Se detuvo: el archivo comprimido Escaneos 2026.zip tiene más de 100000 archivos. Si confías en él, usa otra app",
+            "copia-antigua.rar" to "El archivo comprimido copia-antigua.rar usa una compresión que Herb's DM no puede leer: ábrelo con otra app",
+        )
+        val dataDir = model.dataDir
+        val list = File(dataDir, "downloads.json")
+        waitUntil { list.exists() && list.readText().contains("\"failed\"") }
+        model = AppModel.reset(ctx, dataDir, dl)
+        val entries = org.json.JSONArray(list.readText())
+        val first = entries.getJSONObject(0)
+        failures.forEachIndexed { i, (name, message) ->
+            val file = File(archives, name).also { broken.copyTo(it, overwrite = true) }
+            entries.put(org.json.JSONObject(first.toString()).put("id", 900 + i).put("name", name).put("dest", file.path)
+                .put("unpack", org.json.JSONObject().put("failed", message)))
+        }
+        list.writeText(entries.toString())
+        model = AppModel.reset(ctx, dataDir, dl)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, dataDir.path, "es") }
+        restartApp()
+        val lines = failures.map { (name, message) -> message.replace(" $name", "") }
+        lines.forEach { waitFor(it.substringBefore(" ·").take(30), 60) }
+        fun whole() = lines.forEach { line ->
+            val node = rule.onNode(hasText(line, substring = true), useUnmergedTree = true).inSight()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts)
+            val text = layouts.single()
+            assertFalse("\"$line\" is cut short at font scale ${text.layoutInput.density.fontScale}", (0 until text.lineCount).any { text.isLineEllipsized(it) })
+        }
+        whole()
+        fontScale(1.3f) { whole() }
+        picture("rows-longest-es", large = true)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { Words.pick(ctx, dataDir.path, null) }
     }
 
     @Test fun anUnpackShowsItsPercentInItsRowAndOnInfo() {
@@ -210,6 +293,13 @@ class UnpackTest : Base() {
         val id = addDirect("$L/many.zip")
         waitUntil(120) { (model.rows.value.single { it.id == id }.unpackPercent ?: 0u).toInt() > 0 }
         waitFor("Unpacking")
+        // Only an unpack runs (the row is finished): the service keeps going, its notification says so.
+        waitUntil(10) {
+            nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }?.notification?.let { n ->
+                n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == "many.zip" &&
+                    n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.startsWith("Unpacking") == true
+            } == true
+        }
         picture("row-unpacking", large = true)
         waitUntil(600) { model.rows.value.single { it.id == id }.unpacked != null }
         assertEquals(60_000, File(archives, "Many").list()!!.size)
@@ -217,6 +307,11 @@ class UnpackTest : Base() {
         // picture both the row and Info at two font sizes).
         assertTrue(File(archives, "Many").deleteRecursively())
         rule.runOnUiThread { Ui.last!!.go(Screen.Detail(id)) }
+        // 48 dp tall at a large font size too (it was 43 at 1.3).
+        fontScale(1.3f) {
+            val b = rule.onNodeWithTag("unpack-button").inSight().fetchSemanticsNode()
+            assertTrue("Unpack is ${b.size.height / ctx.resources.displayMetrics.density} dp tall", b.size.height >= 48 * ctx.resources.displayMetrics.density - 0.5f)
+        }
         rule.onNodeWithTag("unpack-button").inSight().performClick()
         waitFor("Unpacking")
         picture("info-unpacking", large = true) { rule.onNodeWithTag("archive-field").inSight() }

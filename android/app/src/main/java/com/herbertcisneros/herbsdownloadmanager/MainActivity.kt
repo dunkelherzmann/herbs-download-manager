@@ -62,11 +62,12 @@ class MainActivity : ComponentActivity() {
                 ui.home()
                 ui.newDownload = NewRequest(link, openPage = true)
             }
-            ACTION_DOWNLOAD, ACTION_PAUSE -> {
+            ACTION_DOWNLOAD, ACTION_PAUSE, ACTION_RESTART -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1)
                 ui.home()
                 if (id >= 0) ui.go(Screen.Detail(id.toULong()))
                 if (id >= 0 && intent.action == ACTION_PAUSE) ui.pause(listOf(id.toULong()))
+                if (id >= 0 && intent.action == ACTION_RESTART) ui.ask = com.herbertcisneros.herbsdownloadmanager.ui.Ask.Restart(listOf(id.toULong()))
             }
             ACTION_LIST -> ui.home()
         }
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
         const val ACTION_LIST = "com.herbertcisneros.herbsdownloadmanager.LIST"
         /** Pause in the notification of a download that can't resume: its Download screen, asking first. */
         const val ACTION_PAUSE = "com.herbertcisneros.herbsdownloadmanager.PAUSE_ASK"
+        /** Restart in a damaged archive's notice: its Download screen, asking first (the data goes). */
+        const val ACTION_RESTART = "com.herbertcisneros.herbsdownloadmanager.RESTART_ASK"
         const val EXTRA_LINKS = "links"
         const val EXTRA_FROM = "from"
         /** Links shared from another app: one opens its page in a new web tab rather than New Download. */

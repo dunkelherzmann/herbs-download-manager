@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -238,12 +239,14 @@ private fun ArchiveField(ui: Ui, row: DownloadRow) {
                     )
                 }
                 folder != null && File(row.unpacked!!).exists() -> Text(t("unpackUi.unpackedInto", "folder" to folder), style = MaterialTheme.typography.bodyMedium)
-                row.unpackFailed -> Text(row.statusText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                row.unpackFailed -> Text(unpackFailure(row), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 else -> Text(t("unpackUi.notUnpacked", "kind" to kind), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (percent == null && (folder == null || !File(row.unpacked!!).exists()) && canUnpack) {
-            androidx.compose.material3.FilledTonalButton(onClick = { ui.unpack(row.id) }, modifier = Modifier.padding(start = 12.dp).testTag("unpack-button")) {
+            androidx.compose.material3.FilledTonalButton(onClick = { ui.unpack(row.id) },
+                // 48 dp at any font size (a 40 dp button grew only to 43 at 1.3; design.md 16).
+                modifier = Modifier.padding(start = 12.dp).heightIn(min = 48.dp).testTag("unpack-button")) {
                 Text(t("unpackUi.unpack"))
             }
         }

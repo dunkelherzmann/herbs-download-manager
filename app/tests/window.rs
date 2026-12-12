@@ -1401,6 +1401,28 @@ fn archives_show_unpacking_waiting_and_unpacked_and_unpack_is_in_their_menu_only
 }
 
 #[test]
+fn a_failed_unpack_shows_its_cause_in_the_status_cell_and_whole_in_its_hover() {
+    // The cell is one cut line; its hover holds the whole text, the cause and the next step (§20), as a failed
+    // checksum's does.
+    let text = hd_core::unpack::Failure::Damaged.message("broken.zip");
+    let mut pictures = SnapshotResults::new();
+    for (theme, suffix) in [(Theme::Light, "light"), (Theme::Dark, "dark")] {
+        let mut rows = sample();
+        let mut r = common::row(34, "broken.zip", Status::Finished);
+        r.status_text = text.clone();
+        r.unpack_failed = true;
+        rows.push(r);
+        let mut h = harness(&Fake::with(rows), theme);
+        h.run_steps(3);
+        let before = h.query_all_by_label(&text).count();
+        h.query_all_by_label(&text).next().unwrap().hover();
+        h.run_steps(8);
+        assert!(h.query_all_by_label(&text).count() > before, "its hover holds the whole text");
+        picture(&mut h, &format!("main_window/hover_unpack_failed_{}_{suffix}", common::SYSTEM), &mut pictures);
+    }
+}
+
+#[test]
 fn an_unpacked_archive_says_where_its_folder_shows() {
     let fake = unpack_fake(false, false);
     let mut h = harness(&fake, Theme::Light);

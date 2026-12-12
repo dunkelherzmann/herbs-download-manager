@@ -627,14 +627,19 @@ fun SelectAllRow(all: Boolean, some: Boolean, any: Boolean, wide: Boolean = fals
     }
 }
 
+/**
+ * A failed unpack's message without the archive's name, for places whose title already names it (the row, Info, the
+ * notice; §20, P6): "The archive is damaged. Restart to download it again". The core's texts never start with the
+ * name; only the whole name goes, so an archive named "a" doesn't take the "a" of "archive".
+ */
+fun unpackFailure(row: DownloadRow): String =
+    row.statusText.replaceFirst(Regex(" " + Regex.escape(row.name) + "(?=[\\s.,:;]|$)"), "")
+
 /** The row's one line: "47% · 1.9 GB of 4.0 GB · 6.2 MB/s · 6 min left" while it runs, else its state and size. */
 fun rowLine(row: DownloadRow): String {
     // Nothing fetched and no size known yet: "0 B / Unknown" says nothing (round 3), so it's left out.
     val size = if (row.downloaded == 0uL && row.size == null) "" else row.sizeText
-    // A failed unpack's row leaves out the archive's name, which the row already shows (§20, P6): "The archive is
-    // damaged. Restart downloads it again". The core's texts never start with the name; only the whole name goes, so
-    // an archive named "a" doesn't take the "a" of "archive".
-    if (row.unpackFailed) return listOf(row.statusText.replaceFirst(Regex(" " + Regex.escape(row.name) + "(?=[\\s.,:;]|$)"), ""), size).filter { it.isNotEmpty() }.joinToString(" · ")
+    if (row.unpackFailed) return listOf(unpackFailure(row), size).filter { it.isNotEmpty() }.joinToString(" · ")
     return when (row.status) {
         is DownloadStatus.Failed -> listOf(row.statusText, size).filter { it.isNotEmpty() }.joinToString(" · ")
         DownloadStatus.Downloading -> listOfNotNull(
