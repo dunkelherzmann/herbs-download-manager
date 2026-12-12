@@ -1361,7 +1361,9 @@ It reads the clipboard's links as §5.2 of Part I says. A copied part of a web p
 they count against the page it was copied from, whose address the browser stores with the copy (Chrome, Edge and other
 Chromium browsers on all three systems, Firefox on Linux and Windows). Pasting in the main window does the same: ⌘V
 (Edit ▸ Paste) on the Mac, Ctrl+V on Linux and Windows, whenever no text field (the find bar's) has the cursor; one
-that has takes the paste as usual.
+that has takes the paste as usual. On Wayland, where each kind is read from the app that copied it, an app
+that sends nothing for 2 seconds is given up on (the paste goes on without that kind), so a paste never holds the
+window for good.
 
 ### 5.3 Add Links window (several links)
 
