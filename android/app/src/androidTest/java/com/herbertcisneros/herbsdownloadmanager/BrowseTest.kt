@@ -487,9 +487,8 @@ class BrowseTest : Base() {
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
         foundSheet()
         inCard(title, "Download").performClick()
-        finished(1, 600)
-        val row = model.rows.value.single()
-        assertTrue("${row.name} is whole", File(row.path!!).length() > 100_000 && File(row.path!!).length().toULong() == row.size)
+        val file = theDownload(600)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 100_000)
     }
 
     /**
@@ -507,7 +506,7 @@ class BrowseTest : Base() {
     @Test fun aYouTubeVideoAndAYouTubeMusicSongAreSavedAsMp3() {
         browse()
         kotlinx.coroutines.runBlocking { com.herbertcisneros.herbsdownloadmanager.browser.YouTube.consentAsked() }
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<Any>()
         // (row, page, seconds, ffmpeg + LAME -q:a 0's kb/s on YouTube's own AAC of it)
         for ((n, url, seconds, reference) in listOf(Mp3Case(1, "https://m.youtube.com/watch?v=jNQXAC9IVRw", 19.0, 97.2),
                                                      Mp3Case(2, "https://music.youtube.com/watch?v=MdzF0rFOC9Y", 125.0, 244.0))) {
@@ -521,7 +520,7 @@ class BrowseTest : Base() {
             runCatching { finished(n, 600) }.getOrElse {
                 throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText}" }}", it)
             }
-            val file = File(model.rows.value.map { it.path!! }.first { it !in seen }.also { seen += it })
+            val file = savedFile(model.rows.value.first { it.id !in seen }.also { seen += it.id })
             assertTrue(file.name, file.name.endsWith(".mp3"))
             val head = file.inputStream().use { it.readNBytes(16) }
             val said = "${file.name}, ${file.length()} bytes, starts ${head.joinToString(" ") { "%02x".format(it) }}"
@@ -548,8 +547,7 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("name").assertTextContains("Me at the zoo", substring = true)
         rule.onNode(hasText("YouTube video ·", substring = true) and hasText("0:19", substring = true) and hasTestTag("size")).assertExists()
         rule.onNode(hasText("Download") and hasClickAction() and !hasText("New")).inSight().performClick()
-        finished(1, 300)
-        assertTrue(File(model.rows.value.single().path!!).length() > 100_000)
+        assertTrue(theDownload(300).length() > 100_000)
     }
 
     /**
@@ -572,9 +570,8 @@ class BrowseTest : Base() {
         val title = page.items.first { it.optString("kind") == "youtube" }.optString("title")
         foundSheet()
         inCard(title, "Download").performClick()
-        finished(1, 600)
-        val row = model.rows.value.single()
-        assertTrue("${row.name} is whole", File(row.path!!).length() > 1_000_000 && File(row.path!!).length().toULong() == row.size)
+        val file = theDownload(600)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000)
     }
 
     /**
@@ -607,7 +604,8 @@ class BrowseTest : Base() {
             throw AssertionError("rows: ${model.rows.value.map { "${it.name} ${it.status} ${it.statusText} ${it.downloaded} of ${it.size}" }}", it)
         }
         val row = model.rows.value.single()
-        assertTrue("$label is whole: ${row.size} bytes", row.size != null && row.size!! > 100_000uL && File(row.path!!).length().toULong() == row.size)
+        assertTrue("$label: ${row.size} bytes", row.size != null && row.size!! > 100_000uL)
+        savedFile(row)
     }
 
     /**
@@ -841,21 +839,10 @@ class BrowseTest : Base() {
     throw AssertionError("the helper's button gave the app nothing: $tries; videos ${players()}; at the video's middle $probe")
     }
 
-    /**
-     * The one download, once finished: its file whole. Auto-categorize (S31, on since #430) moves it into its
-     * category's folder after Finished, and the row keeps the path it was saved at, so the file is looked for there
-     * and in each folder of the downloads folder, whatever the phone's language names them.
-     */
+    /** The one download, once finished: its file whole, wherever Auto-categorize put it (`savedFile`). */
     private fun theDownload(seconds: Long = 120): File {
         finished(1, seconds)
-        val row = model.rows.value.single()
-        val saved = File(row.path!!)
-        fun found() = (listOf(saved) + (dl.listFiles { f -> f.isDirectory }.orEmpty().map { File(it, saved.name) }))
-            .firstOrNull { it.length().toULong() == row.size }
-        runCatching { waitUntil(30) { found() != null } }
-        val file = found() ?: saved
-        assertEquals("${row.name} (${row.url}) is whole", row.size, file.length().toULong())
-        return file
+        return savedFile(model.rows.value.single())
     }
 
     private fun sha256(f: File) = java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
@@ -1318,8 +1305,7 @@ class BrowseTest : Base() {
         for (gone in listOf("mkv", "aac")) rule.onAllNodesWithTag("format:$gone").assertCountEquals(0)
         rule.onNodeWithTag("format:mp3").assertIsEnabled().performClick()
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
-        finished(1, 180)
-        val sound = File(model.rows.value.single().path!!)
+        val sound = theDownload(180)
         assertEquals("mov_bbb.mp3", sound.name)
         assertTrue("the MP4 it came as is gone", !File(sound.parentFile, "mov_bbb.mp4").exists())
         val tracks = tracksOf(sound)
@@ -1677,8 +1663,8 @@ class BrowseTest : Base() {
         runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
         val row = model.rows.value.singleOrNull()
         assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}; item $item", row != null && row.status.isFinished)
-        val file = File(row!!.path!!)
-        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        val file = savedFile(row!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000)
         // An MP4 the picture and sound were joined into.
         assertTrue(file.inputStream().use { String(it.readNBytes(12), Charsets.ISO_8859_1) }.contains("ftyp"))
     }
@@ -1707,8 +1693,8 @@ class BrowseTest : Base() {
         runCatching { waitUntil(300) { model.rows.value.size == 1 && model.rows.value.single().status.let { it.isFinished || it is com.herbertcisneros.herbsdownloadmanager.core.DownloadStatus.Failed } } }
         val row = model.rows.value.singleOrNull()
         assertTrue("row: ${row?.status} ${row?.statusText} ${row?.url}", row != null && row.status.isFinished)
-        val file = File(row!!.path!!)
-        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000 && row.size == file.length().toULong())
+        val file = savedFile(row!!)
+        assertTrue("${file.name}: ${file.length()} bytes", file.length() > 1_000_000)
         // Plays: the phone's own media reader finds a picture and a sound, each the video's length.
         val reader = android.media.MediaExtractor().apply { setDataSource(file.path) }
         val tracks = (0 until reader.trackCount).map { reader.getTrackFormat(it) }

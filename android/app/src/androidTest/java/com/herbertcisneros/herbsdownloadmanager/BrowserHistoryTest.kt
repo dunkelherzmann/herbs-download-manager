@@ -304,7 +304,8 @@ class BrowserHistoryTest : Base() {
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(hasTestTag("played:$label"))).performScrollTo().performClick()
         waitUntil(120) { model.rows.value.size == 1 && model.rows.value.all { it.status.isFinished } }
         val row = model.rows.value.single()
-        assertTrue("$label is whole", row.size != null && row.size!! > 100_000uL && File(row.path!!).length().toULong() == row.size)
+        assertTrue("$label: ${row.size} bytes", row.size != null && row.size!! > 100_000uL)
+        savedFile(row)
 
         // Downloads keeps incognito: Browse comes back to it.
         rule.onNodeWithContentDescription("Downloads").performClick()

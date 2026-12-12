@@ -59,6 +59,24 @@ open class Base {
     fun sorted(category: String, name: String, seconds: Long = 30): File =
         File(dl, "$category/$name").also { f -> runCatching { waitUntil(seconds) { f.exists() } }.onFailure { throw AssertionError("$f never came", it) } }
 
+    /**
+     * A finished download's file, whole. The row reads Finished before Auto-categorize moves the file into its
+     * category's folder, and the list hears of the new path only after the move. On a phone the move is a copy (its
+     * shared storage refuses hard links), so the path a row read at Finished gives is gone a moment later. That made
+     * main's YouTube tests on the Pixel fail as "not whole" (bugs.d/fix-android-youtube-whole.md). So the file is
+     * looked for at the row's path and in each folder of the downloads folder, whatever the phone's language names
+     * them, until one has the row's size.
+     */
+    fun savedFile(row: com.herbertcisneros.herbsdownloadmanager.core.DownloadRow, seconds: Long = 30): File {
+        val saved = File(row.path!!)
+        fun found() = (listOf(saved) + (dl.listFiles { f -> f.isDirectory }.orEmpty().map { File(it, saved.name) }))
+            .firstOrNull { it.length().toULong() == row.size }
+        runCatching { waitUntil(seconds) { found() != null } }
+        val file = found() ?: saved
+        org.junit.Assert.assertEquals("${row.name} (${row.url}) is whole", row.size, file.length().toULong())
+        return file
+    }
+
     /** The name of the test's own downloads folder (the rows show it). */
     open val downloadsName = "files"
 
