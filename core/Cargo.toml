@@ -14,7 +14,7 @@ winresource = "0.1"
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4", "mp3"] }
 hd-mock = { path = "../tools/hd-mock" }
 # test-util: the limit tests run on a paused clock (core/tests/limit_wake.rs).
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util", "net", "io-util"] }
 # The unpacking tests write 7z archives no archiver makes: locked ones, and names that leave the folder.
 sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "aes256"] }
 

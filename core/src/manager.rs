@@ -1366,7 +1366,8 @@ impl Manager {
 
     /// Delete Files for Good (the desktop apps' Delete alert, 2026-12-04): removes these downloads and erases their
     /// files (the finished file, or the `.hdpart` and a stream's pieces), never through any Trash, and leaves nothing
-    /// for Undo. Returns the files that couldn't be erased.
+    /// for Undo; a torrent added to share files he already had sends them to the Trash instead (Undo brings it back).
+    /// Returns the files that couldn't be erased.
     pub fn remove_for_good(&self, ids: &[u64]) -> Vec<PathBuf> {
         self.remove_with(ids, Files::Erase)
     }
@@ -1382,7 +1383,7 @@ impl Manager {
         };
         let mut kept = Vec::new();
         let mut undo = Vec::new();
-        let app_trash = if what == Files::Erase { None } else { self.app_trash() };
+        let app_trash = self.app_trash();
         for r in removed.iter().filter_map(|s| s.running.as_ref()) {
             r.control.pause();
         }
@@ -1419,7 +1420,9 @@ impl Manager {
                 }
                 _ => Vec::new(),
             };
-            if what == Files::Erase {
+            // Files that were his before a torrent was added to share them go to the Trash, as on Restart.
+            let his = entry.torrent.as_ref().is_some_and(|t| t.theirs);
+            if what == Files::Erase && !his {
                 let _ = std::fs::remove_file(self.state_file(entry.id));
                 kept.extend(files.into_iter().filter(|f| if f.is_dir() { std::fs::remove_dir_all(f).is_err() } else { std::fs::remove_file(f).is_err() }));
                 continue;

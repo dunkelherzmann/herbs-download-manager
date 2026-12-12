@@ -61,8 +61,8 @@ pub struct TorrentView {
     pub files: Vec<TorrentFile>,
     pub pieces_have: u32,
     pub pieces: u32,
-    /// Which parts of the torrent it has, in order, for the Download window's bar (`torrent::piece_map`); empty
-    /// while it isn't in the engine.
+    /// Which parts of the torrent it has, in order, for the Download window's bar (`torrent::piece_map`); every part
+    /// once it's finished, and empty while an unfinished one isn't in the engine.
     pub piece_map: Vec<bool>,
     /// Bytes sent to others over every run.
     pub uploaded: u64,
@@ -112,9 +112,31 @@ pub(super) fn magnet_part(url: &str, key: &str) -> Option<String> {
     let u = reqwest::Url::parse(url).ok().filter(|u| u.scheme() == "magnet")?;
     let found = u.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned())?;
     match key {
-        "xt" => found.strip_prefix("urn:btih:").map(|h| h.to_ascii_lowercase()),
+        "xt" => found.strip_prefix("urn:btih:").map(|h| base32_to_hex(h).unwrap_or_else(|| h.to_ascii_lowercase())),
         _ => Some(found),
     }
+}
+
+/// An info hash in base32 (32 characters, as some magnet links give it) in hex, as the list compares hashes.
+fn base32_to_hex(hash: &str) -> Option<String> {
+    if hash.len() != 32 {
+        return None;
+    }
+    let (mut bits, mut have, mut hex) = (0u64, 0u32, String::with_capacity(40));
+    for c in hash.bytes() {
+        let v = match c.to_ascii_uppercase() {
+            c @ b'A'..=b'Z' => c - b'A',
+            c @ b'2'..=b'7' => c - b'2' + 26,
+            _ => return None,
+        };
+        bits = (bits << 5) | u64::from(v);
+        have += 5;
+        if have >= 8 {
+            have -= 8;
+            hex.push_str(&format!("{:02x}", (bits >> have) & 0xff));
+        }
+    }
+    Some(hex)
 }
 
 /// Where the engine is given a torrent's files: its own folder when it has one, else the download's folder.
@@ -358,19 +380,24 @@ impl Manager {
                 let _ = std::fs::write(self.torrent_file(id), &details.torrent);
                 self.inner.torrents.details.lock().unwrap().insert(details.hash.clone(), details.clone());
                 let into = into_of(&details, &entry.folder, entry.dest.as_deref().filter(|_| te.existing));
-                let chosen = te.chosen.clone().unwrap_or_else(|| all(&details));
-                let size: u64 = details.files.iter().filter(|f| chosen.contains(&f.index)).map(|f| f.size).sum();
                 te.hash = Some(details.hash.clone());
-                {
+                // Only what the run owns is written back: files chosen while it waited for the details hold.
+                let chosen = {
                     let mut slots = self.inner.slots.lock().unwrap();
-                    if let Some(slot) = slots.iter_mut().find(|s| s.entry.id == id) {
+                    let now = slots.iter_mut().find(|s| s.entry.id == id).map(|slot| {
                         let e = &mut slot.entry;
+                        let t = e.torrent.get_or_insert_with(Default::default);
+                        t.hash = te.hash.clone();
+                        te.chosen = t.chosen.clone();
+                        let chosen = te.chosen.clone().unwrap_or_else(|| all(&details));
                         e.name = Some(details.name.clone());
                         e.dest = Some(dest_of(&details, &into));
-                        e.size = Some(size);
-                        e.torrent = Some(te.clone());
-                    }
-                }
+                        e.size = Some(details.files.iter().filter(|f| chosen.contains(&f.index)).map(|f| f.size).sum());
+                        chosen
+                    });
+                    now.unwrap_or_else(|| te.chosen.clone().unwrap_or_else(|| all(&details)))
+                };
+                let size: u64 = details.files.iter().filter(|f| chosen.contains(&f.index)).map(|f| f.size).sum();
                 running.progress.size.store(size, Ordering::SeqCst);
                 *running.progress.name.lock().unwrap() = Some(details.name.clone());
                 let adding = if te.existing { Adding::Existing } else { Adding::New };
@@ -379,10 +406,34 @@ impl Manager {
                     Err(e) => return Outcome::Failed(e),
                 };
                 te.existing = true;
-                self.edit_entry(id, |e| e.torrent = Some(te.clone()));
+                self.edit_entry(id, |e| {
+                    if let Some(t) = e.torrent.as_mut() {
+                        t.existing = true;
+                    }
+                });
                 let run = Run { torrent: torrent.clone(), base: te.uploaded, last: None, sharing: false };
                 self.inner.torrents.runs.lock().unwrap().insert(id, run);
-                torrent
+                // Files chosen while the engine added it reached only the list: they're given to the engine now.
+                let later = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).and_then(|s| s.entry.torrent.as_ref()?.chosen.clone());
+                match later.filter(|c| *c != chosen) {
+                    Some(later) => {
+                        // The one in the engine now: a choice just after the insert can have put a new one in place.
+                        let mut t = self.inner.torrents.runs.lock().unwrap().get(&id).map_or_else(|| torrent.clone(), |r| r.torrent.clone());
+                        match engine.choose(&mut t, &later).await {
+                            Ok(_) => {
+                                if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+                                    run.torrent = t.clone();
+                                }
+                                t
+                            }
+                            Err(e) => {
+                                self.drop_torrent(id, false).await;
+                                return Outcome::Failed(e);
+                            }
+                        }
+                    }
+                    None => torrent,
+                }
             }
         };
         loop {
@@ -415,6 +466,11 @@ impl Manager {
                     let out = crate::transfer::stop_outcome(&stop).unwrap_or(Outcome::Paused);
                     match out {
                         Outcome::Paused => {
+                            // The torrent in the engine now: a file choice or a limit during the sleep can have put
+                            // a new one in place of the one read before it.
+                            if let Some(now) = self.inner.torrents.runs.lock().unwrap().get(&id).map(|r| r.torrent.clone()) {
+                                torrent = now;
+                            }
                             let _ = engine.pause(&torrent).await;
                             self.record_uploaded(id);
                         }
@@ -701,7 +757,11 @@ impl Manager {
             files,
             pieces_have: status.as_ref().map_or(if finished { details.pieces } else { 0 }, |s| s.pieces_have),
             pieces: details.pieces,
-            piece_map: status.as_ref().map(|s| s.piece_map.clone()).unwrap_or_default(),
+            piece_map: match &status {
+                Some(s) => s.piece_map.clone(),
+                None if finished => crate::torrent::piece_map(details.pieces as usize, crate::torrent::MAP_PARTS, |_| true),
+                None => Vec::new(),
+            },
             uploaded,
             ratio: if size > 0 { uploaded as f64 / size as f64 } else { 0.0 },
             line: status.as_ref().map(crate::torrent::status_line).unwrap_or_default(),
@@ -797,5 +857,11 @@ mod tests {
             Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72")
         );
         assert_eq!(magnet_part("magnet:?xt=urn:btih:aa&dn=TEST%20torrent", "dn").as_deref(), Some("TEST torrent"));
+        // A base32 hash (32 characters) is the same torrent as its hex one.
+        assert_eq!(
+            magnet_part("magnet:?xt=urn:btih:ZQ22WKIHGSBMC3SVYPJ5CPXCBYFR2PTS&dn=TEST%20torrent", "xt").as_deref(),
+            Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72")
+        );
+        assert_eq!(magnet_part("magnet:?xt=urn:btih:zq22wkihgsbmc3svypj5cpxcbyfr2pts", "xt").as_deref(), Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72"));
     }
 }

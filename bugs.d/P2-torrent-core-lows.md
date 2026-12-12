@@ -1,0 +1,2 @@
+- [ ] **Android: `http::tests::reconnecting_names_the_proxy_without_its_sign_in` fails on the phone** (*found in testing* 2026-12-12, P2's `android/scripts/test-core.sh` on the Pixel; the test is unchanged on main). It expects "Reconnecting through the system's proxy…" for the system proxy, but on Android `reconnecting_text` gives `connections.reconnectPhone` (Part III §9.2). Fix: expect that key's text when `cfg!(target_os = "android")`.
+  - [ ] Android

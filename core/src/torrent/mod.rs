@@ -228,7 +228,19 @@ pub struct Torrent {
     limit: Option<u64>,
     /// Held by Pause. Ours, not librqbit's flag: a Pause as its check ends finds it Paused, which librqbit refuses
     /// without noting the Pause, and the start that Resume left waiting would undo it.
-    hold: Arc<std::sync::atomic::AtomicBool>,
+    hold: Arc<tokio::sync::watch::Sender<bool>>,
+}
+
+impl Torrent {
+    /// Tests: whether a start Resume left waiting for its check is still waiting.
+    #[doc(hidden)]
+    pub fn waiting_to_start(&self) -> bool {
+        self.hold.receiver_count() > 0
+    }
+
+    fn held(&self) -> bool {
+        *self.hold.borrow()
+    }
 }
 
 /// A limit as librqbit takes it: none for nothing or 0, at most what a u32 holds.
@@ -491,7 +503,7 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(paused.into()) })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(tokio::sync::watch::Sender::new(paused)) })
     }
 
     /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
@@ -533,7 +545,7 @@ impl Engine {
     /// was, with the peers it had.
     async fn check_again(&self, torrent: &mut Torrent, chosen: &[usize]) -> Result<(), String> {
         // Ours too: a Pause as its check ended left librqbit's flag cleared (Engine::pause).
-        let paused = torrent.hold.load(std::sync::atomic::Ordering::SeqCst) || torrent.handle.is_paused();
+        let paused = torrent.held() || torrent.handle.is_paused();
         self.add_again(torrent, chosen, paused).await
     }
 
@@ -562,7 +574,7 @@ impl Engine {
     }
 
     pub async fn pause(&self, torrent: &Torrent) -> Result<(), String> {
-        torrent.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        torrent.hold.send_replace(true);
         let paused = || torrent.handle.is_paused() || matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused);
         if paused() {
             return Ok(());
@@ -576,7 +588,7 @@ impl Engine {
 
     /// True when it was checked again: added anew, its count of what it sent starts again from nothing (`choose`).
     pub async fn resume(&self, torrent: &mut Torrent) -> Result<bool, String> {
-        let free = || torrent.hold.store(false, std::sync::atomic::Ordering::SeqCst);
+        let free = || torrent.hold.send_replace(false);
         match torrent.handle.stats().state {
             // One added paused (check_again) checks its pieces first, and librqbit's unpause then only marks it wanted:
             // the check would still end paused. So it's started once the check ends, unless a Pause came meanwhile.
@@ -584,13 +596,16 @@ impl Engine {
             librqbit::TorrentStatsState::Initializing { .. } => {
                 self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
                 free();
-                let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.clone());
-                let held = move || hold.load(std::sync::atomic::Ordering::SeqCst);
+                let (session, handle, mut hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.subscribe());
                 tokio::spawn(async move {
-                    if handle.wait_until_initialized().await.is_ok()
-                        && !held()
-                        && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused)
-                    {
+                    // A Pause during the check ends the wait: librqbit leaves a check it stopped in its checking state,
+                    // and its wait would poll every 100 ms until Resume or Remove.
+                    let checked = tokio::select! {
+                        r = handle.wait_until_initialized() => r.is_ok(),
+                        _ = hold.wait_for(|held| *held) => false,
+                    };
+                    let held = move || *hold.borrow();
+                    if checked && !held() && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused) {
                         let _ = session.unpause(&handle).await;
                         // A Pause that came as it started: Pause saw it still Paused and left it, so it's paused here.
                         if held() {

@@ -203,11 +203,14 @@ async fn a_pause_during_the_check_after_resume_keeps_it_paused() {
     let into = details.folder_in(&folder);
     let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
     engine.resume(&mut torrent).await.unwrap();
+    assert!(torrent.waiting_to_start(), "Resume during the check leaves its start waiting");
     engine.pause(&torrent).await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
     let s = engine.status(&torrent);
     // librqbit leaves a check stopped by Pause in its checking state: held all the same, nothing fetched.
     assert!(s.state != State::Running && s.have == 0, "paused during its check, it stays held: {s:?}");
+    // bugs.md "a torrent paused during its check keeps a task polling": the start Resume left waiting ends on Pause.
+    assert!(!torrent.waiting_to_start(), "Pause left Resume's start waiting on the check");
     engine.resume(&mut torrent).await.unwrap();
     wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
     engine.stop().await;
@@ -633,8 +636,116 @@ fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_
     assert!(kept.uploaded >= sent && kept.uploaded <= sent + 16_384, "sent {sent}, kept {}", kept.uploaded);
     assert!(kept.files.iter().all(|f| f.chosen && f.have == f.size), "{:?}", kept.files);
     assert!(!kept.sharing);
+    // A finished torrent out of the engine has every piece on the Download window's bar.
+    assert_eq!(kept.piece_map, vec![true; 31], "the bar of a finished torrent not running");
     m.restart(&[id]);
     assert!(trash.join("TEST torrent").join("a.bin").exists(), "his files didn't go to the Trash");
     assert!(m.quit(Duration::from_secs(5)));
     rt.block_on(leech.stop());
+}
+
+/// A list in a fresh folder that already holds the fixture's files, as his own, and its `.torrent` file.
+fn his_files(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = scratch(name);
+    let folder = dir.join("Downloads");
+    for (path, len, seed) in FILES {
+        let file = folder.join("TEST torrent").join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content(len, seed)).unwrap();
+    }
+    std::fs::write(dir.join("TEST.torrent"), torrent_file()).unwrap();
+    let trash = dir.join("Trash");
+    std::fs::create_dir_all(&trash).unwrap();
+    (dir, folder, trash)
+}
+
+/// bugs.md "Delete for Good erases files that were his before the torrent was added": a torrent added to share
+/// his files sends its files to the Trash, as on Restart; other torrents' files are still erased.
+#[test]
+fn delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (dir, folder, trash) = his_files("good-his");
+    let m = list(&dir, None, AfterFinish::StopAtOnce);
+    m.use_trash_folder(&trash);
+    let details = m.torrent_details(dir.join("TEST.torrent").to_str().unwrap()).unwrap();
+    let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: false, existing: true });
+    assert!(m.torrent(id).unwrap().piece_map.is_empty(), "an unfinished torrent out of the engine has no bar");
+    m.resume(&[id]);
+    wait_row(&m, id, "the check of his files", |r| r.status == Status::Finished);
+    let kept = m.remove_for_good(&[id]);
+    assert!(kept.is_empty(), "left behind: {kept:?}");
+    assert!(!folder.join("TEST torrent").exists(), "his files stayed in the folder");
+    assert_file(&trash.join("TEST torrent"), "a.bin", 300_000, 7);
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// A peer at a new address that passes everything on to `to` once `gate` is open, holding each connection until then.
+async fn gated(to: SocketAddr, gate: tokio::sync::watch::Receiver<bool>) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let at = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut inbound, _)) = listener.accept().await {
+            let mut gate = gate.clone();
+            tokio::spawn(async move {
+                let _ = gate.wait_for(|open| *open).await;
+                if let Ok(mut outbound) = tokio::net::TcpStream::connect(to).await {
+                    let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                }
+            });
+        }
+    });
+    at
+}
+
+/// bugs.md "files chosen while a magnet link waits for its details are forgotten": the run writes back only what it
+/// owns, so a choice made while it asked a peer for the details holds.
+#[test]
+fn files_chosen_while_a_magnet_link_waits_for_its_details_are_kept() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (seed, _shared, seeding) = rt.block_on(seeder("waits"));
+    // The peer answers only once the gate opens: until then the run waits for the details.
+    let (open, gate) = tokio::sync::watch::channel(false);
+    let at = rt.block_on(gated(seeding, gate));
+    let dir = scratch("waits");
+    let folder = dir.join("Downloads");
+    let m = list(&dir, None, AfterFinish::StopAtOnce);
+    let id = add(&m, &format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}"), &folder);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(m.torrent(id).is_none(), "its details came through a closed gate");
+    m.choose_torrent_files(id, &[2]).unwrap();
+    open.send_replace(true);
+    let done = wait_row(&m, id, "c.txt alone", |r| r.status == Status::Finished);
+    assert_eq!(done.downloaded, 5_000, "the files chosen while it waited were forgotten");
+    assert!(!folder.join("TEST torrent/a.bin").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
+}
+
+/// bugs.md "Pause right after a file choice can pause the old torrent": a change that adds it to the engine anew (its
+/// own limit here, as a file choice can) and a Pause at once pause the torrent now in the engine.
+#[test]
+fn a_pause_right_after_it_is_added_anew_pauses_the_new_torrent() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _turn = rt.block_on(TURN.lock());
+    let (seed, _shared, at) = rt.block_on(seeder("anew-pause"));
+    let dir = scratch("anew-pause");
+    let folder = dir.join("Downloads");
+    let m = list(&dir, Some(60_000), AfterFinish::StopAtOnce);
+    let id = add(&m, &format!("magnet:?xt=urn:btih:{HASH}&x.pe={at}"), &folder);
+    wait_row(&m, id, "some of it", |r| r.downloaded > 0 && r.status == Status::Downloading);
+    let have = |m: &Manager| m.torrent(id).map_or(0, |v| v.files.iter().map(|f| f.have).sum::<u64>());
+    for limit in [50_000, 40_000, 30_000] {
+        m.set_speed_limit(id, Some(limit));
+        m.pause(&[id]);
+        wait_row(&m, id, "the pause", |r| r.status == Status::Paused);
+        let paused = have(&m);
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(have(&m) <= paused + 16_384, "it went on while paused: {paused} then {}", have(&m));
+        m.resume(&[id]);
+        wait_row(&m, id, "the resume", |r| r.status == Status::Downloading);
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+    rt.block_on(seed.stop());
 }

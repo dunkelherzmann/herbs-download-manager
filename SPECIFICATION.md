@@ -965,8 +965,9 @@ desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android
   places; Pause keeps it in the engine, and Resume checks the pieces on the disk first and carries on from them, as
   after the app quit (its `.torrent` file is kept with the download's state, so it's added again without asking
   anyone). The same
-  torrent added again is the one already listed. Restart deletes its files and downloads it anew; Delete takes it out
-  of the engine before its folder (or its one file) goes to the Trash. Once it has its chosen files it's Finished, and
+  torrent added again is the one already listed, its magnet link's hash in hex or base32. Restart deletes its files and
+  downloads it anew; Delete takes it out of the engine before its folder (or its one file) goes to the Trash. Files he
+  had before a torrent was added to share them go to the Trash on Restart and on Delete for Good, never erased. Once it has its chosen files it's Finished, and
   while S25 lets it share the row says "Sharing · ↑ 180 KB/s"; once it stopped, "Finished · shared 1.0×" when it sent
   anything. What it sent counts over every run. Files chosen or unchosen later apply at once; a finished torrent given
   another file downloads it at once. A file that another program put where a file not chosen goes is checked piece by
