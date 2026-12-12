@@ -249,6 +249,16 @@ fn a_download_is_used_only_with_our_signature_on_that_very_file() {
     m.server.change(&signature, sign(test_key(), &data, name).into_bytes());
     refused(&url, &ours, Failure::BadSignature, "a swapped file with matching SHA-256");
 
+    // A good file whose name is taken by a folder: it can't get its name, and its .part goes too.
+    let url = publish(&m, "v0.2.40", &[(name, &data)], true, &[(name, sha256(&data))]);
+    let release = update::block_on(async { update::parse_release(&hd_core::http::client().get(&url).send().await.unwrap().text().await.unwrap()).unwrap() });
+    let folder = scratch("taken");
+    std::fs::create_dir_all(folder.join(name).join("in the way")).unwrap();
+    let got = update::block_on(update::download(&hd_core::http::client(), &release, name, &folder, &ours, Arc::new(Progress::default())));
+    assert!(matches!(got, Err(Failure::Other(_))), "{got:?}");
+    assert_eq!(files_in(&folder), 1, "only the folder that was in the way");
+    let _ = std::fs::remove_dir_all(folder);
+
     // A release from before files were signed, though both its SHA-256 values are right.
     let url = publish_as(&m, "v0.2.40", &[(name, &data)], true, &[(name, sha256(&data))], false);
     refused(&url, &ours, Failure::NoSignature, "an unsigned release");

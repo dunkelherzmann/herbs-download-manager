@@ -302,7 +302,11 @@ pub async fn download(
     match checked {
         Ok(()) => {
             let file = folder.join(name);
-            std::fs::rename(&part, &file).map_err(|e| Failure::Other(e.to_string()))?;
+            // Checked, but not under its name: it goes too, like every other failure's.
+            std::fs::rename(&part, &file).map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                Failure::Other(e.to_string())
+            })?;
             Ok(file)
         }
         Err(e) => {

@@ -98,6 +98,9 @@ test("release.sh checks the key before it builds, signs what it publishes, and t
     assert.ok(signing > text.indexOf("gh run download") && signing > text.indexOf("shasum -a 256 $ASSETS"));
     assert.ok(signing < text.indexOf("gh release create"));
     assert.match(text, /^SIGNATURES="\$\(for f in \$ASSETS SHA256SUMS\.txt; do printf '%s\.minisig ' "\$f"; done\)"$/m);
+    // The runner's files are signed here, so its run is found by a name nobody can guess, the first of that name.
+    assert.match(text, /^REQUEST="\$VERSION-\$\(date \+%Y%m%d-%H%M%S\)-\$\(od -An -N8 -tx1 \/dev\/urandom \| tr -d ' \\n'\)"$/m);
+    assert.match(text, /select\(\.displayTitle == \\"Windows release \$REQUEST\\"\) \| \.databaseId" \| tail -1\)"/);
     // The secret key is named nowhere outside comments, so no command of release.sh can send it anywhere.
     const code = text.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
     assert.ok(!/update-signing|HDM_UPDATE_KEY/.test(code));

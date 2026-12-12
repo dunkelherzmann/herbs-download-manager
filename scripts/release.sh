@@ -87,13 +87,15 @@ LIN_HOME="$(mc-exec "$LINUX_MACHINE" 'echo $HOME')"
 mc-exec "$LINUX_MACHINE" "set -e; cd ~/Projects/herbs-download-manager && git fetch -q origin && rm -rf ~/Projects/wt-hdm-release && git worktree prune && git worktree add -q --detach ~/Projects/wt-hdm-release $COMMIT && cd ~/Projects/wt-hdm-release && sh app/scripts/build-linux.sh --bundle ~/$LIN && sh scripts/version-check.sh $VERSION app/packaging/linux/.build/build/files/bin/herbs-download-manager app/packaging/linux/.build/build/files/bin/hdm && sh app/scripts/build-linux.sh --portable ~/$LINPORT && cd ~/Projects/herbs-download-manager && git worktree remove --force ~/Projects/wt-hdm-release" >"$LOGS/linux.log" 2>&1 &
 LINUX=$!
 # The workflow runs from the branch's copy of it and checks out COMMIT; the run is found by the name it's given.
-REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)"
+# The name ends in random letters nobody can guess before the run exists, and the oldest run of that name is taken:
+# the files it gives are signed here, so no other run may pass for it.
+REQUEST="$VERSION-$(date +%Y%m%d-%H%M%S)-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 windows_release() {
     gh workflow run release-windows.yml --repo "$REPO" --ref "${REF#origin/}" -f commit="$COMMIT" -f request="$REQUEST" || return 1
     run=""
     for _ in $(seq 60); do
         run="$(gh run list --repo "$REPO" --workflow release-windows.yml --event workflow_dispatch --limit 20 \
-            --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"Windows release $REQUEST\") | .databaseId" | head -1)"
+            --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"Windows release $REQUEST\") | .databaseId" | tail -1)"
         [ -n "$run" ] && break
         sleep 5
     done
