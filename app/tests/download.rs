@@ -322,3 +322,22 @@ fn custom_left_empty_goes_back_to_the_downloads_proxy() {
     assert!(h.query_by_label(&text("connections.proxy.address")).is_none(), "the field went with Custom");
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, &text("connections.proxy")).accesskit_node().value().as_deref(), Some(text("connections.proxy.system").as_str()));
 }
+
+/// The Mirrors tab's State column shows "Different file" whole in each language, on each system's font: Linux's and
+/// Windows' cut the Spanish "Archivo distinto" short (bugs.md, 2026-12-11).
+#[test]
+fn a_mirror_state_shows_whole_in_each_language() {
+    for language in [None, Some("es")] {
+        hd_core::language::set_for_this_thread(language);
+        let fake = Fake::with(sample());
+        let h = alone(&fake, 1, Tab::Mirrors, Theme::Light);
+        let state = hd_core::transfer::SourceStatus::DifferentFile.text();
+        let font = egui::TextStyle::Body.resolve(&h.ctx.global_style());
+        let whole = h.ctx.fonts_mut(|f| f.layout_no_wrap(state.clone(), font, egui::Color32::WHITE).size().x);
+        let node = h.get_by_label(&state);
+        let rect = node.accesskit_node().bounding_box().expect("the state has a place");
+        let shown = (rect.width() / f64::from(h.ctx.pixels_per_point())) as f32;
+        assert!(shown >= whole - 0.5, "{state:?} is cut short: {shown:.1} pt of {whole:.1}");
+    }
+    hd_core::language::set_for_this_thread(None);
+}

@@ -1256,7 +1256,7 @@ impl SettingsWindow {
                 if rows == 0 {
                     let empty = if only { w.empty_only } else { w.empty_all };
                     let area = ui.available_rect_before_wrap();
-                    let width = (area.width() - 40.0).min(240.0);
+                    let width = area.width() - 24.0;
                     let text = RichText::new(empty).color(p.secondary);
                     let height = egui::WidgetText::from(text.clone())
                         .into_galley(ui, Some(egui::TextWrapMode::Wrap), width, egui::TextStyle::Body)
