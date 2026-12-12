@@ -1,5 +1,5 @@
-- [ ] 2026-12-12: **Under a speed limit, auto speed-up keeps adding connections.** *Found in testing* (W4's live check of #437, a test copy of 0.2.2048 on the Mac, `speed_limit` 100 KB/s, a real 1 GB file from proof.ovh.net). Counted with `lsof` on the test copy's pid: it opened 4 connections, then added one about every minute and kept it, reaching 8 after about 6 minutes, while the download's speed stayed at the limit (readings from 44 to 180 KB/s, three seconds apart). Under a limit an added connection can't raise the speed by 10% (Part I §8), so it should close the 5th and stop adding. Most likely the noise of the speed under a limit reads as a 10% gain; the measure should be checked against the limit. One added 8th connection lived 6 s (03:46:19 to 03:46:25), which fits #437's fix, but the Connections tab wasn't read (Master Control on the Mac had lost its Accessibility permission), so #437 still has no live proof.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] 2026-12-12: **Under a speed limit, auto speed-up keeps adding connections.** *Found in testing* (W4's live check of #437, a test copy of 0.2.2048 on the Mac, `speed_limit` 100 KB/s, a real 1 GB file from proof.ovh.net). Counted with `lsof` on the test copy's pid: it opened 4 connections, then added one about every minute and kept it, reaching 8 after about 6 minutes, while the download's speed stayed at the limit (readings from 44 to 180 KB/s, three seconds apart). Under a limit an added connection can't raise the speed by 10% (Part I §8), so it should close the 5th and stop adding. Most likely the noise of the speed under a limit reads as a 10% gain; the measure should be checked against the limit. One added 8th connection lived 6 s (03:46:19 to 03:46:25), which fits #437's fix, but the Connections tab wasn't read (Master Control on the Mac had lost its Accessibility permission), so #437 still has no live proof.
+  - [x] Mac (#444)
+  - [x] Linux (#444)
+  - [x] Windows (#444)
+  - [x] Android (#444)
