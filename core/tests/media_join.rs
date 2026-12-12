@@ -528,7 +528,8 @@ fn sound_alone_is_named_for_what_was_written() {
     let dest = Path::new("/x/Song.aac");
     assert_eq!(named_for(dest, &Written::Aac), Path::new("/x/Song.aac"));
     assert_eq!(named_for(dest, &Written::Mp3), Path::new("/x/Song.mp3"));
-    assert_eq!(named_for(dest, &Written::Mp4), Path::new("/x/Song.m4a"), "AAC ADTS can't hold stays MP4");
+    assert_eq!(named_for(dest, &Written::SoundMp4), Path::new("/x/Song.m4a"), "AAC ADTS can't hold stays MP4");
+    assert_eq!(named_for(dest, &Written::Mp4), Path::new("/x/Song.aac"), "a video is never renamed .m4a");
     assert_eq!(named_for(Path::new("/x/Clip.mp4"), &Written::Mp4), Path::new("/x/Clip.mp4"));
     assert_eq!(hd_core::media::sound_only_name("Rain.mp4"), "Rain.aac");
     assert_eq!(hd_core::media::sound_only_name("Rain.M4A"), "Rain.aac");
@@ -547,7 +548,7 @@ fn sound_kept_in_mp4_for_an_mp3() {
     add_playlist(&mut joiner, &Url::from_file_path(fixtures().join("h264-ts/index.m3u8")).unwrap());
     let m4a = dir.join("sound.m4a");
     let written = joiner.finish(&m4a).unwrap();
-    sound_same_as_ffmpeg("h264-ts", "index.m3u8", &m4a, written, Written::Mp4, false);
+    sound_same_as_ffmpeg("h264-ts", "index.m3u8", &m4a, written, Written::SoundMp4, false);
     let bytes = std::fs::read(&m4a).unwrap();
     assert_eq!(hd_core::media::mp4::boxes(&bytes).first().map(|(k, _)| *k), Some(*b"ftyp"), "an MP4");
 }

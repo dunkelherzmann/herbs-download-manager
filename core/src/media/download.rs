@@ -956,6 +956,18 @@ mod tests {
     }
 
     #[test]
+    fn the_sound_joined_for_an_mp3_is_not_counted_as_a_piece() {
+        let parts = std::env::temp_dir().join(format!("hd-count-parts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&parts);
+        std::fs::create_dir_all(parts.join("tracks")).unwrap();
+        for (name, len) in [("0-0", 3), ("0-1", 4), ("sound.m4a", 100), ("sound.mp3", 200), ("0-2.tmp", 9), ("spool", 7)] {
+            std::fs::write(parts.join(name), vec![0u8; len]).unwrap();
+        }
+        assert_eq!(count_parts(&parts), (2, 7), "only the pieces");
+        let _ = std::fs::remove_dir_all(&parts);
+    }
+
+    #[test]
     fn stream_links_and_their_names() {
         assert!(is_stream_link("https://cdn.example.com/v/Big%20Trip/master.m3u8?token=1"));
         assert!(!is_stream_link("https://cdn.example.com/v/clip.mp4"));

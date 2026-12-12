@@ -42,3 +42,7 @@ printf '0123456789abcdef' > aes/key.bin
 printf 'key.bin\n%s/aes/key.bin\n00000000000000000000000000000001\n' "$PWD" > aes.keyinfo
 ffmpeg $Q $SRC $V264 $AAC $HLS -hls_key_info_file aes.keyinfo -hls_segment_filename aes/s%d.ts aes/index.m3u8
 rm aes.keyinfo
+# Dolby sound alone, as Apple's bipbop example offers beside AAC: 5.1 AC-3 in MP4 segments (sample entry `ac-3`).
+rm -rf ac3-fmp4 && mkdir ac3-fmp4
+ffmpeg $Q -f lavfi -i sine=frequency=440:sample_rate=48000 -t 4 -ac 6 -c:a ac3 -b:a 96k $HLS -hls_segment_type fmp4 \
+    -hls_fmp4_init_filename init.mp4 -hls_segment_filename ac3-fmp4/s%d.m4s ac3-fmp4/index.m3u8
