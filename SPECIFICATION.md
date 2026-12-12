@@ -877,12 +877,15 @@ A stream is named after its page ("<title>.mp4"), whatever its address; a file a
   for up to 15 seconds (1.5 seconds more once a playlist turns up). It notes what
   the page and its frames fetch or play, and the scan checks that with the frame as referer, so the row gives way to
   the stream the player would have played. A page with nothing on it even then stays as an unchecked row saying "Web
-  page: no files found". A server's folder listing ("Index of /…", Python's "Directory listing for /…",
+  page: no files found"; one whose only streams were left out as protected (DRM) says "This stream is protected
+  (DRM): it can't be saved" instead, and nothing gets round the protection. A server's folder listing ("Index of /…", Python's "Directory listing for /…",
   IIS's "[To Parent Directory]") gives every file in it, whatever its type or size, and its subfolders' files, three
   levels down and at most 40 folders. On any page, archives split in parts (`.001`, `.7z.002`, `.r00`, `.z01`),
   subtitles, e-books and model files count as files, and checksum, recovery and info files (`.sfv`, `.md5`, `.par2`,
   `.nfo`, `.srt`) are kept however small. `hdm scan PAGE [--json] [--add]`, the MCP tool `scan_page` and the extension's
-  **Find Files on This Page** do the same. A link that is itself a file or a stream (a playlist, even one whose
+  **Find Files on This Page** do the same: hdm and MCP through the app, which lends the core its pages out of sight
+  at launch, so a YouTube link is its video and a page's player is run (the extension has already watched the page
+  play). A link that is itself a file or a stream (a playlist, even one whose
   address names no type) is listed as that one item.
   - **From the browser:** the extension's list looks through the page as soon as it opens (and in the side panel,
     whenever its tab shows another page), so nothing has to be played first; **Find Files on This Page** looks again.
@@ -1580,12 +1583,12 @@ Linux Flatpak (`flatpak run --command=hdm org.herbsdownloadmanager.app`).
 | Command | What it does |
 |---|---|
 | `hdm list [--filter all\|downloading\|paused\|finished\|unfinished] [--search TEXT] [--json]` | id, status, size, name and description; `--json` gives every field |
-| `hdm add LINK… [--folder FOLDER] [--queue] [--quality Q] [--sound LANGUAGE] [--sound-only] [--mp3] [--subtitles LANGUAGE|all|none] [--from H:MM:SS] [--to H:MM:SS]` | adds http and https links through the add flow (§5): links to one file become one download with mirrors; a name already in use is kept under a new name, never replaced. Starts them, or with `--queue` leaves them waiting. The folder is S1 unless given. For a stream, `--quality` (`highest`, or lines such as `1080`) and `--sound` (a language code such as `de`) choose instead of S13 and S14, `--subtitles` keeps a language's subtitles (or `all`, or `none`) instead of S15, `--sound-only` saves just its audio (§15; a link that isn't a stream is refused), `--mp3` saves just its sound as an MP3 (Part I), and `--from`/`--to` download only a section of it (§15); the MCP tool `add_downloads` takes `quality`, `sound`, `subtitles`, `sound_only`, `from` and `to` the same way |
+| `hdm add LINK… [--folder FOLDER] [--queue] [--quality Q] [--sound LANGUAGE] [--sound-only] [--mp3] [--subtitles LANGUAGE|all|none] [--from H:MM:SS] [--to H:MM:SS]` | adds http and https links through the add flow (§5): links to one file become one download with mirrors; a YouTube link is its video, fed through the app's page out of sight as in Add Links (§15), never its watch page; a name already in use is kept under a new name, never replaced. Starts them, or with `--queue` leaves them waiting. The folder is S1 unless given. For a stream, `--quality` (`highest`, or lines such as `1080`) and `--sound` (a language code such as `de`) choose instead of S13 and S14, `--subtitles` keeps a language's subtitles (or `all`, or `none`) instead of S15, `--sound-only` saves just its audio (§15; a link that isn't a stream is refused), `--mp3` saves just its sound as an MP3 (Part I), and `--from`/`--to` download only a section of it (§15); the MCP tool `add_downloads` takes `quality`, `sound`, `subtitles`, `sound_only`, `from` and `to` the same way |
 | `hdm pause ID…` · `hdm resume ID…` | as Pause and Resume |
 | `hdm remove ID… [--delete-files]` | takes downloads off the list; with `--delete-files` their files go to the Trash (Recycle Bin) |
 | `hdm note ID TEXT…` | sets the description (§4.1); empty text removes it |
 | `hdm export [ID…]` | prints those downloads (all without IDs) as a tree of names with their links and mirrors (§5.8) |
-| `hdm scan PAGE [--json] [--add]` | lists a web page's files and media (kind, size, name, then the link; `--json` gives every field), as the page's scan in Part I; `--add` puts them all in the queue |
+| `hdm scan PAGE [--json] [--add]` | lists a web page's files and media (kind, size, name, then the link; `--json` gives every field), as the page's scan in Part I, its player run out of sight too (a YouTube link gives its video); a page whose only streams are protected says "This stream is protected (DRM): it can't be saved"; `--add` puts them all in the queue |
 | `hdm language list` · `hdm language export [FILE]` · `hdm language import FILE` | the languages the app has (code, name, built-in or imported, texts translated of English's); the whole English file, to translate (to standard output without `FILE`); a translated file added as a language after the checks of Part I, with the same message as Settings. These work on the data folder and need no running app |
 | `hdm mcp` | an MCP server on standard input and output with the same commands as tools: `list_downloads`, `export_links`, `add_downloads`, `pause_downloads`, `resume_downloads`, `remove_downloads` (marked destructive), `scan_page` and `set_note` |
 
@@ -1792,7 +1795,7 @@ page's player finds nothing more and a YouTube link says its page didn't play it
 data folder of its own, removed when it closes, and a page's player has its network watched as well as its scripts,
 so a frame whose messages don't arrive is still seen; where the WebView2 runtime is missing it is the same as Linux
 without WebKitGTK. Vimeo's player gives WebView2 only a DRM-protected stream (Widevine and PlayReady), which page scans
-leave out (§15), so on Windows a Vimeo page out of sight finds no files.
+leave out (§15), so on Windows a Vimeo page out of sight says its stream is protected (DRM).
 
 **The extension's list** (its toolbar button, §13):
 
