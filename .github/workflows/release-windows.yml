@@ -2,7 +2,7 @@
 # releases, waits, and takes its files; the Mac, Linux and extension files still come from release.sh.
 #   Herbs-Download-Manager-<version>-Windows-Setup.exe   the installer (Inno Setup), not code-signed
 #   install-windows.ps1                                  installs it as administrator without SmartScreen's warning
-# It only builds: nothing here publishes. A release's files go to GitHub from the Mac alone, each with its minisign
+# It only builds: nothing here publishes. A release's files go to GitHub from the Mac alone, each with its
 # signature (release.sh; the key is on the Mac only), and the app takes no update without one, so a file attached
 # from here would make a release the app refuses (tests/release/release-publish-signed.test.mjs).
 name: Windows release
