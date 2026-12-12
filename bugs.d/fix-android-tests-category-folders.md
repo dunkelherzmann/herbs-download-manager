@@ -1,2 +1,0 @@
-- [x] 2026-12-12: **Android: 11 tests red on main after #430 (BrowseTest ×6, UnpackTest ×5).** *Found by main-android's run at 2a92269.* #430 turns Auto-categorize (S31) on at the app's first start, the approved default, so a finished file moves into its category's folder (Videos, Archives, Music) inside the downloads folder; the tests still read it at the folder's top, and the MP3 test read the row's path before the move. The tests now wait for each file in its category's folder (`Base.sorted`; UnpackTest's archives and their folders under Archives).
-  - [x] Android
