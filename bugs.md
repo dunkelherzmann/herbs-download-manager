@@ -969,20 +969,20 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open. Board piece P1: both. Audio only takes an HLS stream's AAC over Dolby, as an MP3 does, and Dolby sound alone in MP4 pieces now fails with "Dolby (AC-3) audio", as in MPEG-TS pieces.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`. Fixed in P1: it does.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
-- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use. Fixed in P1: the joiner says when it wrote sound alone in MP4 (`Written::SoundMp4`), and only that is renamed.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-  - [ ] Android
+- [x] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open. Board piece P1: both. Audio only takes an HLS stream's AAC over Dolby, as an MP3 does, and Dolby sound alone in MP4 pieces now fails with "Dolby (AC-3) audio", as in MPEG-TS pieces.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`. Fixed in P1: it does.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use. Fixed in P1: the joiner says when it wrote sound alone in MP4 (`Written::SoundMp4`), and only that is renamed.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
 - [x] **A Spanish picture at font scale 2 draws the core's texts in English.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* ShotsTest's `es-downloads-large-light.png`, taken on the test Pixel 10, shows "Queue stopped, 1 waiting", "Waiting" and "Finished · 4.2 MB", while its `.controls.json`, written the same second, holds "Cola detenida · 1 en espera", "En espera" and "Terminada · 4,2 MB". Either the app draws a stale English frame or the capture races the language switch. Board piece AF2. Fixed in AF2: the capture raced the relaunch. The Spanish pictures now wait for "En espera" and a second for the frame. <!-- humanize: ok -->
   - [x] Android
 - [x] **The tab button reads 0 with only Downloads open.** *Found 2026-12-10 · Android (the Designer, judging B1's pictures).* Every Downloads picture shows "0" ("Tabs, 0 open"). `design/android/layout.md` (lines 49 and 143) says it reads 1 with nothing else open, and SPECIFICATION.md Part III says it counts the pages open. The two need to agree, and the app then built to match. Board piece AD1. The spec and the app were right (only pages count, so 0 on Downloads alone); `layout.md` follows them now.
