@@ -506,6 +506,20 @@ mod tests {
     }
 
     #[test]
+    fn sound_alone_leaves_out_dolby_only_when_something_else_is_offered() {
+        let base = Url::parse("https://example.com/m.m3u8").unwrap();
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8200000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,ac-3\"\nac3.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8300000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,ec-3\"\nec3.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,mp4a.40.2\"\naac.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n";
+        let p = parse(text, &base).unwrap().without_dolby();
+        assert_eq!(p.best_variant().unwrap().url.as_str(), "https://example.com/aac.m3u8", "not Dolby");
+        assert_eq!(p.sound_variant().unwrap().url.as_str(), "https://example.com/he.m3u8", "an HE-AAC sound-only variant stays");
+        let only = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,mp4a.a5\"\nac3.m3u8\n", &base).unwrap();
+        assert_eq!(only.without_dolby(), only, "Dolby alone: the playlist as it is");
+    }
+
+    #[test]
     fn a_sound_only_variant_is_found_by_its_codecs() {
         let base = Url::parse("https://example.com/m.m3u8").unwrap();
         let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nv.m3u8\n\

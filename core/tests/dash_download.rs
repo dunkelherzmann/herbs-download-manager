@@ -145,3 +145,33 @@ fn numbered_pieces_of_a_fixed_length() {
     let kinds: Vec<[u8; 4]> = hd_core::media::mp4::boxes(&bytes).into_iter().map(|(k, _)| k).collect();
     assert_eq!(kinds, [*b"ftyp", *b"moov", *b"mdat"]);
 }
+
+/// Audio only on a manifest that offers E-AC-3 above AAC: the AAC, saved as `.aac`, since Dolby can't be kept on its
+/// own (the E-AC-3's pieces aren't served: taking it would fail the download).
+#[test]
+fn sound_only_takes_aac_over_dolby() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "dash-template");
+    let manifest = std::fs::read_to_string(fixtures().join("dash-template/manifest.mpd")).unwrap();
+    let dolby = r#"<AdaptationSet id="2" contentType="audio"><Representation id="9" mimeType="audio/mp4" codecs="ec-3" bandwidth="384000" audioSamplingRate="48000"><SegmentTemplate timescale="44100" initialization="init-stream$RepresentationID$.m4s" media="chunk-stream$RepresentationID$-$Number%05d$.m4s" startNumber="1"><SegmentTimeline><S t="0" d="88200" r="2" /></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet>
+	</Period>"#;
+    s.put("/dash-template/dolby.mpd", MockFile::new(manifest.replace("</Period>", dolby).into_bytes()));
+    let dir = common::Scratch::new("dash-sound-only-dolby");
+    let m = common::unsorted(&dir);
+    let choice = Some(hd_core::media::StreamChoice { sound_only: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/dash-template/dolby.mpd"), folder: dir.join("files"), name: Some("TEST dash.mp4".into()),
+                                 connections: 4, start: true, choice, ..NewDownload::default() });
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        match m.rows().into_iter().find(|r| r.id == id).unwrap().status {
+            Status::Finished => break,
+            Status::Failed(e) => panic!("failed: {e}"),
+            _ => assert!(Instant::now() < until, "never finished"),
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row.name, "TEST dash.aac");
+    assert!(m.quit(Duration::from_secs(5)));
+}
