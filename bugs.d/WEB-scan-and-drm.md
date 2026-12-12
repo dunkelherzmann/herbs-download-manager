@@ -3,3 +3,7 @@
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] 2026-12-12: **Add Links' footer calls a page with nothing to save "offline".** *Found building PR #450* (W1, Linux and Windows test copies). A row that reads "Web page: no files found", or "This stream is protected (DRM): it can't be saved", counts in the footer as "1 of 2 links checked; 1 offline", though its server answered. Every `Known::Problem` row is counted as offline (`add_links.rs`). Fix: count only rows that couldn't be reached as offline, and the others as "nothing to save"; test: a scanned empty page doesn't count as offline.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
