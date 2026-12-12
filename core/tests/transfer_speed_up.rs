@@ -89,3 +89,37 @@ async fn once_the_speed_limit_is_lifted_auto_speed_up_adds_connections_again() {
     assert_eq!(lift.await.unwrap(), 4, "none added while the limit held it");
     assert!(progress.peak.load(Ordering::SeqCst) > 4, "added once it was lifted");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_limit_set_auto_speed_up_still_adds_connections() {
+    // The app always hands a download both limits (all downloads' and its own), most often with no rate set. Each
+    // connection gets 2 MiB/s from the server, so each one added makes it faster: passing through limits that hold
+    // nothing must not read as being held. 2 MiB/s, not less: a fast line makes many chunks a second to pay.
+    let server = MockServer::start().await.unwrap();
+    let data = pattern(48 * 1024 * KIB, 62);
+    let mut file = MockFile::new(data.clone());
+    file.rate = Some(2 * 1024 * KIB as u64);
+    server.put("/free.bin", file);
+    let dir = common::Scratch::new("speed-up-free");
+    let req = Request {
+        url: server.url("/free.bin"),
+        folder: dir.to_path_buf(),
+        connections: 16,
+        connections_per_server: 32,
+        retries: 5,
+        limits: vec![Arc::new(Limiter::new(None)), Arc::new(Limiter::new(None))],
+        ..Request::default()
+    };
+    let tuning = Tuning { tick: Duration::from_millis(100), speed_up_every: Some(Duration::from_millis(500)), ..Tuning::default() };
+    let progress = transfer::Progress::new();
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(60),
+        transfer::download(&hd_core::http::client(), req, tuning, progress.clone(), transfer::control()),
+    )
+    .await
+    .expect("the download should end");
+    let transfer::Outcome::Finished(path) = outcome else { panic!("expected Finished, got {outcome:?}") };
+    assert_eq!(std::fs::read(path).unwrap(), data);
+    assert!(progress.peak.load(Ordering::SeqCst) > 4, "added while each made it faster");
+    assert_ne!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_LIMITED);
+}
