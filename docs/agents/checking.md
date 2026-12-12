@@ -2,6 +2,22 @@
 
 Part of this project's agent notes (`CLAUDE.md` points here); these rules are as binding as that file.
 
+## What to run for what you changed
+
+Run the narrowest check that covers each changed path while you work (each test under `timeout 300`, testing.md);
+before the PR, `scripts/check.sh` through `check-log.py run` as `pr-land.sh` asks. From the LibreGet study, item 6.
+
+| Changed | Run |
+|---|---|
+| `core/` | `cargo test -p hd-core`; before the PR, `scripts/mutants.sh` on the changed code |
+| `app/src/` | `cargo test -p hdm-app`; a changed window: `UPDATE_SNAPSHOTS=1 cargo test -p hdm-app --test NAME`, then the Designer |
+| a `do` command or `tests/features.scenario` | `app/scripts/features.sh` (Mac) |
+| `ffi/`, or `core/` code Android calls | `cargo test -p hd-ffi`, then `android/scripts/test-core.sh` |
+| `android/` | `android/scripts/test-app.sh` (Mac: pictures and release build), else `--on any` |
+| `extension/` | `node --test tests/extension`, and raise `version` in `extension/manifest.json` |
+| `scripts/`, `tests/guard/`, `tests/release/` | `node --test tests/guard/*.test.mjs tests/release/*.test.mjs` |
+| `docs/`, `design/`, trackers, top-level `.md` | nothing more: check.sh's pr tier (security) |
+
 - The repository is public (since 2026-11-10). Releases: `scripts/release.sh` builds and checks the release's files from
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
   publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The Android APK
