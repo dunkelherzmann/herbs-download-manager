@@ -471,7 +471,8 @@ async fn run(client: &Route, req: &StreamRequest, progress: &Arc<Progress>, stop
     } else {
         match hls::parse(&first, &url)? {
             p @ Playlist::Master { .. } => {
-                let p = if req.choice.mp3 { p.for_mp3() } else { p };
+                // An MP3 or sound alone takes AAC over Dolby, which can't be kept on its own (§15).
+                let p = if req.choice.mp3 || sound_only { p.for_mp3() } else { p };
                 let video = p.pick_variant(req.choice.quality).ok_or_else(|| crate::language::text("media.noQualityToDownload"))?.clone();
                 for r in p.subtitles_in(&video, &req.choice.subtitles) {
                     if let Some(list) = &r.url {
@@ -679,7 +680,8 @@ fn count_parts(parts: &Path) -> (usize, u64) {
     std::fs::read_dir(parts)
         .map(|d| {
             d.flatten()
-                .filter(|e| !e.file_name().to_string_lossy().ends_with(".tmp") && e.file_name() != "spool" && e.file_name() != "tracks")
+                // Not the pieces: a piece still coming, the spool, the tracks, and the sound joined for an MP3.
+                .filter(|e| !e.file_name().to_string_lossy().ends_with(".tmp") && !["spool", "tracks", "sound.m4a", "sound.mp3"].iter().any(|n| e.file_name() == *n))
                 .filter_map(|e| e.metadata().ok())
                 .fold((0, 0), |(n, b), m| (n + 1, b + m.len()))
         })

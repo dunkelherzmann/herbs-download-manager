@@ -285,7 +285,7 @@ impl Playlist {
         }
     }
 
-    /// The playlist an MP3 is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
+    /// The playlist an MP3, or sound alone, is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
     /// any, so a stream that also offers AC-3 or E-AC-3 surround at a higher rate gives its AAC (Apple's own example
     /// streams do); without AAC-LC, the ones whose sound already is MP3, kept as it came; without those, the HE-AAC
     /// ones. Otherwise the playlist as it is.

@@ -969,16 +969,16 @@ No bugs reported yet.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open.
+- [ ] **Audio only on Apple's bipbop example saved its 6-channel AC-3 track in MP4** (*found in testing* 2026-12-10, a live check of this fix; before it too). `img_bipbop_adv_example_fmp4/master.m3u8` with Audio only gave "TEST bipbop.m4a", AC-3 5.1 in MP4, 27.7 MB, though the spec says Dolby audio fails saying so, and the stream also offers a stereo AAC track (`a1`). Whether the stereo AAC track should be preferred for Audio only, or the AC-3 refused, is open. Board piece P1: both. Audio only takes an HLS stream's AAC over Dolby, as an MP3 does, and Dolby sound alone in MP4 pieces now fails with "Dolby (AC-3) audio", as in MPEG-TS pieces.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
-- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`.
+- [ ] **A stream paused before it begins counts a leftover `sound.m4a` too** (*found in review* 2026-12-10, #348's Reviewer; low). After a quit during an MP3 conversion, the joined sound waits in the parts folder, and a later pause before the engine begins counts it along with the pieces, so the list shows more than the pieces until the run recounts. `count_parts` should skip `sound.m4a` and `sound.mp3`. Fixed in P1: it does.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
-- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use.
+- [ ] **A video joined under an `.aac` name is renamed `.m4a`** (*found in review* 2026-12-10, #348's Reviewer; low). `named_for` renames any MP4 written under an `.aac` name, not only sound alone; only `sound_only_name` makes such names, so it isn't normal use. Fixed in P1: the joiner says when it wrote sound alone in MP4 (`Written::SoundMp4`), and only that is renamed.
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows

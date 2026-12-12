@@ -701,7 +701,8 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   object type past AAC LTP, a rate with no index) is kept in MP4 instead, as an `.m4a`; HE-AAC is written as its core
   AAC with its extension in the frames, as ffmpeg does. A download added before this, under an `.m4a` name, is still
   saved in MP4. A separate audio track (HLS's chosen as above, or
-  DASH's best) is the only playlist fetched; when the audio is inside the picture's pieces, an audio-only variant is
+  DASH's best) is the only playlist fetched; an HLS stream that offers its audio as AAC beside Dolby (Apple's bipbop
+  example) gives its AAC, as for an MP3, even at a lower rate; when the audio is inside the picture's pieces, an audio-only variant is
   taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
   left out of the file. A stream with no audio fails with "This stream has no audio to save"; Dolby (AC-3) audio,
   which can't be kept on its own here, fails saying so. A whole video file isn't split: audio only is for streams.
