@@ -1200,3 +1200,22 @@ No bugs reported yet.
   - [ ] Linux
   - [ ] Windows
   - [ ] Android
+- [ ] 2026-12-12: **A page scan can list a link with `&amp;` left in it.** *Found building PR #450* (W1, `hdm scan https://vimeo.com/1084537` on the Mac). Its picture was listed as `https://i.vimeocdn.com/video/…-d?f=webp&amp;region=us`: an HTML entity in an address the page's text names wasn't decoded, so the link asks for a parameter `amp;region`. Vimeo still answered, but another server may not. Fix: decode entities in every address the scan takes from page text (`scan_text::decode_entities`); test: a page naming `a.jpg?x=1&amp;y=2` lists `a.jpg?x=1&y=2`.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
+- [ ] 2026-12-12: **Add Links' footer calls a page with nothing to save "offline".** *Found building PR #450* (W1, Linux and Windows test copies). A row that reads "Web page: no files found", or "This stream is protected (DRM): it can't be saved", counts in the footer as "1 of 2 links checked; 1 offline", though its server answered. Every `Known::Problem` row is counted as offline (`add_links.rs`). Fix: count only rows that couldn't be reached as offline, and the others as "nothing to save"; test: a scanned empty page doesn't count as offline.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] 2026-12-12: **The speed read 3,6 MB/s under a 3 MB/s limit at a download's start.** *Found in testing* (W1, WIN1's Windows test copy; low). With S5 at 3,000,000 bytes/s, the tray's hover text read "↓ 3,6 MB/s" a few seconds after a 1 GB download from proof.ovh.net started over 4 connections, and "3,0" or "3,1" from then on. `Limiter` starts its budget at zero, so either the speed shown counts bytes the limiter hadn't charged yet or its averaging window is short at the start. Find out which: measure the bytes the file grew in each of its first 5 seconds against the speed shown; fix whichever is wrong, with a test of the first seconds under a limit.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] 2026-12-12: **The Windows tray speed has no picture in light mode or of its hover text.** *Found in testing* (W1, WIN1). The live check ran in the Windows machine's dark taskbar, under a full-screen video of Herbert's, so the icon was pictured with PrintWindow of the taskbar; switching his session to light would have changed his settings, and the mouse couldn't reach the icon for its tooltip. UI Automation read the tooltip's text live ("Herb’s Download Manager · ↓ 3,0 MB/s · 1 descargando", and the plain name with S30 off). Take both the next time the taskbar is free, or in a test session of its own. <!-- humanize: ok -->
+  - [ ] Windows
+- [ ] 2026-12-12: **The Windows extension swap's rare double failures aren't handled.** *Found in review* (PR #454's Reviewer; low). In `scripts/extension-everywhere.sh`'s Windows step: if a stopped run left the old copy only in `.Browser Extension.old` and putting it back fails (a scanner holding it), the script goes on and deletes `.old`; and if moving the new copy in and then putting the old one back both fail, it says the folder "is unchanged" while it sits in `.old`. Fix: put the put-back inside the try and exit 1 on its failure; have the outer catch name `.old` when the folder is missing. Test both with a blocked name. Also run it once with Edge open on the real folder, since only a scratch folder was tried.
+  - [ ] Windows
+- [ ] 2026-12-12 (Mac): **`pausing_while_it_reconnects_leaves_it_paused` fails now and then on GitHub's Mac runner.** *Found in testing* (PR #455's `macos` job, run 48963774826; the PR changes nothing in `core/src`). `core/tests/download_proxy.rs:134` read Downloading where it expected Paused ("it didn't start again"); the job's rerun decides whether it passes there. Linux and Windows passed the same commit. Fix: find what lets the download start again after the pause on a slow runner, and give the test's wait a state to wait for, not a time.
+  - [ ] Mac

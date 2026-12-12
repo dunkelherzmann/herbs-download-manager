@@ -1,2 +1,0 @@
-- [ ] 2026-12-12 (Mac): **`pausing_while_it_reconnects_leaves_it_paused` fails now and then on GitHub's Mac runner.** *Found in testing* (PR #455's `macos` job, run 48963774826; the PR changes nothing in `core/src`). `core/tests/download_proxy.rs:134` read Downloading where it expected Paused ("it didn't start again"); the job's rerun decides whether it passes there. Linux and Windows passed the same commit. Fix: find what lets the download start again after the pause on a slow runner, and give the test's wait a state to wait for, not a time.
-  - [ ] Mac
