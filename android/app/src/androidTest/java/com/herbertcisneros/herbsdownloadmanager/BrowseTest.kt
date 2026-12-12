@@ -531,7 +531,7 @@ class BrowseTest : Base() {
             assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && kotlin.math.abs(tracks[0].second - seconds) < 2.0)
             val expected = maxOf(reference, 128.0) // LAME V0, or the source's 128 kb/s when V0 would give less
             assertTrue("$kbps kb/s against $expected (LAME V0's $reference, the source's 128)", kbps >= 127.0 && kotlin.math.abs(kbps - expected) < expected * 0.1)
-            assertTrue("no .m4a left beside it", file.parentFile!!.listFiles()!!.none { it.name.endsWith(".m4a") })
+            assertTrue("no .m4a left", noneLeft { it.name.endsWith(".m4a") })
         }
     }
 
@@ -1307,7 +1307,7 @@ class BrowseTest : Base() {
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(card)).performScrollTo().performClick()
         val sound = theDownload(180)
         assertEquals("mov_bbb.mp3", sound.name)
-        assertTrue("the MP4 it came as is gone", !File(sound.parentFile, "mov_bbb.mp4").exists())
+        assertTrue("the MP4 it came as is gone", noneLeft { it.name == "mov_bbb.mp4" })
         val tracks = tracksOf(sound)
         assertTrue("$tracks", tracks.size == 1 && tracks[0].first == "audio/mpeg" && tracks[0].second in 9.5..10.5)
     }
