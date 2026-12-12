@@ -1,4 +1,0 @@
-- [ ] **Android's "0 B" retake** (bugs.md "Android torrents: zero and small figures read "0 bytes/s""). The core now writes small sizes in B on every platform, Android included; the desktop boxes are ticked here and the entry's own box waits for A2's Android retake of the torrent screens.
-- [ ] **The extension's popup still writes "bytes"** (`extension/popup.js` `size()` has its own units list). Low; for X1 or a later extension pass, to match the app's "B".
-- [ ] **Linux's list cuts the sample name "ubuntu-24.04-deskt…" in dark mode where the Mac shows it whole** (*found by the Designer* 2026-12-12, D1; low). `list_linux_dark.png`, first row; already so on main. Fix: Linux's default Name width fits the sample name as the Mac's does.
-  - [ ] Linux
