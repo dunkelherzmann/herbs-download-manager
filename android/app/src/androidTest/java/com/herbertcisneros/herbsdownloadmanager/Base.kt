@@ -59,6 +59,28 @@ open class Base {
     fun sorted(category: String, name: String, seconds: Long = 30): File =
         File(dl, "$category/$name").also { f -> runCatching { waitUntil(seconds) { f.exists() } }.onFailure { throw AssertionError("$f never came", it) } }
 
+    /**
+     * A finished download's file, whole. The row reads Finished before Auto-categorize moves the file into its
+     * category's folder, and the list hears of the new path only after the move. On a phone the move is a copy (its
+     * shared storage refuses hard links), so the path a row read at Finished gives is gone a moment later. That made
+     * main's YouTube tests on the Pixel fail as "not whole" (bugs.d/fix-android-youtube-whole.md). So the row is read
+     * again until its path has left the downloads folder (when the file is one Auto-categorize moves) with the row's
+     * size: the list hears the new path only once the move is done.
+     */
+    fun savedFile(row: com.herbertcisneros.herbsdownloadmanager.core.DownloadRow, seconds: Long = 30): File {
+        val moves = model.categories.value.moveFinished && row.kind != com.herbertcisneros.herbsdownloadmanager.core.FileKind.OTHER
+        fun now() = File(model.rows.value.firstOrNull { it.id == row.id }?.path ?: row.path!!)
+        fun moved(f: File) = !moves || f.parentFile?.absolutePath != dl.absolutePath
+        runCatching { waitUntil(seconds) { now().let { moved(it) && it.length().toULong() == row.size } } }
+        val file = now()
+        org.junit.Assert.assertTrue("${row.name} (${row.url}) never left $dl", moved(file))
+        org.junit.Assert.assertEquals("${row.name} (${row.url}) is whole", row.size, file.length().toULong())
+        return file
+    }
+
+    /** Whether no file of this name is left in the downloads folder or any folder in it. */
+    fun noneLeft(name: (File) -> Boolean) = (listOf(dl) + dl.listFiles { f -> f.isDirectory }.orEmpty()).none { d -> d.listFiles().orEmpty().any(name) }
+
     /** The name of the test's own downloads folder (the rows show it). */
     open val downloadsName = "files"
 
