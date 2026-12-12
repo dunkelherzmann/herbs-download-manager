@@ -348,7 +348,11 @@ fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
         // The folder's name, then how many files it holds and their size, as the mockup's hover text.
         let words = hdm_app::text::text_with("torrentWindow.folder.hover", &[("name", "february")]);
         hover_shows(h, Role::CheckBox, "february", &format!("{words} ("));
-        assert!(h.query_by_label_contains(" files, ").is_some(), "the folder's hover text gives its file count and size");
+        let start = format!("{words} (");
+        let node = h.get_by_label_contains(&start);
+        let access = node.accesskit_node();
+        let hover = access.label().or_else(|| access.value()).unwrap_or_default().to_string();
+        assert!(hover[start.len()..].contains(", "), "the folder's hover text gives its file count and size: {hover:?}");
     });
     pictures(&mut results, "none_download_hover", &w, &link, |h| {
         wait_list(h);

@@ -7,8 +7,8 @@
 {"role": "TextRun", "label": "Reading the zip's list of files…", "x": 269.0, "y": 199.0, "w": 162.5, "h": 16.0},
 {"role": "Label", "label": "Only the end of the zip is fetched for it", "x": 245.0, "y": 221.0, "w": 210.1, "h": 16.0},
 {"role": "TextRun", "label": "Only the end of the zip is fetched for it", "x": 245.0, "y": 221.0, "w": 210.1, "h": 16.0},
-{"role": "Label", "label": "Add: put the whole zip in the queue, without waiting for its list", "x": 191.5, "y": 333.0, "w": 289.3, "h": 32.0},
-{"role": "Button", "label": "Cancel", "x": 312.0, "y": 376.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Add", "x": 404.0, "y": 376.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Download", "x": 496.0, "y": 376.0, "w": 84.0, "h": 28.0}
+{"role": "Label", "label": "Add: put the whole zip in the queue, without waiting for its list", "x": 191.5, "y": 343.0, "w": 289.3, "h": 32.0},
+{"role": "Button", "label": "Cancel", "x": 312.0, "y": 386.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Add", "x": 404.0, "y": 386.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Download", "x": 496.0, "y": 386.0, "w": 84.0, "h": 28.0}
 ]

@@ -7,7 +7,7 @@
 {"role": "TextRun", "label": "Leyendo la lista de archivos del zip…", "x": 250.0, "y": 199.0, "w": 200.0, "h": 16.0},
 {"role": "Label", "label": "Solo se descarga el final del zip para ello", "x": 237.9, "y": 221.0, "w": 224.2, "h": 16.0},
 {"role": "TextRun", "label": "Solo se descarga el final del zip para ello", "x": 238.0, "y": 221.0, "w": 224.2, "h": 16.0},
-{"role": "Button", "label": "Cancelar", "x": 312.0, "y": 376.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 404.0, "y": 376.0, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 496.0, "y": 376.0, "w": 84.0, "h": 28.0}
+{"role": "Button", "label": "Cancelar", "x": 312.0, "y": 386.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 404.0, "y": 386.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 496.0, "y": 386.0, "w": 84.0, "h": 28.0}
 ]

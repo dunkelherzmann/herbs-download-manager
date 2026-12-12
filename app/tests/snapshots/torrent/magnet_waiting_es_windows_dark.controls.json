@@ -8,7 +8,7 @@
 {"role": "TextRun", "label": "Obteniendo los datos del torrent de los pares…", "x": 200.5, "y": 204.0, "w": 298.7, "h": 16.5},
 {"role": "Label", "label": "Hasta un minuto", "x": 298.2, "y": 226.5, "w": 103.6, "h": 16.5},
 {"role": "TextRun", "label": "Hasta un minuto", "x": 298.0, "y": 226.5, "w": 103.6, "h": 16.5},
-{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 370.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Añadir", "x": 402.0, "y": 370.5, "w": 84.0, "h": 28.0},
-{"role": "Button", "label": "Descargar", "x": 494.0, "y": 370.5, "w": 86.0, "h": 28.0}
+{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 392.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 402.0, "y": 392.5, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 494.0, "y": 392.5, "w": 86.0, "h": 28.0}
 ]

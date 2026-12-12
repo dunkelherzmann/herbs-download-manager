@@ -303,7 +303,7 @@ def settings_body(c, page, state, tips, badges, h, system):
                 tip_in(p, fx + 180, ys["then"] + 30, "Goes to the Trash: once unpacked, the archive is moved to the "
                        "Trash, so it can be put back. A failed unpack always keeps it", x, w, 300)
         elif tips and on:
-            tip_in(p, fx, ys["then"] + 30, "Unpacks a finished .zip, .7z, .rar, .tar, .tar.gz, .tar.bz2, .tar.xz or "
+            tip_in(p, fx, ys["then"] + 30, "Unpacks a finished .zip, .7z, .tar, .tar.gz, .tar.bz2, .tar.xz or "
                    ".tar.zst into a folder beside it with its name. Any archive can also be unpacked from its menu",
                    x, w, 420)
         elif tips:

@@ -517,7 +517,7 @@ def archive_password(c):
 
 FILES = [("Retries per source", "5"), ("When a file exists", "Ask"), ("Files", None), ("Look for checksum files", "sw1"),
          ("Keep the server's date", "sw0"), ("Show thumbnails", "sw1"),
-         ("Unpack archives when they finish", (True, "Zip, 7z, rar and tar files, into a folder beside them with "
+         ("Unpack archives when they finish", (True, "Zip, 7z and tar files, into a folder beside them with "
                                                "their name")), ("Then the archive", "Stays"),
          ("Notifications", None), ("When a download finishes", "sw1")]
 
