@@ -417,6 +417,62 @@ fn sound_only_downloads_just_the_sound_track() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
+/// Audio only on a stream that offers its sound as AAC and as Dolby AC-3 at a higher rate, as Apple's bipbop example
+/// does: the stereo AAC, saved as `.aac`, never the Dolby track in MP4.
+#[test]
+fn sound_only_takes_the_aac_sound_over_dolby() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    for entry in std::fs::read_dir(fixtures().join("split")).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        if !file.starts_with("0_") {
+            s.put(&format!("/split/{file}"), MockFile::new(std::fs::read(&path).unwrap()));
+        }
+    }
+    serve(&s, "ac3-fmp4", None);
+    s.put("/split/dolby.m3u8", MockFile::new(
+        b"#EXTM3U\n#EXT-X-VERSION:7\n\
+          #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aac\",NAME=\"Stereo\",DEFAULT=YES,LANGUAGE=\"en\",CHANNELS=\"2\",URI=\"1.m3u8\"\n\
+          #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"ac3\",NAME=\"Surround\",DEFAULT=YES,LANGUAGE=\"en\",CHANNELS=\"6\",URI=\"/ac3-fmp4/index.m3u8\"\n\
+          #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=160x90,CODECS=\"avc1.64000b,ac-3\",AUDIO=\"ac3\"\n0.m3u8\n\
+          #EXT-X-STREAM-INF:BANDWIDTH=103024,RESOLUTION=160x90,CODECS=\"avc1.64000b,mp4a.40.2\",AUDIO=\"aac\"\n0.m3u8\n"
+            .to_vec(),
+    ));
+    let dir = folder("sound-only-aac-over-dolby");
+    let m = common::unsorted(&dir);
+    let choice = Some(hd_core::media::StreamChoice { sound_only: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/split/dolby.m3u8"), folder: dir.join("files"), name: Some("TEST bipbop.mp4".into()),
+                                 connections: 4, start: true, choice, ..NewDownload::default() });
+    wait_for(&m, id, "finished", |s| *s == Status::Finished);
+    let row = m.rows().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(row.name, "TEST bipbop.aac");
+    assert_eq!(std::fs::read(dir.join("files/TEST bipbop.aac")).unwrap(), sound_directly("split", "1_", &dir));
+    assert!(!dir.join("files/TEST bipbop.m4a").exists());
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
+/// Dolby sound can't be kept on its own here: Audio only on a stream whose only sound is AC-3 (in MP4 segments) fails
+/// saying so, and leaves no file.
+#[test]
+fn sound_only_refuses_dolby_sound() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let s = rt.block_on(MockServer::start()).unwrap();
+    serve(&s, "ac3-fmp4", None);
+    let dir = folder("sound-only-dolby");
+    let m = common::unsorted(&dir);
+    let choice = Some(hd_core::media::StreamChoice { sound_only: true, ..Default::default() });
+    let id = m.add(NewDownload { url: s.url("/ac3-fmp4/index.m3u8"), folder: dir.join("files"), name: Some("TEST dolby.mp4".into()),
+                                 connections: 4, start: true, choice, ..NewDownload::default() });
+    wait_for(&m, id, "failed", |s| matches!(s, Status::Failed(_)));
+    let Status::Failed(reason) = status(&m, id) else { unreachable!() };
+    assert!(reason.contains("Dolby (AC-3)"), "{reason}");
+    for name in ["TEST dolby.m4a", "TEST dolby.aac", "TEST dolby.mp4"] {
+        assert!(!dir.join("files").join(name).exists(), "{name}");
+    }
+    assert!(m.quit(Duration::from_secs(5)));
+}
+
 #[test]
 fn mp3_chosen_converts_aac_sound_and_keeps_mp3_sound_as_it_came() {
     let rt = tokio::runtime::Runtime::new().unwrap();

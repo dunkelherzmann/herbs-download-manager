@@ -1,0 +1,5 @@
+- [ ] 2026-12-12: **A file whose first sound track is Dolby and second is AAC is refused as sound alone.** *Found in review* (the Reviewer on #447; low). Sound alone keeps only the first sound track, so a whole MP4 or MP4 pieces with AC-3 first and AAC second fail with "Dolby (AC-3) audio" when the AAC could be saved. Fix: in `Joiner::finish`, take the first sound track that isn't Dolby before keeping one; test: a media_join file with both tracks gives the AAC. Also, a whole MP4 with only Dolby sound, chosen as Audio only, is now kept as it came with no reason shown (`save_whole_as`), as the spec allows.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android

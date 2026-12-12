@@ -233,6 +233,9 @@ impl Variant {
     }
 }
 
+/// The names a playlist or manifest gives Dolby sound, AC-3 and E-AC-3 (compared without case).
+pub(crate) const DOLBY_CODECS: [&str; 4] = ["ac-3", "ec-3", "mp4a.a5", "mp4a.a6"];
+
 /// The names a playlist or manifest gives MP3 sound (compared without case).
 pub(crate) const MP3_CODECS: [&str; 4] = ["mp4a.40.34", "mp4a.6b", "mp4a.69", "mp3"];
 
@@ -245,6 +248,11 @@ impl Variant {
     /// Its codecs name MP3.
     fn mp3(&self) -> bool {
         self.names(&MP3_CODECS)
+    }
+
+    /// Its codecs name Dolby sound.
+    fn dolby(&self) -> bool {
+        self.names(&DOLBY_CODECS)
     }
 
     /// Its codecs name HE-AAC, v1 or v2.
@@ -294,6 +302,17 @@ impl Playlist {
         let kinds: [fn(&Variant) -> bool; 3] = [Variant::aac_lc, Variant::mp3, Variant::he_aac];
         let Some(kind) = kinds.into_iter().find(|kind| variants.iter().any(kind)) else { return self.clone() };
         Playlist::Master { variants: variants.iter().filter(|v| kind(v)).cloned().collect(), audio: audio.clone(), subtitles: subtitles.clone() }
+    }
+
+    /// The playlist sound alone is made from (§15): without the variants whose sound is Dolby, which can't be kept on
+    /// its own, when others are left (Apple's bipbop example offers AAC beside AC-3 and E-AC-3); else as it is.
+    pub fn without_dolby(&self) -> Playlist {
+        let Playlist::Master { variants, audio, subtitles } = self else { return self.clone() };
+        let kept: Vec<Variant> = variants.iter().filter(|v| !v.dolby()).cloned().collect();
+        if kept.is_empty() {
+            return self.clone();
+        }
+        Playlist::Master { variants: kept, audio: audio.clone(), subtitles: subtitles.clone() }
     }
 
     /// The separate sound track a variant plays with: the default of its group, else its first.
@@ -503,6 +522,20 @@ mod tests {
         assert_eq!(both.for_mp3().best_variant().unwrap().url.as_str(), "https://example.com/aac.m3u8", "AAC-LC first");
         let only = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,ac-3\"\nac3.m3u8\n", &base).unwrap();
         assert_eq!(only.for_mp3(), only, "with no AAC, the playlist as it is");
+    }
+
+    #[test]
+    fn sound_alone_leaves_out_dolby_only_when_something_else_is_offered() {
+        let base = Url::parse("https://example.com/m.m3u8").unwrap();
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8200000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,ac-3\"\nac3.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8300000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,ec-3\"\nec3.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=1920x1080,CODECS=\"avc1.64002a,mp4a.40.2\"\naac.m3u8\n\
+                    #EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.5\"\nhe.m3u8\n";
+        let p = parse(text, &base).unwrap().without_dolby();
+        assert_eq!(p.best_variant().unwrap().url.as_str(), "https://example.com/aac.m3u8", "not Dolby");
+        assert_eq!(p.sound_variant().unwrap().url.as_str(), "https://example.com/he.m3u8", "an HE-AAC sound-only variant stays");
+        let only = parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64002a,mp4a.a5\"\nac3.m3u8\n", &base).unwrap();
+        assert_eq!(only.without_dolby(), only, "Dolby alone: the playlist as it is");
     }
 
     #[test]

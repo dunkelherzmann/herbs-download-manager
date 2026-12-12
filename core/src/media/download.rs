@@ -371,7 +371,15 @@ async fn dash_tracks(client: &Route, url: &Url, text: &str, sound_only: bool, mp
     let mut tracks = Vec::new();
     // Sound only: just the sound's pieces (the picture's too only when the manifest has no separate sound, and it's
     // left out when they're joined).
-    let audio = if mp3 { m.audio_for_mp3() } else { m.best_audio() };
+    let audio = if mp3 {
+        m.audio_for_mp3()
+    } else if sound_only {
+        // Dolby can't be kept on its own (§15): the best other sound, when there is one.
+        let dolby = |r: &&super::dash::Representation| r.codecs.split(',').any(|c| super::hls::DOLBY_CODECS.iter().any(|d| c.trim().eq_ignore_ascii_case(d)));
+        m.audio.iter().filter(|r| !dolby(r)).max_by_key(|r| r.bandwidth).or_else(|| m.best_audio())
+    } else {
+        m.best_audio()
+    };
     let wanted = match (sound_only, audio) {
         (true, Some(audio)) => vec![Some(audio)],
         _ => vec![m.best_video(), audio],
@@ -471,7 +479,14 @@ async fn run(client: &Route, req: &StreamRequest, progress: &Arc<Progress>, stop
     } else {
         match hls::parse(&first, &url)? {
             p @ Playlist::Master { .. } => {
-                let p = if req.choice.mp3 { p.for_mp3() } else { p };
+                // Sound alone leaves out Dolby, which can't be kept on its own, when something else is offered (§15).
+                let p = if req.choice.mp3 {
+                    p.for_mp3()
+                } else if sound_only {
+                    p.without_dolby()
+                } else {
+                    p
+                };
                 let video = p.pick_variant(req.choice.quality).ok_or_else(|| crate::language::text("media.noQualityToDownload"))?.clone();
                 for r in p.subtitles_in(&video, &req.choice.subtitles) {
                     if let Some(list) = &r.url {
@@ -679,7 +694,8 @@ fn count_parts(parts: &Path) -> (usize, u64) {
     std::fs::read_dir(parts)
         .map(|d| {
             d.flatten()
-                .filter(|e| !e.file_name().to_string_lossy().ends_with(".tmp") && e.file_name() != "spool" && e.file_name() != "tracks")
+                // Not the pieces: a piece still coming, the spool, the tracks, and the sound joined for an MP3.
+                .filter(|e| !e.file_name().to_string_lossy().ends_with(".tmp") && !["spool", "tracks", "sound.m4a", "sound.mp3"].iter().any(|n| e.file_name() == *n))
                 .filter_map(|e| e.metadata().ok())
                 .fold((0, 0), |(n, b), m| (n + 1, b + m.len()))
         })
@@ -953,6 +969,18 @@ mod tests {
         assert!(refusal_hint("403 Forbidden", &[tied]).contains("network address"));
         assert_eq!(refusal_hint("404 Not Found", &[expired]), "", "only refusals");
         assert_eq!(refusal_hint("403 Forbidden", &[Url::parse("https://x/a.ts").unwrap()]), "");
+    }
+
+    #[test]
+    fn the_sound_joined_for_an_mp3_is_not_counted_as_a_piece() {
+        let parts = std::env::temp_dir().join(format!("hd-count-parts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&parts);
+        std::fs::create_dir_all(parts.join("tracks")).unwrap();
+        for (name, len) in [("0-0", 3), ("0-1", 4), ("sound.m4a", 100), ("sound.mp3", 200), ("0-2.tmp", 9), ("spool", 7)] {
+            std::fs::write(parts.join(name), vec![0u8; len]).unwrap();
+        }
+        assert_eq!(count_parts(&parts), (2, 7), "only the pieces");
+        let _ = std::fs::remove_dir_all(&parts);
     }
 
     #[test]

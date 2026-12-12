@@ -40,6 +40,8 @@ pub struct Joiner {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Written {
     Mp4,
+    /// Sound only, in MP4 (`.m4a`): AAC that ADTS can't describe, or the sound an MP3 is made from.
+    SoundMp4,
     /// Matroska: the same samples as the MP4 would hold.
     Mkv,
     /// Sound only, in MPEG audio (MP3): its frames one after the other, as the stream had them.
@@ -198,6 +200,10 @@ impl Joiner {
             tracks.truncate(1);
             match tracks.first() {
                 None => return Err(JoinError::NoSound),
+                // Dolby sound: refused as in MPEG-TS pieces, never kept alone in MP4.
+                Some((track, _)) if matches!(track.entry.get(4..8), Some(b"ac-3" | b"ec-3")) => {
+                    return Err(JoinError::Unsupported(crate::language::text("media.unsupported.ac3")));
+                }
                 Some((track, true)) => {
                     // MP3 frames carry their own headers: saved one after the other, as an .mp3 file.
                     let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
@@ -255,7 +261,7 @@ impl Joiner {
             return Ok(Written::Mkv);
         }
         mp4::write(path, &tracks, &mut self.spool)?;
-        Ok(Written::Mp4)
+        Ok(if sound_only { Written::SoundMp4 } else { Written::Mp4 })
     }
 }
 
@@ -270,7 +276,7 @@ pub fn wants_adts(dest: &Path) -> bool {
 pub fn named_for(dest: &Path, written: &Written) -> std::path::PathBuf {
     match written {
         Written::Mp3 => dest.with_extension("mp3"),
-        Written::Mp4 if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac")) => dest.with_extension("m4a"),
+        Written::SoundMp4 if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("aac")) => dest.with_extension("m4a"),
         _ => dest.to_path_buf(),
     }
 }
