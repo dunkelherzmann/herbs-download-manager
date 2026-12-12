@@ -128,9 +128,9 @@ mattpocock/skills are MIT and could be used as they are [W].
 
 Cost is our work; none adds a paid service. All are *adapt* or *redo*, since LG is GPL-3.0.
 
-**Herbert's decision (2026-12-12):** "Adopt 1 to 4 and 6, if 5 and 7 require signpath, discard them". Items 1-4 are
+**Herbert's decision (2026-12-12):** "Adopt 1 to 4 and 6, if 5 and 7 require signpath, discard them". Items 1-4 are <!-- humanize: ok -->
 in `enhancements.md`, item 6 in Herb's AI Coding Setup. Item 5 is discarded. Item 7 needs no SignPath (minisign is a key
-of our own) and costs nothing, so he adopted it too (10:46: "if 7 needs no signpath and doesnt cost money but helps
+of our own) and costs nothing, so he adopted it too (10:46: "if 7 needs no signpath and doesnt cost money but helps <!-- humanize: ok -->
 then add it to the board"): the crew's piece LG5, with its own tracker entry.
 
 | # | What | How | Cost | The fault or loss it fixes |
@@ -139,7 +139,7 @@ then add it to the board"): the crew's piece LG5, with its own tracker entry.
 | 2 | **A real kill -9 test of HDM's saved state** (queue.json, `.hdpart` state) | Redo as a Rust test: a child process saves in a loop, gets SIGKILLed mid-write, and the parent loads what's left | One small PR | The spec promises downloads come back as Paused after a crash or power loss (`SPECIFICATION.md:468-473`). No test kills a real process mid-save [I: grep found only `app_trash.rs:430`, a killed app's trash] |
 | 3 | **A control audit in the window tests**: every button and field has a label and hover text, a minimum target size, no banned words in UI strings; a baseline that may only go down | Redo in egui_kittest via the AccessKit tree (lintapple is for web pages, not egui) | Medium: one test helper, then fixing what it finds | "Every control explains itself" is checked only by the Designer's eye. A missing hover text slips past until a picture shows it |
 | 4 | **Start the built app up to its window** on each OS, then quit | Adapt: extend the existing `--self-check` runs, or add a run that waits for a "window created" log line, in build.yml for every PR | Small; about 1 min per OS on free runners | HDM already starts the built binary with `--self-check`: on the Mac in `scripts/test.sh:55-61` and `scripts/release.sh:105-110`, on Windows at release in `release-windows.yml:123`. But `--self-check` exits before the window code runs (`app/src/main.rs:110-112`), it doesn't run on Linux or on PRs, and the data-folder and window startup that follow are never run on a built binary [O]. A startup fault there would still reach a release |
-| 5 | ~~Free Windows code signing through the SignPath Foundation~~ **Discarded** | n/a | n/a | Herbert, 2026-12-12: "Discard signpath, we tried this before and they rejected my request." SignPath declined on 2026-11-26 and offered only a paid plan (`enhancements.md:322`, `docs/agents/checking.md:16`) |
+| 5 | ~~Free Windows code signing through the SignPath Foundation~~ **Discarded** | n/a | n/a | Herbert, 2026-12-12: "Discard signpath, we tried this before and they rejected my request." SignPath declined on 2026-11-26 and offered only a paid plan (`enhancements.md:322`, `docs/agents/checking.md:16`) | <!-- humanize: ok -->
 | 6 | **A path → command table in our check skills** | Adapt LG's `ui-lint` table: each changed path names the exact check to run | Minutes per skill | Agents pick the wrong or a too-wide check after a change |
 | 7 | **minisign on updates** | Adapt into the self-update that ships (`app/src/update.rs`), as `docs/self-update.md:53-55` foresaw | Small, plus a key to guard on the Mac | A digest proves the file arrived whole, not that it came from us |
 
