@@ -722,6 +722,89 @@ mod wayland {
             .find_map(|kind| clipboard.load_kind(kind).ok().and_then(|u| hd_core::links::copied_from(u.as_bytes())));
         Some(super::CopiedPage { html, from })
     }
+
+    #[cfg(test)]
+    mod tests {
+        //! A paste must not wait for good on a clipboard owner that offers a kind and never writes it (bugs.md, #351's
+        //! Reviewer): the vendored clipboard's reader gives up on silence, and late replies aren't taken for others.
+        use std::io::{ErrorKind, Write};
+        use std::os::fd::{FromRawFd, OwnedFd};
+        use std::time::{Duration, Instant};
+
+        use smithay_clipboard::sctk::data_device_manager::ReadPipe;
+        use smithay_clipboard::sctk::reexports::calloop::EventLoop;
+
+        type Read = Option<std::io::Result<Vec<u8>>>;
+
+        /// A pipe whose read end doesn't block, as the clipboard's are; the write end is the clipboard's owner.
+        fn pipe() -> (ReadPipe, std::fs::File) {
+            let mut fds = [0; 2];
+            assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+            unsafe { libc::fcntl(fds[0], libc::F_SETFL, libc::fcntl(fds[0], libc::F_GETFL) | libc::O_NONBLOCK) };
+            let read = ReadPipe::from(unsafe { OwnedFd::from_raw_fd(fds[0]) });
+            (read, unsafe { std::fs::File::from_raw_fd(fds[1]) })
+        }
+
+        /// Runs the loop until the read is done, for at most 10 s.
+        fn read(pipe: ReadPipe, limit: Duration, owner: impl FnOnce() + Send + 'static) -> (Read, Duration) {
+            let mut event_loop = EventLoop::<Read>::try_new().unwrap();
+            smithay_clipboard::read_all(&event_loop.handle(), pipe, limit, |out: &mut Read, read| *out = Some(read));
+            let started = Instant::now();
+            let owner = std::thread::spawn(owner);
+            let mut out = None;
+            while out.is_none() && started.elapsed() < Duration::from_secs(10) {
+                event_loop.dispatch(Some(Duration::from_millis(50)), &mut out).unwrap();
+            }
+            let took = started.elapsed();
+            owner.join().unwrap();
+            (out, took)
+        }
+
+        #[test]
+        fn a_silent_owner_is_given_up_on_and_its_pipe_closed() {
+            let (pipe, mut owner) = pipe();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (out, took) = read(pipe, Duration::from_millis(300), move || {
+                // Offers the kind, writes nothing and keeps its end open until the reader has given up.
+                std::thread::sleep(Duration::from_millis(1500));
+                let _ = tx.send(owner.write_all(b"too late"));
+            });
+            let err = out.expect("the read never ended").unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::TimedOut);
+            assert!(took < Duration::from_secs(1), "gave up after {took:?}");
+            let late = rx.recv().unwrap().unwrap_err();
+            assert_eq!(late.kind(), ErrorKind::BrokenPipe, "the reader's end was closed");
+        }
+
+        #[test]
+        fn an_owner_that_keeps_writing_is_read_to_the_end_past_the_limit() {
+            let (pipe, mut owner) = pipe();
+            // Never 800 ms silent, but 1.5 s in all: the limit is on silence, not on the whole read. The gaps leave
+            // half a second for a loaded machine (a 100 ms margin failed on GitHub's runner).
+            let (out, took) = read(pipe, Duration::from_millis(800), move || {
+                for part in [&b"<a "[..], b"href=", b"\"x.zip\"", b">x", b"</a>"] {
+                    owner.write_all(part).unwrap();
+                    std::thread::sleep(Duration::from_millis(300));
+                }
+            });
+            assert_eq!(out.expect("the read never ended").unwrap(), b"<a href=\"x.zip\">x</a>");
+            assert!(took >= Duration::from_millis(1200), "read past the limit ({took:?})");
+        }
+
+        #[test]
+        fn a_late_reply_is_not_taken_for_the_next_reads() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            tx.send((0, Ok("the first read's, given up on".to_string()))).unwrap();
+            tx.send((1, Ok("<a href=\"x.zip\">x</a>".to_string()))).unwrap();
+            let reply = smithay_clipboard::wait_for_reply(&rx, 1, Duration::from_secs(1)).unwrap();
+            assert_eq!(reply, "<a href=\"x.zip\">x</a>");
+            let started = Instant::now();
+            let none = smithay_clipboard::wait_for_reply(&rx, 2, Duration::from_millis(200)).unwrap_err();
+            assert_eq!(none.kind(), ErrorKind::TimedOut);
+            assert!(started.elapsed() < Duration::from_secs(1));
+            assert!(smithay_clipboard::READ_LIMIT < Duration::from_secs(3), "a paste waits seconds, not for good");
+        }
+    }
 }
 
 #[cfg(test)]

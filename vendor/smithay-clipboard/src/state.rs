@@ -1,15 +1,15 @@
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Read, Result, Write};
-use std::mem;
 use std::os::unix::io::{AsRawFd, RawFd};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use std::sync::mpsc::Sender;
 
 use sctk::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
 use sctk::data_device_manager::data_offer::{DataOfferError, DataOfferHandler, DragOffer};
 use sctk::data_device_manager::data_source::{CopyPasteSource, DataSourceHandler};
-use sctk::data_device_manager::{DataDeviceManagerState, WritePipe};
+use sctk::data_device_manager::{DataDeviceManagerState, ReadPipe, WritePipe};
 use sctk::primary_selection::PrimarySelectionManagerState;
 use sctk::primary_selection::device::{PrimarySelectionDevice, PrimarySelectionDeviceHandler};
 use sctk::primary_selection::selection::{PrimarySelectionSource, PrimarySelectionSourceHandler};
@@ -21,6 +21,7 @@ use sctk::{
     delegate_seat, registry_handlers,
 };
 
+use sctk::reexports::calloop::timer::{TimeoutAction, Timer};
 use sctk::reexports::calloop::{LoopHandle, PostAction};
 use sctk::reexports::client::globals::GlobalList;
 use sctk::reexports::client::protocol::wl_data_device::WlDataDevice;
@@ -42,7 +43,7 @@ use crate::mime::{ALLOWED_MIME_TYPES, MimeType, normalize_to_lf};
 pub struct State {
     pub primary_selection_manager_state: Option<PrimarySelectionManagerState>,
     pub data_device_manager_state: Option<DataDeviceManagerState>,
-    pub reply_tx: Sender<Result<String>>,
+    pub reply_tx: Sender<(u64, Result<String>)>,
     pub exit: bool,
 
     registry_state: RegistryState,
@@ -68,7 +69,7 @@ impl State {
         globals: &GlobalList,
         queue_handle: &QueueHandle<Self>,
         loop_handle: LoopHandle<'static, Self>,
-        reply_tx: Sender<Result<String>>,
+        reply_tx: Sender<(u64, Result<String>)>,
     ) -> Option<Self> {
         // NOTE: while it's mutable, it's not part of the hash compute.
         #[allow(clippy::mutable_key_type)]
@@ -143,7 +144,8 @@ impl State {
 
     /// Load selection for the given target: its text, or with `kind` the data of that kind (HDM: the HTML of a
     /// copied part of a page and the address the browser stores with it), as UTF-8 or UTF-16 text.
-    pub fn load_selection(&mut self, ty: SelectionTarget, kind: Option<String>) -> Result<()> {
+    /// `id` goes back with the reply, so a reply the app stopped waiting for isn't taken for the next one's (HDM).
+    pub fn load_selection(&mut self, id: u64, ty: SelectionTarget, kind: Option<String>) -> Result<()> {
         let latest = self
             .latest_seat
             .as_ref()
@@ -198,47 +200,22 @@ impl State {
         // Mark FD as non-blocking so we won't block ourselves.
         set_non_blocking(read_pipe.as_raw_fd())?;
 
-        let mut reader_buffer = [0; 4096];
-        let mut content = Vec::new();
-        let _ = self.loop_handle.insert_source(read_pipe, move |_, file, state| {
-            let file = unsafe { file.get_mut() };
-            loop {
-                match file.read(&mut reader_buffer) {
-                    Ok(0) if mime_type.is_none() => {
-                        let _ = state.reply_tx.send(Ok(crate::mime::utf8_or_utf16(&content)));
-                        break PostAction::Remove;
-                    },
-                    Ok(0) => {
-                        let utf8 = String::from_utf8_lossy(&content);
-                        let content = match utf8 {
-                            Cow::Borrowed(_) => {
-                                // Don't clone the read data.
-                                let mut to_send = Vec::new();
-                                mem::swap(&mut content, &mut to_send);
-                                String::from_utf8(to_send).unwrap()
-                            },
-                            Cow::Owned(content) => content,
-                        };
-
-                        // Post-process the content according to mime type.
-                        let content = match mime_type {
-                            Some(MimeType::TextPlainUtf8 | MimeType::TextPlain) => {
-                                normalize_to_lf(content)
-                            },
-                            _ => content,
-                        };
-
-                        let _ = state.reply_tx.send(Ok(content));
-                        break PostAction::Remove;
-                    },
-                    Ok(n) => content.extend_from_slice(&reader_buffer[..n]),
-                    Err(err) if err.kind() == ErrorKind::WouldBlock => break PostAction::Continue,
-                    Err(err) => {
-                        let _ = state.reply_tx.send(Err(err));
-                        break PostAction::Remove;
-                    },
-                };
-            }
+        read_all(&self.loop_handle, read_pipe, READ_LIMIT, move |state: &mut State, read| {
+            let reply = read.map(|content| match mime_type {
+                None => crate::mime::utf8_or_utf16(&content),
+                Some(mime_type) => {
+                    let content = match String::from_utf8(content) {
+                        Ok(content) => content,
+                        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+                    };
+                    // Post-process the content according to mime type.
+                    match mime_type {
+                        MimeType::TextPlainUtf8 | MimeType::TextPlain => normalize_to_lf(content),
+                        _ => content,
+                    }
+                },
+            });
+            let _ = state.reply_tx.send((id, reply));
         });
 
         Ok(())
@@ -629,4 +606,63 @@ fn set_non_blocking(raw_fd: RawFd) -> std::io::Result<()> {
     }
 
     Ok(())
+}
+
+/// How long a clipboard's owner may stay silent while its data is read: an app that offers a kind and never writes
+/// it (or never closes its end) would otherwise hold the paste, and the window waiting on it, for good (HDM).
+pub const READ_LIMIT: Duration = Duration::from_secs(2);
+
+/// Reads `pipe` to its end on `handle`'s loop and hands the bytes to `done`, or a `TimedOut` error once the writer has
+/// sent nothing for `limit`; either way the pipe is closed and `done` runs once (HDM).
+pub fn read_all<D: 'static>(
+    handle: &LoopHandle<'static, D>,
+    pipe: ReadPipe,
+    limit: Duration,
+    done: impl FnOnce(&mut D, Result<Vec<u8>>) + 'static,
+) {
+    type Done<D> = Rc<RefCell<Option<Box<dyn FnOnce(&mut D, Result<Vec<u8>>)>>>>;
+    let done: Done<D> = Rc::new(RefCell::new(Some(Box::new(done))));
+    let heard = Rc::new(Cell::new(Instant::now()));
+
+    let mut buffer = [0; 4096];
+    let mut content = Vec::new();
+    let (reader_done, reader_heard) = (done.clone(), heard.clone());
+    let Ok(token) = handle.insert_source(pipe, move |_, file, data| {
+        let file = unsafe { file.get_mut() };
+        let read = loop {
+            match file.read(&mut buffer) {
+                Ok(0) => break Ok(std::mem::take(&mut content)),
+                Ok(n) => {
+                    reader_heard.set(Instant::now());
+                    content.extend_from_slice(&buffer[..n]);
+                },
+                Err(err) if err.kind() == ErrorKind::WouldBlock => return PostAction::Continue,
+                Err(err) => break Err(err),
+            }
+        };
+        if let Some(done) = reader_done.borrow_mut().take() {
+            done(data, read);
+        }
+        PostAction::Remove
+    }) else {
+        // No loop to read on: no reply, and the waiting side gives up at its own limit (`wait_for_reply`).
+        return;
+    };
+
+    let loop_handle = handle.clone();
+    let _ = handle.insert_source(Timer::from_duration(limit), move |_, _, data| {
+        if done.borrow().is_none() {
+            return TimeoutAction::Drop;
+        }
+        let quiet_until = heard.get() + limit;
+        if Instant::now() < quiet_until {
+            return TimeoutAction::ToInstant(quiet_until);
+        }
+        // Removing the reader drops the pipe: its end closes and the owner's next write fails.
+        loop_handle.remove(token);
+        if let Some(done) = done.borrow_mut().take() {
+            done(data, Err(Error::new(ErrorKind::TimedOut, "the clipboard's owner sent nothing")));
+        }
+        TimeoutAction::Drop
+    });
 }
