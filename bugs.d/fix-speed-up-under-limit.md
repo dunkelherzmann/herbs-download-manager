@@ -1,0 +1,5 @@
+- [ ] 2026-12-12: **At a very low speed limit, auto speed-up can still add a connection for one period.** *Found in review* (the Reviewer on #444). A download's time waiting on the limits is counted only when a chunk's wait ends. At about 13 KB/s or less with 4 connections, one chunk's wait outlasts the 5 s period, so the periods in between read as not held, and their swings can add a 5th (closed again the next period). A connection closed or stopped mid-wait also loses its waited time. Fix: count the waited time in slices, on each tick of the wait and when it leaves; test: a 5 KB/s limit with a 64 KB chunk adds none.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
