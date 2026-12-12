@@ -57,4 +57,4 @@ The extension hands your browser's downloads to the app and lists the media a pa
 
 Open the app once before using the extension, so it can register itself with your browsers.
 
-`SHA256SUMS.txt` has each file's checksum.
+`SHA256SUMS.txt` has each file's checksum, and each file has a [minisign](https://jedisct1.github.io/minisign/) signature beside it (`.minisig`), which the app checks before it updates itself.

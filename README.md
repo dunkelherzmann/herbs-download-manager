@@ -189,7 +189,9 @@ to scan it. To update, install a newer APK over it: your downloads and settings 
 ## Downloads
 
 Prebuilt files are on the [Releases](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest)
-page, with `SHA256SUMS.txt` to check them. The desktop files aren't signed or notarized; how to open each is below.
+page, with `SHA256SUMS.txt` to check them and a minisign signature (`.minisig`) beside each, which the app checks
+before it updates itself (`docs/self-update.md`). The desktop files aren't code-signed or notarized; how to open each
+is below.
 
 ### macOS
 

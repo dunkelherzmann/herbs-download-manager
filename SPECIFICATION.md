@@ -1847,7 +1847,8 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 ## 18. Updating itself
 
 The app updates itself from GitHub Releases (`docs/self-update.md`), each download checked against the SHA-256 the
-release publishes. The window and its alerts are drawn in `design/desktop/pelican-features/update-*.png`.
+release publishes and against its minisign signature, which only Herbert's Mac can make. The window and its alerts
+are drawn in `design/desktop/pelican-features/update-*.png`.
 
 - **When.** With **Check for updates** on (Settings ▸ General, on by default), once a day, and whenever **Check Now**
   (beside it) or ☰ ▸ Help ▸ **Check for Updates…** is used. It asks GitHub's API for the newest release; an answer
@@ -1867,6 +1868,19 @@ release publishes. The window and its alerts are drawn in `design/desktop/pelica
   release's `SHA256SUMS.txt`: both must be there and agree. Otherwise the file is thrown away and an alert says why,
   "The update couldn't be checked" ("The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was
   thrown away and this copy is unchanged."), with **Show Release Page** · **OK**.
+- **Signed.** Every release file is published with a minisign signature, `<file>.minisig`, made on Herbert's Mac by
+  `scripts/release.sh` with a key that is never in git or on GitHub; the app carries the public keys (a list: the
+  one that signs and a spare, `app/src/update/keys/`) and checks with its own built-in code. An update is taken only
+  when a key of the list signed this copy's own file, by its bytes and its name, so a signature for another file or
+  an older version can't stand in. Each failure has its own words under "The update couldn't be checked", with
+  **Show Release Page** · **OK**: no signature in the release ("The release has no signature for
+  Herbs-Download-Manager-0.2.40-macOS.zip, so nothing was downloaded and this copy is unchanged."), a signature that
+  isn't by one of the app's keys or names another file ("The signature on … isn't from a key this copy knows, so
+  nothing was downloaded and this copy is unchanged."), and a downloaded file that isn't the signed one ("The
+  downloaded file isn't the one Herb's DM's key signed, so it was thrown away and this copy is unchanged."). There
+  is no way around it: a release without a signature is never installed, whatever its SHA-256. Releases up to
+  v0.2.1488 have none; every copy that checks is newer than they are, and older copies update as before. Changing a
+  lost or leaked key: `docs/self-update.md`, "Changing the key".
 - **Replacing.** When downloads are running, a copy that replaces itself asks first, as Quit asks (§10):
   "Downloads are running. Pause them and update?" with **Cancel** (the default) and **Pause and Update**; a <!-- humanize: ok -->
   download-only copy leaves them running. Each copy then puts the new version in place and opens it once it has
