@@ -51,6 +51,9 @@ crate::texts! {
     MISMATCH = "desktop.update.mismatch";
     DISAGREE = "desktop.update.disagree";
     NO_CHECKSUM = "desktop.update.noChecksum";
+    NO_SIGNATURE = "desktop.update.noSignature";
+    UNKNOWN_SIGNER = "desktop.update.unknownSigner";
+    WRONG_SIGNATURE = "desktop.update.wrongSignature";
     NO_FILE = "desktop.update.noFile";
     NOT_DOWNLOADED = "desktop.update.notDownloaded";
     UNCHANGED = "desktop.update.unchanged";

@@ -1,10 +1,11 @@
 //! Updating itself from GitHub Releases (Part II §18, docs/self-update.md): the newest release through GitHub's API,
 //! once a day while S20 is on and at Check Now; a newer version's own file downloaded and checked against the SHA-256
-//! GitHub publishes for it and the release's SHA256SUMS.txt (both must be there and agree); then this copy replaced
-//! (`replace`), or the checked file left in Downloads where a copy can't replace itself. The Software Update window
-//! and its alerts are `window`.
+//! GitHub publishes for it and the release's SHA256SUMS.txt (both must be there and agree) and against its minisign
+//! signature, which only our key makes (`signature`); then this copy replaced (`replace`), or the checked file left
+//! in Downloads where a copy can't replace itself. The Software Update window and its alerts are `window`.
 
 pub mod replace;
+pub mod signature;
 pub mod text;
 pub mod window;
 
@@ -197,6 +198,13 @@ pub enum Failure {
     Mismatch,
     /// GitHub's SHA-256 and the release's SHA256SUMS.txt line disagree: nothing was downloaded.
     Disagree,
+    /// The release has no signature for the file: nothing was downloaded.
+    NoSignature,
+    /// The file's signature isn't by a key this copy carries, names another file or can't be read: nothing was
+    /// downloaded.
+    UnknownSigner,
+    /// The downloaded file isn't the one our key signed: it was thrown away.
+    BadSignature,
     Cancelled,
     /// Checked, but it couldn't be put in place of this copy, in words.
     Replace(String),
@@ -221,22 +229,34 @@ pub const STEP_CHECKING: u8 = 1;
 pub const STEP_REPLACING: u8 = 2;
 pub const STEP_RESTARTING: u8 = 3;
 
+/// A small text file of the release, whole. None when it holds more than `most` bytes or isn't text.
+async fn small_text(client: &reqwest::Client, url: &str, most: usize) -> Result<Option<String>, Failure> {
+    let read = async {
+        let mut response = client.get(url).send().await.map_err(|e| Failure::Other(e.to_string()))?;
+        if !response.status().is_success() {
+            // There, but not read: GitHub's answer says why.
+            return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED(), &[("status", response.status().as_str())])));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| Failure::Other(e.to_string()))? {
+            if body.len() + chunk.len() > most {
+                return Ok(None);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(String::from_utf8(body).ok())
+    };
+    tokio::time::timeout(ASK_TIMEOUT, read).await.map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
+}
+
+/// The most SHA256SUMS.txt may hold: ours has a line of about 110 bytes for each of a release's eight files.
+const MAX_SUMS_BYTES: usize = 1024 * 1024;
+
 /// The SHA-256 both GitHub and the release's SHA256SUMS.txt give for `asset`: both must be there and agree.
 pub async fn published_sha256(client: &reqwest::Client, release: &Release, asset: &Asset) -> Result<String, Failure> {
     let digest = asset.digest.clone().ok_or(Failure::NoChecksum)?;
     let sums = release.asset(SUMS_NAME).ok_or(Failure::NoChecksum)?;
-    let response = tokio::time::timeout(ASK_TIMEOUT, client.get(&sums.url).send())
-        .await
-        .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
-        .map_err(|e| Failure::Other(e.to_string()))?;
-    if !response.status().is_success() {
-        // There, but not read: GitHub's answer says why.
-        return Err(Failure::Other(crate::text::fill(text::GITHUB_REFUSED(), &[("status", response.status().as_str())])));
-    }
-    let body = tokio::time::timeout(ASK_TIMEOUT, response.text())
-        .await
-        .map_err(|_| Failure::Other(text::NO_ANSWER().into()))?
-        .map_err(|e| Failure::Other(e.to_string()))?;
+    let body = small_text(client, &sums.url, MAX_SUMS_BYTES).await?.ok_or(Failure::NoChecksum)?;
     // Only a line naming the file counts: a bare hash would be any file's.
     let named = body.lines().any(|l| l.split_whitespace().nth(1).map(|n| n.trim_start_matches('*')) == Some(asset.name.as_str()));
     let listed = parse(&body, Algorithm::Sha256, &asset.name).filter(|_| named).ok_or(Failure::NoChecksum)?;
@@ -246,10 +266,27 @@ pub async fn published_sha256(client: &reqwest::Client, release: &Release, asset
     Ok(digest)
 }
 
-/// Downloads `name` from `release` into `folder` and checks it; returns the checked file. A file that fails the
-/// check, a cancelled one and a broken one are removed, so nothing unchecked is ever left under the file's name.
-pub async fn download(client: &reqwest::Client, release: &Release, name: &str, folder: &Path, progress: Arc<Progress>) -> Result<PathBuf, Failure> {
+/// The signature the release publishes for `asset`, when one of `keys` made it for that file. Nothing of the file
+/// itself is read yet: `Signed::is_for` proves it against the downloaded bytes.
+pub async fn published_signature(client: &reqwest::Client, release: &Release, asset: &Asset, keys: &signature::Keys) -> Result<signature::Signed, Failure> {
+    let published = release.asset(&format!("{}{}", asset.name, signature::SUFFIX)).ok_or(Failure::NoSignature)?;
+    let text = small_text(client, &published.url, signature::MAX_BYTES).await?.ok_or(Failure::UnknownSigner)?;
+    keys.signature(&text, &asset.name).ok_or(Failure::UnknownSigner)
+}
+
+/// Downloads `name` from `release` into `folder` and checks it: whole (both published SHA-256) and ours (signed by
+/// one of `keys`; the app passes `Keys::ours()`). Returns the checked file. A file that fails a check, a cancelled
+/// one and a broken one are removed, so nothing unchecked is ever left under the file's name.
+pub async fn download(
+    client: &reqwest::Client,
+    release: &Release,
+    name: &str,
+    folder: &Path,
+    keys: &signature::Keys,
+    progress: Arc<Progress>,
+) -> Result<PathBuf, Failure> {
     let asset = release.asset(name).ok_or_else(|| Failure::NoFile(name.to_string()))?;
+    let signed = published_signature(client, release, asset, keys).await?;
     let expected = published_sha256(client, release, asset).await?;
     std::fs::create_dir_all(folder).map_err(|e| Failure::Other(e.to_string()))?;
     let part = folder.join(format!("{name}.part"));
@@ -257,7 +294,10 @@ pub async fn download(client: &reqwest::Client, release: &Release, name: &str, f
     let checked = result.and_then(|()| {
         progress.step.store(STEP_CHECKING, Ordering::Relaxed);
         let got = hash_file(&part, Algorithm::Sha256).map_err(|e| Failure::Other(e.to_string()))?;
-        if got != expected { Err(Failure::Mismatch) } else { Ok(()) }
+        if got != expected {
+            return Err(Failure::Mismatch);
+        }
+        if signed.is_for(&part).map_err(|e| Failure::Other(e.to_string()))? { Ok(()) } else { Err(Failure::BadSignature) }
     });
     match checked {
         Ok(()) => {

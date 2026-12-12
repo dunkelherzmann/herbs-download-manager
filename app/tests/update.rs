@@ -1,6 +1,7 @@
 //! Updating itself (Part II §18): checks against hd-mock serving a fake release (newer, not newer, skipped), the
-//! download checked against GitHub's SHA-256 and SHA256SUMS.txt (good, altered, unpublished), a real replace of a
-//! test copy of this system's kind, and the Software Update window's pictures in light and dark.
+//! download checked against GitHub's SHA-256 and SHA256SUMS.txt (good, altered, unpublished) and against its minisign
+//! signature (good, missing, another key's, another file's, altered), a real replace of a test copy of this system's
+//! kind, and the Software Update window's pictures in light and dark.
 
 mod common;
 
@@ -18,6 +19,7 @@ use hd_mock::{MockFile, MockServer, pattern};
 #[cfg(not(windows))]
 use hdm_app::update::replace;
 use hdm_app::update::replace::Install;
+use hdm_app::update::signature::Keys;
 use hdm_app::update::text as t;
 use hdm_app::update::window::{State, Updater};
 use hdm_app::update::{self, Failure, Found, Progress, Release};
@@ -53,15 +55,57 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
-/// Publishes a release `tag` with `files` on the mock: each with GitHub's digest (`digest` false leaves it out) and a
-/// SHA256SUMS.txt line (`sums` lists what it says, by name). Returns the API's address.
+/// A key made for this run, which signs the fake releases as Herbert's Mac signs the real ones.
+fn test_key() -> &'static minisign::KeyPair {
+    static KEY: std::sync::OnceLock<minisign::KeyPair> = std::sync::OnceLock::new();
+    KEY.get_or_init(new_key)
+}
+
+fn new_key() -> minisign::KeyPair {
+    minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap()
+}
+
+/// What a copy that trusts `key` carries.
+fn keys_of(key: &minisign::KeyPair) -> Keys {
+    Keys::parse(&[&key.pk.to_box().unwrap().into_string()]).unwrap()
+}
+
+fn test_keys() -> Keys {
+    keys_of(test_key())
+}
+
+/// The `.minisig` text `minisign -S` writes for a file `name` holding `data`.
+fn sign(key: &minisign::KeyPair, data: &[u8], name: &str) -> String {
+    let comment = format!("timestamp:1797069217\tfile:{name}\thashed");
+    minisign::sign(Some(&key.pk), &key.sk, std::io::Cursor::new(data), Some(&comment), None).unwrap().into_string()
+}
+
+/// Publishes a release `tag` with `files` on the mock: each with GitHub's digest (`digest` false leaves it out), a
+/// SHA256SUMS.txt line (`sums` lists what it says, by name) and its signature by the test key. Returns the API's
+/// address.
 fn publish(m: &Mock, tag: &str, files: &[(&str, &[u8])], digest: bool, sums: &[(&str, String)]) -> String {
+    publish_as(m, tag, files, digest, sums, true)
+}
+
+/// `publish`, with `signed` false for a release from before files were signed.
+fn publish_as(m: &Mock, tag: &str, files: &[(&str, &[u8])], digest: bool, sums: &[(&str, String)], signed: bool) -> String {
     let mut assets = Vec::new();
     for (name, data) in files {
         let path = format!("/download/{tag}/{name}");
         m.server.put(&path, MockFile::new(data.to_vec()));
         let d = if digest { format!("\"sha256:{}\"", sha256(data)) } else { "null".into() };
         assets.push(format!(r#"{{"name": "{name}", "size": {}, "browser_download_url": "{}", "digest": {d}}}"#, data.len(), m.server.url(&path)));
+        if signed {
+            let text = sign(test_key(), data, name);
+            let path = format!("{path}.minisig");
+            m.server.put(&path, MockFile::new(text.clone().into_bytes()));
+            assets.push(format!(
+                r#"{{"name": "{name}.minisig", "size": {}, "browser_download_url": "{}", "digest": "sha256:{}"}}"#,
+                text.len(),
+                m.server.url(&path),
+                sha256(text.as_bytes())
+            ));
+        }
     }
     let text: String = sums.iter().map(|(n, v)| format!("{v}  {n}\n")).collect();
     let sums_path = format!("/download/{tag}/SHA256SUMS.txt");
@@ -135,12 +179,96 @@ fn the_window_offers_a_newer_version_only_once_skipped_and_always_at_check_now()
 }
 
 fn download(url: &str, name: &str) -> Result<PathBuf, Failure> {
+    download_with(url, name, &test_keys()).0
+}
+
+/// A download by a copy that carries `keys`, and the folder it downloaded into.
+fn download_with(url: &str, name: &str, keys: &Keys) -> (Result<PathBuf, Failure>, PathBuf) {
     let release = update::block_on(async {
         let body = hd_core::http::client().get(url).send().await.unwrap().text().await.unwrap();
         update::parse_release(&body).unwrap()
     });
     let folder = scratch("dl");
-    update::block_on(update::download(&hd_core::http::client(), &release, name, &folder, Arc::new(Progress::default())))
+    let got = update::block_on(update::download(&hd_core::http::client(), &release, name, &folder, keys, Arc::new(Progress::default())));
+    (got, folder)
+}
+
+fn files_in(folder: &std::path::Path) -> usize {
+    std::fs::read_dir(folder).unwrap().count()
+}
+
+#[test]
+fn a_download_is_used_only_with_our_signature_on_that_very_file() {
+    let m = mock();
+    let data = pattern(300_000, 7);
+    let name = "Herbs-Download-Manager-0.2.40-macOS.zip";
+    let signature = format!("/download/v0.2.40/{name}.minisig");
+    let ours = test_keys();
+    let refused = |url: &str, keys: &Keys, why: Failure, what: &str| {
+        let (got, folder) = download_with(url, name, keys);
+        assert_eq!(got.unwrap_err(), why, "{what}");
+        assert_eq!(files_in(&folder), 0, "{what}: neither the file nor its .part is left");
+        let _ = std::fs::remove_dir_all(folder);
+    };
+
+    // Good: signed by the key this copy carries, under the file's own name.
+    let url = publish(&m, "v0.2.40", &[(name, &data)], true, &[(name, sha256(&data))]);
+    let (got, folder) = download_with(&url, name, &ours);
+    assert_eq!(std::fs::read(got.unwrap()).unwrap(), data);
+    let _ = std::fs::remove_dir_all(folder);
+    // A copy that also carries a key which signed nothing (the spare) takes it all the same.
+    let both = Keys::parse(&[&new_key().pk.to_box().unwrap().into_string(), &test_key().pk.to_box().unwrap().into_string()]).unwrap();
+    let (got, folder) = download_with(&url, name, &both);
+    assert!(got.is_ok());
+    let _ = std::fs::remove_dir_all(folder);
+
+    // Signed by a key this copy doesn't carry: the app's own keys know nothing of the test key, nor it of another.
+    refused(&url, &Keys::ours(), Failure::UnknownSigner, "the built-in keys");
+    m.server.change(&signature, sign(&new_key(), &data, name).into_bytes());
+    refused(&url, &ours, Failure::UnknownSigner, "another key's signature");
+    refused(&url, &Keys::parse(&[]).unwrap(), Failure::UnknownSigner, "a copy with no key takes nothing");
+
+    // Not a signature at all, and one too long to be one.
+    m.server.change(&signature, b"not a signature".to_vec());
+    refused(&url, &ours, Failure::UnknownSigner, "text that is no signature");
+    m.server.change(&signature, vec![b'A'; 40_000]);
+    refused(&url, &ours, Failure::UnknownSigner, "40 KB in place of a signature");
+
+    // Our signature of these very bytes, but made for an older version's file: it can't stand in for this one.
+    let older = "Herbs-Download-Manager-0.2.39-macOS.zip";
+    m.server.change(&signature, sign(test_key(), &data, older).into_bytes());
+    refused(&url, &ours, Failure::UnknownSigner, "our signature for another file");
+    // The same with the name in it rewritten: the words aren't the ones the key signed.
+    m.server.change(&signature, sign(test_key(), &data, older).replace(older, name).into_bytes());
+    refused(&url, &ours, Failure::BadSignature, "a signature whose words were changed");
+
+    // Another file put in the release's place with both SHA-256 values made to match, as someone who can upload
+    // to the release could: only the signature tells, and it is still the real file's.
+    let other = pattern(300_000, 8);
+    let url = publish(&m, "v0.2.40", &[(name, &other)], true, &[(name, sha256(&other))]);
+    m.server.change(&signature, sign(test_key(), &data, name).into_bytes());
+    refused(&url, &ours, Failure::BadSignature, "a swapped file with matching SHA-256");
+
+    // A release from before files were signed, though both its SHA-256 values are right.
+    let url = publish_as(&m, "v0.2.40", &[(name, &data)], true, &[(name, sha256(&data))], false);
+    refused(&url, &ours, Failure::NoSignature, "an unsigned release");
+}
+
+#[test]
+fn a_signature_made_by_the_minisign_program_is_read() {
+    // tests/fixtures/update-signature: `minisign -G -E -W`, then `minisign -S -m` on a file with this name and text
+    // (minisign 2.0.1; the secret key was thrown away).
+    let name = "Herbs-Download-Manager-0.2.40-macOS.zip";
+    let keys = Keys::parse(&[include_str!("fixtures/update-signature/cli.pub")]).unwrap();
+    let signed = keys.signature(include_str!("fixtures/update-signature/cli.minisig"), name).expect("ours, and for this file");
+    let dir = scratch("cli");
+    let file = dir.join(name);
+    std::fs::write(&file, b"TEST update file, signed by the minisign program\n").unwrap();
+    assert!(signed.is_for(&file).unwrap());
+    std::fs::write(&file, b"TEST update file, signed by the minisign program!\n").unwrap();
+    assert!(!signed.is_for(&file).unwrap(), "one byte more");
+    assert!(keys.signature(include_str!("fixtures/update-signature/cli.minisig"), "Herbs-Download-Manager-0.2.40-Linux.flatpak").is_none());
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -185,7 +313,7 @@ fn a_failed_download_leaves_no_file_under_its_name() {
     m.server.change(&format!("/download/v0.2.40/{name}"), pattern(100_000, 2));
     let release = update::block_on(async { update::parse_release(&hd_core::http::client().get(&url).send().await.unwrap().text().await.unwrap()).unwrap() });
     let folder = scratch("left");
-    let got = update::block_on(update::download(&hd_core::http::client(), &release, name, &folder, Arc::new(Progress::default())));
+    let got = update::block_on(update::download(&hd_core::http::client(), &release, name, &folder, &test_keys(), Arc::new(Progress::default())));
     assert_eq!(got.unwrap_err(), Failure::Mismatch);
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "neither the file nor its .part is left");
     let _ = std::fs::remove_dir_all(folder);
@@ -295,7 +423,7 @@ fn a_test_copy_downloads_checks_and_replaces_itself_from_a_published_release() {
 
     let release: Release = update::block_on(async { update::parse_release(&hd_core::http::client().get(&url).send().await.unwrap().text().await.unwrap()).unwrap() });
     let folder = install.download_folder("0.2.40");
-    let file = update::block_on(update::download(&hd_core::http::client(), &release, &name, &folder, Arc::new(Progress::default()))).unwrap();
+    let file = update::block_on(update::download(&hd_core::http::client(), &release, &name, &folder, &test_keys(), Arc::new(Progress::default()))).unwrap();
     let ready = replace::prepare(&install, &file).unwrap();
     assert_eq!(std::fs::read(hdm_of(&install)).unwrap(), b"old", "preparing changes nothing of the copy");
     replace::swap(&ready).unwrap();
