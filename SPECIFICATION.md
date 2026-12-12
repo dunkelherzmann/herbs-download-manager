@@ -1222,7 +1222,7 @@ Columns, all sortable, every column but Name can be hidden from the header's con
 |---|---|---|
 | L1 | Name | file icon by type (a folder for a torrent of several files), file name, thin progress bar under the name while unfinished |
 | L2 | Status | Waiting, Connecting, Downloading 47%, Finishing… (every byte is in; the file is being written out and named), Paused 47%, Finished, Failed (reason); a torrent's Sharing · ↑ 180 KB/s and Finished · shared 1.0× (§19 of Part I). A torrent's hover text adds its transfer line ("Downloading 47%: ↓ 2.1 MB/s · ↑ 180 KB/s · 14 peers (3 sending)") |
-| L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none) |
+| L3 | Size | downloaded / total ("1.2 GB / 4.0 GB"; total "Unknown" when the server sends none); decimal units, under 1 KB in B ("0 B", "0 B/s"), as torrent apps write them |
 | L4 | Speed | current speed |
 | L5 | Time Left | estimated time left |
 | L6 | Connections | while it runs, connections receiving now / allowed ("6 / 32"; a stream fetches at most 6 pieces at once, a download the browser streams to the app counts as 1); otherwise the most it used at once over its runs ("14"), blank if it never received data. A torrent's peers: "14 peers", with "14 peers (3 sending)" in its hover text |

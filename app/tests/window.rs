@@ -156,7 +156,7 @@ fn every_column_shown_at_first_fits_the_first_window_size() {
         assert!(pair[1] - pair[0] >= words + 8.0, "{}'s title touches the next column ({} wide for {words})", c.title(), pair[1] - pair[0]);
     }
     // Status and Size show their usual longest text whole (the Designer's round 2: cut on the PC fonts).
-    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 bytes / Unknown")] {
+    for (c, text) in [(hdm_app::list::Column::Status, "Failed (404 Not Found)"), (hdm_app::list::Column::Size, "0 B / Unknown")] {
         let font = h.ctx.global_style().text_styles[&egui::TextStyle::Body].clone();
         let words = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.into(), font, egui::Color32::WHITE).size().x);
         assert!(layout.width(c) >= words, "{} is {} wide for \"{text}\" ({words})", c.title(), layout.width(c));
@@ -541,6 +541,13 @@ fn the_sidebar_groups_are_the_categories_with_their_menu() {
         h.get_by_label("All Videos, 1").click();
         h.run_steps(3);
     });
+    // A selected empty row and one under the pointer: their grey count and title take the label's colour on the tint.
+    results.extend(both("sidebar_empty_selected_and_hovered", |h| {
+        h.get_by_label("All Pictures, 0").click();
+        h.run_steps(3);
+        h.get_by_label("All Other, 0").hover();
+        h.run_steps(3);
+    }));
     results.extend(both("menu_category", |h| {
         right_click_low(h, "All Documents, 2");
         h.run_steps(3);
@@ -649,6 +656,15 @@ fn every_control_explains_itself_on_hover() {
         ask_to_delete(h, "report.pdf");
         alert_delete(h).hover();
         h.run_steps(4);
+    }));
+    // Pressed and held: a red-word button still shows it's pressed, its fill a step from its red.
+    results.extend(both("pressed_alert_delete", |h| {
+        ask_to_delete(h, "report.pdf");
+        let pos = alert_delete(h).rect().center();
+        h.hover_at(pos);
+        h.run_steps(1);
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+        h.run_steps(2);
     }));
     results.extend(both("hover_undo", |h| {
         ask_to_delete(h, "report.pdf");

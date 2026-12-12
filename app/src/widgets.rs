@@ -14,12 +14,6 @@ pub fn default_button(ui: &mut Ui, label: &str) -> Response {
     ui.add(Button::new(RichText::new(label).color(Color32::WHITE)).fill(ui.visuals().selection.bg_fill).min_size(BUTTON_SIZE))
 }
 
-/// A button that loses something: red.
-pub fn danger_button(ui: &mut Ui, label: &str) -> Response {
-    let fill = theme::of(ui).danger_fill;
-    ui.add(Button::new(RichText::new(label).color(Color32::WHITE)).fill(fill).min_size(BUTTON_SIZE))
-}
-
 pub fn button(ui: &mut Ui, label: &str) -> Response {
     ui.add(Button::new(label).min_size(BUTTON_SIZE))
 }
@@ -194,7 +188,11 @@ fn alert_placed(
                             Style::Default => default_button(ui, label),
                             Style::Danger => {
                                 let red = theme::of(ui).danger;
-                                ui.add(Button::new(RichText::new(*label).color(red)).min_size(BUTTON_SIZE))
+                                ui.scope(|ui| {
+                                    theme::red_words_button(ui.visuals_mut(), red);
+                                    ui.add(Button::new(RichText::new(*label).color(red)).min_size(BUTTON_SIZE))
+                                })
+                                .inner
                             }
                             Style::Plain => button(ui, label),
                         };

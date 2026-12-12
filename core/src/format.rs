@@ -1,6 +1,6 @@
 //! Text the list shows, the same on every platform (SPECIFICATION.md §2.1, §2.2).
 
-use crate::language::{plural, text, text_with};
+use crate::language::{text, text_with};
 use crate::manager::Status;
 
 /// The fixed file-type groups under each sidebar filter (§2.1).
@@ -143,7 +143,6 @@ pub fn status_text(status: &Status, fraction: Option<f64>) -> String {
     }
 }
 
-/// "1.2 GB", "340 KB", "12 bytes" (decimal units, as Finder shows them).
 /// What Add Links says of a link that didn't answer as a file (§5.3): "Needs a login", or "Offline (404 Not
 /// Found)". Such a row is unchecked.
 pub fn offline_text(error: &str) -> String {
@@ -154,10 +153,11 @@ pub fn offline_text(error: &str) -> String {
     }
 }
 
+/// "1.2 GB", "340 KB", "12 B" (decimal units, as Finder shows them; small figures in B, as torrent apps write them).
 pub fn bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
     if n < 1000 {
-        return plural("size.bytes", n, &[]);
+        return format!("{n} B");
     }
     let mut value = n as f64 / 1000.0;
     let mut unit = 0;
@@ -220,9 +220,10 @@ mod tests {
 
     #[test]
     fn writes_sizes_speeds_and_times() {
-        assert_eq!(bytes(1), "1 byte");
-        assert_eq!(bytes(12), "12 bytes");
-        assert_eq!(bytes(999), "999 bytes");
+        // Small figures in B, as torrent apps and AB Download Manager write them: "0 B/s" reads short in a column.
+        assert_eq!(bytes(0), "0 B");
+        assert_eq!(bytes(1), "1 B");
+        assert_eq!(bytes(999), "999 B");
         assert_eq!(bytes(1_000), "1.0 KB");
         assert_eq!(bytes(1_234), "1.2 KB");
         assert_eq!(bytes(340_000), "340 KB");
@@ -232,6 +233,7 @@ mod tests {
         assert_eq!(size_text(5_000, None, false), "5.0 KB / Unknown");
         assert_eq!(size_text(4_000, Some(4_000), true), "4.0 KB");
         assert_eq!(speed_text(2_400_000), "2.4 MB/s");
+        assert_eq!(speed_text(12), "12 B/s");
         assert_eq!(speed_text(0), "");
         assert_eq!(time_left_text(Some(45)), "45 s");
         assert_eq!(time_left_text(Some(700)), "12 min");

@@ -50,8 +50,6 @@
   "status.failed": "Failed ({reason})",
   "status.needsSignIn": "Needs a login",
   "status.offline": "Offline ({error})",
-  "size.bytes.one": "{n} byte",
-  "size.bytes.other": "{n} bytes",
   "size.ofUnknown": "{done} / Unknown",
   "time.seconds": "{s} s",
   "time.minutes": "{min} min",

@@ -25,10 +25,10 @@ pub struct Palette {
     /// an alert's sheet), as small text needs (`tests::small_text_reads`). The light systems' own greys (#808080, #767676) reach it only on white.
     pub secondary: Color32,
     pub separator: Color32,
-    /// Red words (a wrong entry, a button that deletes): 4.5:1 too, so the Mac's light one is its accessible red.
+    /// Red words (a wrong entry, a button that deletes): 4.5:1 too, on a button's fill as well. The Mac's light one is
+    /// its accessible red; its dark one is the system's #ff4245 made lighter in the same hue (that reached only 4.2:1
+    /// on an alert's sheet and 3.4:1 on a button), and GNOME's dark #ff938c likewise (4.1:1 on an alert's button).
     pub danger: Color32,
-    /// The red behind white words, on a button that deletes: solid on every system.
-    pub danger_fill: Color32,
     /// A finished part of a download (the segments bar's green).
     pub success: Color32,
 }
@@ -44,9 +44,9 @@ pub fn palette(dark: bool) -> Palette {
     return explorer(dark);
     #[allow(unreachable_code)]
     if dark {
-        Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x42, 0x45), danger_fill: Color32::from_rgb(0xff, 0x42, 0x45), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
+        Palette { content: grey(0x1e), sidebar: grey(0x1b), bar: grey(0x26), capsule: grey(0x38), capsule_on: grey(0x4c), secondary: grey(0x9a), separator: grey(0x39), danger: Color32::from_rgb(0xff, 0x75, 0x77), success: Color32::from_rgb(0x30, 0xd1, 0x58) }
     } else {
-        Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x6e), separator: grey(0xe6), danger: Color32::from_rgb(0xd7, 0x00, 0x15), danger_fill: Color32::from_rgb(0xff, 0x38, 0x3c), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
+        Palette { content: grey(0xff), sidebar: grey(0xf3), bar: grey(0xf9), capsule: grey(0xec), capsule_on: grey(0xdc), secondary: grey(0x6e), separator: grey(0xe6), danger: Color32::from_rgb(0xd7, 0x00, 0x15), success: Color32::from_rgb(0x34, 0xc7, 0x59) }
     }
 }
 
@@ -54,18 +54,18 @@ pub fn palette(dark: bool) -> Palette {
 fn gnome(dark: bool) -> Palette {
     let rgb = Color32::from_rgb;
     if dark {
-        Palette { content: rgb(0x1d, 0x1d, 0x20), sidebar: rgb(0x2e, 0x2e, 0x32), bar: rgb(0x26, 0x26, 0x29), capsule: rgb(0x33, 0x33, 0x36), capsule_on: rgb(0x4c, 0x4c, 0x52), secondary: rgb(0x9f, 0x9f, 0xa1), separator: rgb(0x48, 0x48, 0x4c), danger: rgb(0xff, 0x93, 0x8c), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
+        Palette { content: rgb(0x1d, 0x1d, 0x20), sidebar: rgb(0x2e, 0x2e, 0x32), bar: rgb(0x26, 0x26, 0x29), capsule: rgb(0x33, 0x33, 0x36), capsule_on: rgb(0x4c, 0x4c, 0x52), secondary: rgb(0x9f, 0x9f, 0xa1), separator: rgb(0x48, 0x48, 0x4c), danger: rgb(0xff, 0xa0, 0x9a), success: rgb(0x26, 0xa2, 0x69) }
     } else {
-        Palette { content: grey(0xff), sidebar: rgb(0xeb, 0xeb, 0xed), bar: grey(0xf7), capsule: grey(0xec), capsule_on: grey(0xdf), secondary: rgb(0x6a, 0x6a, 0x6e), separator: rgb(0xdb, 0xdb, 0xdc), danger: rgb(0xc0, 0x1c, 0x28), danger_fill: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
+        Palette { content: grey(0xff), sidebar: rgb(0xeb, 0xeb, 0xed), bar: grey(0xf7), capsule: grey(0xec), capsule_on: grey(0xdf), secondary: rgb(0x6a, 0x6a, 0x6e), separator: rgb(0xdb, 0xdb, 0xdc), danger: rgb(0xc0, 0x1c, 0x28), success: rgb(0x26, 0xa2, 0x69) }
     }
 }
 
 #[cfg(windows)]
 fn explorer(dark: bool) -> Palette {
     if dark {
-        Palette { content: grey(0x19), sidebar: grey(0x19), bar: grey(0x1c), capsule: grey(0x2d), capsule_on: grey(0x38), secondary: grey(0x9d), separator: grey(0x2b), danger: Color32::from_rgb(0xff, 0x99, 0xa4), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x6c, 0xcb, 0x5f) }
+        Palette { content: grey(0x19), sidebar: grey(0x19), bar: grey(0x1c), capsule: grey(0x2d), capsule_on: grey(0x38), secondary: grey(0x9d), separator: grey(0x2b), danger: Color32::from_rgb(0xff, 0x99, 0xa4), success: Color32::from_rgb(0x6c, 0xcb, 0x5f) }
     } else {
-        Palette { content: grey(0xff), sidebar: grey(0xf9), bar: grey(0xf7), capsule: grey(0xf0), capsule_on: grey(0xe5), secondary: grey(0x70), separator: grey(0xe5), danger: Color32::from_rgb(0xc4, 0x2b, 0x1c), danger_fill: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x0f, 0x7b, 0x0f) }
+        Palette { content: grey(0xff), sidebar: grey(0xf9), bar: grey(0xf7), capsule: grey(0xf0), capsule_on: grey(0xe5), secondary: grey(0x70), separator: grey(0xe5), danger: Color32::from_rgb(0xc4, 0x2b, 0x1c), success: Color32::from_rgb(0x0f, 0x7b, 0x0f) }
     }
 }
 
@@ -112,6 +112,24 @@ pub fn accent(dark: bool) -> Color32 {
 /// A toggled glyph's colour: the accent, lighter in dark mode so it reads on a grey tile.
 pub fn accent_glyph(dark: bool) -> Color32 {
     if dark { base(dark).link } else { base(dark).selection }
+}
+
+/// A button with red words (Delete for Good, Replace): under the pointer and pressed its fill moves a step away from
+/// its red (darker in dark mode, lighter in light), as the usual step toward it took the red under 4.5:1, and it's
+/// outlined in its red, which shows the state plainly where that step is faint (light mode).
+pub fn red_words_button(v: &mut egui::Visuals, red: Color32) {
+    let rest = v.widgets.inactive.weak_bg_fill;
+    let dark = v.dark_mode;
+    // `t` of the way to black (dark) or to the fill's own white (light), keeping its opacity.
+    let step = |t: f32| {
+        let [r, g, b, a] = rest.to_array();
+        let move_to = |c: u8| if dark { f32::from(c) * (1.0 - t) } else { f32::from(c) + (f32::from(a) - f32::from(c)) * t };
+        Color32::from_rgba_premultiplied(move_to(r).round() as u8, move_to(g).round() as u8, move_to(b).round() as u8, a)
+    };
+    v.widgets.hovered.weak_bg_fill = step(0.2);
+    v.widgets.active.weak_bg_fill = step(0.4);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, red);
+    v.widgets.active.bg_stroke = Stroke::new(1.5, red);
 }
 
 /// The palette for the appearance this part of the window is drawn in.
@@ -289,17 +307,22 @@ mod tests {
         for dark in [false, true] {
             let p = palette(dark);
             for (surface, behind) in [("content", p.content), ("sidebar", p.sidebar), ("bar", p.bar), ("sheet", base(dark).sheet)] {
-                // The Mac's dark red is the system's own and short of this on bars and sheets (bugs.d).
-                let reds = if dark { None } else { Some(("danger", p.danger)) };
-                for (what, colour) in [Some(("secondary", p.secondary)), reds].into_iter().flatten() {
+                for (what, colour) in [("secondary", p.secondary), ("danger", p.danger)] {
                     let ratio = contrast(colour, behind);
                     assert!(ratio >= 4.5, "{what} on the {surface} ({}): {ratio:.2}:1", if dark { "dark" } else { "light" });
                 }
             }
-            if !dark {
-                // A button that deletes has red words on the button's own fill.
-                let ratio = contrast(p.danger, p.capsule);
-                assert!(ratio >= 4.5, "danger on a button (light): {ratio:.2}:1");
+            // A button that deletes has red words on the fill the button really draws, at rest, under the pointer and
+            // pressed, on the window and on an alert's sheet (Linux's dark fills are white laid over what is behind).
+            let mut v = visuals(dark);
+            red_words_button(&mut v, p.danger);
+            assert_eq!((v.widgets.hovered.bg_stroke.color, v.widgets.active.bg_stroke.color), (p.danger, p.danger), "outlined in red under the pointer and pressed");
+            for (surface, behind) in [("content", p.content), ("sheet", base(dark).sheet)] {
+                for (state, fill) in [("at rest", v.widgets.inactive.weak_bg_fill), ("hovered", v.widgets.hovered.weak_bg_fill), ("pressed", v.widgets.active.weak_bg_fill)] {
+                    let drawn = behind.blend(fill);
+                    let ratio = contrast(p.danger, drawn);
+                    assert!(ratio >= 4.5, "danger on a button {state} on the {surface} ({}): {ratio:.2}:1 on {drawn:?}", if dark { "dark" } else { "light" });
+                }
             }
         }
     }
