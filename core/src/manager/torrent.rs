@@ -797,5 +797,11 @@ mod tests {
             Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72")
         );
         assert_eq!(magnet_part("magnet:?xt=urn:btih:aa&dn=TEST%20torrent", "dn").as_deref(), Some("TEST torrent"));
+        // A base32 hash (32 characters) is the same torrent as its hex one.
+        assert_eq!(
+            magnet_part("magnet:?xt=urn:btih:ZQ22WKIHGSBMC3SVYPJ5CPXCBYFR2PTS&dn=TEST%20torrent", "xt").as_deref(),
+            Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72")
+        );
+        assert_eq!(magnet_part("magnet:?xt=urn:btih:zq22wkihgsbmc3svypj5cpxcbyfr2pts", "xt").as_deref(), Some("cc35ab29073482c16e55c3d3d13ee20e0b1d3e72"));
     }
 }
