@@ -9,7 +9,9 @@
 #![deny(clippy::all, clippy::if_not_else, clippy::enum_glob_use)]
 use std::ffi::c_void;
 use std::io::Result;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use sctk::data_device_manager::data_offer::DragOffer;
@@ -52,7 +54,9 @@ pub(crate) fn drop_handler() -> Option<&'static dyn DropHandler> {
 /// One display's worker, shared by every `Clipboard` on it.
 struct Worker {
     request_sender: Sender<worker::Command>,
-    request_receiver: Mutex<Receiver<Result<String>>>,
+    request_receiver: Mutex<Receiver<(u64, Result<String>)>>,
+    /// The number the next load goes with (HDM).
+    next_id: AtomicU64,
     clipboard_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
@@ -60,6 +64,30 @@ struct Worker {
 /// data device per client and unlinks the older one when another is made, so a worker of each window's own would
 /// take the others' drags and pastes away. It ends with the last one, before its display closes, so a display opened
 /// later (the window closed and opened again) gets a worker of its own even at the same address.
+/// The longest a load waits for the worker's reply: past the worker's own limit on a silent owner (HDM).
+const ASK_LIMIT: Duration = Duration::from_secs(3);
+
+/// Waits up to `limit` for the reply to load `id`, passing over late replies to loads given up on before (HDM).
+#[doc(hidden)]
+pub fn wait_for_reply(receiver: &Receiver<(u64, Result<String>)>, id: u64, limit: Duration) -> Result<String> {
+    let deadline = Instant::now() + limit;
+    loop {
+        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((got, reply)) if got == id => return reply,
+            Ok(_) => continue,
+            Err(RecvTimeoutError::Timeout) => {
+                return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the clipboard didn't answer"));
+            },
+            // The clipboard thread is dead, however we shouldn't crash downstream, so propagating an error.
+            Err(RecvTimeoutError::Disconnected) => return Err(std::io::Error::other("clipboard is dead.")),
+        }
+    }
+}
+
+/// The pipe reader with its limit, for tests (HDM).
+#[doc(hidden)]
+pub use state::{READ_LIMIT, read_all};
+
 static WORKERS: Mutex<Vec<(usize, Arc<Worker>)>> = Mutex::new(Vec::new());
 
 /// Access to a Wayland clipboard.
@@ -94,23 +122,20 @@ impl Clipboard {
         let worker = Arc::new(Worker {
             request_sender,
             request_receiver: Mutex::new(request_receiver),
+            next_id: AtomicU64::new(0),
             clipboard_thread: Mutex::new(clipboard_thread),
         });
         workers.push((display as usize, worker.clone()));
         Self { worker }
     }
 
-    /// Sends a load request and waits for its reply; one request at a time, as the worker replies in order.
-    fn ask(&self, request: worker::Command) -> Result<String> {
+    /// Sends a load request and waits for its reply, one request at a time. The worker gives up on a silent owner
+    /// after `state::READ_LIMIT`; this side waits a little longer, then gives up too (HDM).
+    fn ask(&self, request: impl FnOnce(u64) -> worker::Command) -> Result<String> {
         let receiver = self.worker.request_receiver.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = self.worker.request_sender.send(request);
-        if let Ok(reply) = receiver.recv() {
-            reply
-        } else {
-            // The clipboard thread is dead, however we shouldn't crash downstream, so
-            // propogating an error.
-            Err(std::io::Error::other("clipboard is dead."))
-        }
+        let id = self.worker.next_id.fetch_add(1, Ordering::Relaxed);
+        let _ = self.worker.request_sender.send(request(id));
+        wait_for_reply(&receiver, id, ASK_LIMIT)
     }
 
     /// Load clipboard data.
@@ -122,7 +147,7 @@ impl Clipboard {
 
     /// Load the clipboard's data of one kind (`text/html`, `chromium/x-source-url`…) as text, UTF-8 or UTF-16 (HDM).
     pub fn load_kind(&self, kind: &str) -> Result<String> {
-        self.ask(worker::Command::LoadKind(kind.to_string()))
+        self.ask(|id| worker::Command::LoadKind(id, kind.to_string()))
     }
 
     /// Store to a clipboard.
