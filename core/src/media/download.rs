@@ -371,7 +371,15 @@ async fn dash_tracks(client: &Route, url: &Url, text: &str, sound_only: bool, mp
     let mut tracks = Vec::new();
     // Sound only: just the sound's pieces (the picture's too only when the manifest has no separate sound, and it's
     // left out when they're joined).
-    let audio = if mp3 { m.audio_for_mp3() } else { m.best_audio() };
+    let audio = if mp3 {
+        m.audio_for_mp3()
+    } else if sound_only {
+        // Dolby can't be kept on its own (§15): the best other sound, when there is one.
+        let dolby = |r: &&super::dash::Representation| r.codecs.split(',').any(|c| super::hls::DOLBY_CODECS.iter().any(|d| c.trim().eq_ignore_ascii_case(d)));
+        m.audio.iter().filter(|r| !dolby(r)).max_by_key(|r| r.bandwidth).or_else(|| m.best_audio())
+    } else {
+        m.best_audio()
+    };
     let wanted = match (sound_only, audio) {
         (true, Some(audio)) => vec![Some(audio)],
         _ => vec![m.best_video(), audio],
@@ -471,8 +479,14 @@ async fn run(client: &Route, req: &StreamRequest, progress: &Arc<Progress>, stop
     } else {
         match hls::parse(&first, &url)? {
             p @ Playlist::Master { .. } => {
-                // An MP3 or sound alone takes AAC over Dolby, which can't be kept on its own (§15).
-                let p = if req.choice.mp3 || sound_only { p.for_mp3() } else { p };
+                // Sound alone leaves out Dolby, which can't be kept on its own, when something else is offered (§15).
+                let p = if req.choice.mp3 {
+                    p.for_mp3()
+                } else if sound_only {
+                    p.without_dolby()
+                } else {
+                    p
+                };
                 let video = p.pick_variant(req.choice.quality).ok_or_else(|| crate::language::text("media.noQualityToDownload"))?.clone();
                 for r in p.subtitles_in(&video, &req.choice.subtitles) {
                     if let Some(list) = &r.url {

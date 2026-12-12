@@ -233,6 +233,9 @@ impl Variant {
     }
 }
 
+/// The names a playlist or manifest gives Dolby sound, AC-3 and E-AC-3 (compared without case).
+pub(crate) const DOLBY_CODECS: [&str; 4] = ["ac-3", "ec-3", "mp4a.a5", "mp4a.a6"];
+
 /// The names a playlist or manifest gives MP3 sound (compared without case).
 pub(crate) const MP3_CODECS: [&str; 4] = ["mp4a.40.34", "mp4a.6b", "mp4a.69", "mp3"];
 
@@ -245,6 +248,11 @@ impl Variant {
     /// Its codecs name MP3.
     fn mp3(&self) -> bool {
         self.names(&MP3_CODECS)
+    }
+
+    /// Its codecs name Dolby sound.
+    fn dolby(&self) -> bool {
+        self.names(&DOLBY_CODECS)
     }
 
     /// Its codecs name HE-AAC, v1 or v2.
@@ -285,7 +293,7 @@ impl Playlist {
         }
     }
 
-    /// The playlist an MP3, or sound alone, is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
+    /// The playlist an MP3 is made from (§15.9): only the variants whose sound is AAC-LC (`mp4a.40.2`), when it lists
     /// any, so a stream that also offers AC-3 or E-AC-3 surround at a higher rate gives its AAC (Apple's own example
     /// streams do); without AAC-LC, the ones whose sound already is MP3, kept as it came; without those, the HE-AAC
     /// ones. Otherwise the playlist as it is.
@@ -294,6 +302,17 @@ impl Playlist {
         let kinds: [fn(&Variant) -> bool; 3] = [Variant::aac_lc, Variant::mp3, Variant::he_aac];
         let Some(kind) = kinds.into_iter().find(|kind| variants.iter().any(kind)) else { return self.clone() };
         Playlist::Master { variants: variants.iter().filter(|v| kind(v)).cloned().collect(), audio: audio.clone(), subtitles: subtitles.clone() }
+    }
+
+    /// The playlist sound alone is made from (§15): without the variants whose sound is Dolby, which can't be kept on
+    /// its own, when others are left (Apple's bipbop example offers AAC beside AC-3 and E-AC-3); else as it is.
+    pub fn without_dolby(&self) -> Playlist {
+        let Playlist::Master { variants, audio, subtitles } = self else { return self.clone() };
+        let kept: Vec<Variant> = variants.iter().filter(|v| !v.dolby()).cloned().collect();
+        if kept.is_empty() {
+            return self.clone();
+        }
+        Playlist::Master { variants: kept, audio: audio.clone(), subtitles: subtitles.clone() }
     }
 
     /// The separate sound track a variant plays with: the default of its group, else its first.
