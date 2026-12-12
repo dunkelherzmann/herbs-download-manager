@@ -44,7 +44,9 @@ async fn under_a_speed_limit_auto_speed_up_adds_no_connection() {
     assert_eq!(std::fs::read(path).unwrap(), data);
     assert_eq!(progress.peak.load(Ordering::SeqCst), 4, "none added while the limit held it");
     assert_eq!(progress.using.load(Ordering::SeqCst), 4);
-    assert_eq!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_LIMITED);
+    // Its last period may read as not held (connections out of ranges as it ends wait less: Windows' runner, #444),
+    // so only "not adding" is certain there.
+    assert_ne!(progress.speed_up.load(Ordering::SeqCst), transfer::SPEED_UP_ADDING);
 }
 
 #[tokio::test(flavor = "multi_thread")]
