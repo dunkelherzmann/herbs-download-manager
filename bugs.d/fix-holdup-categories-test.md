@@ -1,0 +1,5 @@
+- [x] 2026-12-12: **Unpack pressed just as a part finished moving into its category waited for that part for good.** *Found by CI* (#462's ubuntu job, run 48986095268: `a_set_waits_for_a_part_still_moving_away_and_not_for_one_whose_file_is_gone` gave up on "Waiting for part 1"). The row shows part 1 in Archives a moment before its move is marked done; Unpack on part 3 in that moment counted part 1 neither as coming nor as a finished file elsewhere, so the set waited, and nothing asked again. A 500 ms pause after the move reproduced it every run. Fixed in `core/src/manager/unpack.rs`: a part still marked as moving counts as a finished file elsewhere once its file is in its new folder.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
