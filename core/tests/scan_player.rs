@@ -43,6 +43,8 @@ fn typed(data: &[u8], kind: &str) -> MockFile {
 
 const PROTECTED: &str = r#"<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S"><Period><AdaptationSet mimeType="video/mp4"><ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/><Representation id="v" bandwidth="1000" width="640" height="360"><SegmentTemplate media="v$Number$.m4s" initialization="v-init.mp4" duration="2" startNumber="1"/></Representation></AdaptationSet></Period></MPD>"#;
 
+const FAIRPLAY: &str = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://drm\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6.0,\n0.m4s\n#EXT-X-ENDLIST\n";
+
 #[test]
 fn hdm_runs_a_pages_player_and_a_youtube_link_is_its_video() {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -85,6 +87,12 @@ fn hdm_runs_a_pages_player_and_a_youtube_link_is_its_video() {
     let direct = m.scan_page(&s.url("/drm")).unwrap();
     assert!(direct.found.is_empty() && direct.protected, "{direct:?}");
     assert_eq!(m.scan_page(&s.url("/locked.mpd")), Err(hd_core::language::text("media.drm")));
+    // A master playlist whose qualities are FairPlay's (Vimeo's to WebKit): protected too, though the master names no key.
+    s.put("/fp/master.m3u8", typed(b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nv.m3u8\n", "application/vnd.apple.mpegurl"));
+    s.put("/fp/v.m3u8", typed(FAIRPLAY.as_bytes(), "application/vnd.apple.mpegurl"));
+    s.put("/fairplay", typed(b"<title>Locked too</title><video src=/fp/master.m3u8></video>", "text/html"));
+    let fairplay = m.scan_page(&s.url("/fairplay")).unwrap();
+    assert!(fairplay.found.is_empty() && fairplay.protected, "{fairplay:?}");
     // A page with nothing on it at all isn't called protected.
     s.put("/empty", typed(b"<title>Empty</title><p>nothing", "text/html"));
     assert!(!m.scan_page(&s.url("/empty")).unwrap().protected);

@@ -429,6 +429,14 @@ async fn check(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault,
     if maybe_stream {
         let text = text_of(asking.get(client, url, vault, Some(referer))).await;
         let is_stream = text.is_some_and(|t| read_stream(&mut answer, &t, url));
+        // A master playlist names no keys: its first quality is read too, where a DRM key shows (Vimeo's FairPlay).
+        if is_stream && let Some(first) = answer.variants.first().and_then(|v| Url::parse(v).ok())
+            && let Some(t) = text_of(asking.get(client, &first, vault, Some(referer))).await
+        {
+            let mut variant = Answer { protected: false, ..answer.clone() };
+            read_stream(&mut variant, &t, &first);
+            answer.protected = variant.protected;
+        }
         // A protected stream: never listed, but the page can say why it has nothing.
         if answer.protected {
             answer.kind = None;
