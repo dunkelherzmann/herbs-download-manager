@@ -115,8 +115,9 @@ pub fn accent_glyph(dark: bool) -> Color32 {
 }
 
 /// A button with red words (Delete for Good, Replace): under the pointer and pressed its fill moves a step away from
-/// its red (darker in dark mode, lighter in light), as the usual step toward it took the red under 4.5:1.
-pub fn red_words_button(v: &mut egui::Visuals) {
+/// its red (darker in dark mode, lighter in light), as the usual step toward it took the red under 4.5:1, and it's
+/// outlined in its red, which shows the state plainly where that step is faint (light mode).
+pub fn red_words_button(v: &mut egui::Visuals, red: Color32) {
     let rest = v.widgets.inactive.weak_bg_fill;
     let dark = v.dark_mode;
     // `t` of the way to black (dark) or to the fill's own white (light), keeping its opacity.
@@ -127,6 +128,8 @@ pub fn red_words_button(v: &mut egui::Visuals) {
     };
     v.widgets.hovered.weak_bg_fill = step(0.2);
     v.widgets.active.weak_bg_fill = step(0.4);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, red);
+    v.widgets.active.bg_stroke = Stroke::new(1.5, red);
 }
 
 /// The palette for the appearance this part of the window is drawn in.
@@ -312,7 +315,8 @@ mod tests {
             // A button that deletes has red words on the fill the button really draws, at rest, under the pointer and
             // pressed, on the window and on an alert's sheet (Linux's dark fills are white laid over what is behind).
             let mut v = visuals(dark);
-            red_words_button(&mut v);
+            red_words_button(&mut v, p.danger);
+            assert_eq!((v.widgets.hovered.bg_stroke.color, v.widgets.active.bg_stroke.color), (p.danger, p.danger), "outlined in red under the pointer and pressed");
             for (surface, behind) in [("content", p.content), ("sheet", base(dark).sheet)] {
                 for (state, fill) in [("at rest", v.widgets.inactive.weak_bg_fill), ("hovered", v.widgets.hovered.weak_bg_fill), ("pressed", v.widgets.active.weak_bg_fill)] {
                     let drawn = behind.blend(fill);

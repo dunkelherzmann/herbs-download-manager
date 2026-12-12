@@ -189,7 +189,7 @@ fn alert_placed(
                             Style::Danger => {
                                 let red = theme::of(ui).danger;
                                 ui.scope(|ui| {
-                                    theme::red_words_button(ui.visuals_mut());
+                                    theme::red_words_button(ui.visuals_mut(), red);
                                     ui.add(Button::new(RichText::new(*label).color(red)).min_size(BUTTON_SIZE))
                                 })
                                 .inner
