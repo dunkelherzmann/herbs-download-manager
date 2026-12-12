@@ -98,7 +98,7 @@ test("release.sh checksums and publishes the same files, the portable Linux arch
     assert.deepEqual([...names].sort(), [...named].sort());
     assert.match(text, /^LINPORT="Herbs-Download-Manager-\$VERSION-Linux-x86_64\.tar\.gz"$/m);
     assert.match(text, /shasum -a 256 \$ASSETS >SHA256SUMS\.txt/);
-    assert.match(text, /gh release create [^\n]*(?:\n[^\n]*)*?\$ASSETS SHA256SUMS\.txt\)?$/m);
+    assert.match(text, /gh release create [^\n]*(?:\n[^\n]*)*?\$ASSETS SHA256SUMS\.txt \$SIGNATURES\)?$/m);
     assert.match(text, /build-linux\.sh --portable ~\/\$LINPORT/);
     // The Android APK is published only with the release key's certificate, which the repository names.
     assert.match(text, /^APK="Herbs-Download-Manager-\$VERSION-Android\.apk"$/m);
