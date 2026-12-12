@@ -166,6 +166,7 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     let ask = wait_ask(&m);
     assert_eq!(ask, PasswordAsk { id, name: "locked-aes.zip".into(), wrong: false, tries_left: 3 });
     assert_eq!(row(&m, id).status_text, "locked-aes.zip needs a password");
+    assert!(!row(&m, id).unpack_failed, "a password being asked for isn't a failure (Android's row stays its colour)");
     // Two wrong ones say how many tries are left; the right one unpacks it.
     m.answer_password(id, Some("wrong".into()));
     assert_eq!(wait_ask(&m), PasswordAsk { id, name: "locked-aes.zip".into(), wrong: true, tries_left: 2 });
@@ -199,6 +200,43 @@ fn a_locked_archive_asks_for_its_password_at_most_three_times() {
     assert!(!row(&m, other).unpack_failed);
     assert!(m.password_asks().is_empty());
     assert!(!dir.join("files/Album 2").exists());
+}
+
+#[test]
+fn a_password_asked_for_or_being_tried_never_reads_as_failed() {
+    // Android posts one failure notice when a row first reads as failed: between an answer and its try, and between
+    // a wrong try's end and the next ask, the row must not read so, or a notice comes before the last try.
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    let (_rt, s) = server(&["locked-zipcrypto.zip"]);
+    let dir = folder("asked");
+    let m = open(&dir, true, Then::Stays);
+    let id = add(&m, &s, &dir, "locked-zipcrypto.zip", true);
+    let (stop, tries, failed_after) = (AtomicBool::new(false), AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(SeqCst) {
+                let n = tries.load(SeqCst);
+                if row(&m, id).unpack_failed {
+                    failed_after.lock().unwrap().push(n);
+                }
+            }
+        });
+        wait_ask(&m);
+        for n in 1..=3 {
+            tries.store(n, SeqCst);
+            m.answer_password(id, Some("nope".into()));
+            let until = Instant::now() + Duration::from_secs(30);
+            while m.unpacking() || (m.password_asks().is_empty() && row(&m, id).status_text != "Wrong password") {
+                assert!(Instant::now() < until);
+                std::thread::yield_now();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        stop.store(true, SeqCst);
+    });
+    let seen = failed_after.into_inner().unwrap();
+    assert!(!seen.is_empty(), "the third wrong password leaves it failed");
+    assert!(seen.iter().all(|&n| n == 3), "read as failed after tries {seen:?}, before the last one ended");
 }
 
 #[test]

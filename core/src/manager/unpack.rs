@@ -152,6 +152,11 @@ impl Manager {
 
     /// The answer to a password ask: `Some` tries that password, `None` (Skip) leaves the archive packed.
     pub fn answer_password(&self, id: u64, password: Option<String>) {
+        // A password to try: the row reads "Unpacking" before the ask goes, so between the two it never reads as
+        // failed (Android would turn it red and post a failure notice for a password being tried).
+        if password.is_some() {
+            self.set_unpacking(&[id], Some(Unpacking::Running));
+        }
         self.inner.unpacks.asks.lock().unwrap().retain(|a| a.id != id);
         match password {
             Some(p) => {
@@ -239,7 +244,8 @@ impl Manager {
             }
             Some(Unpacking::Failed(message)) => {
                 r.status_text = message.clone();
-                r.unpack_failed = true;
+                // A password being asked for isn't a failure (Android's row stays its usual colour, no notice).
+                r.unpack_failed = !self.inner.unpacks.asks.lock().unwrap().iter().any(|a| a.id == r.id);
             }
             None => {}
         }
@@ -436,17 +442,17 @@ impl Manager {
         // Nor is it asked for a password.
         let finished = self.inner.slots.lock().unwrap().iter().any(|s| s.entry.id == id && s.entry.status == Status::Finished);
         self.save();
-        {
-            let mut progress = self.inner.unpacks.progress.lock().unwrap();
-            for m in &job.members {
-                progress.remove(m);
-            }
-        }
-        // Asked only once it stopped: an answer then starts the unpack again.
+        // The ask and the end of the progress come together, under the asks' lock: the row never reads as failed
+        // between them (no red row, no failure notice), and no answer comes before the unpack stopped, since only an
+        // unpack that stopped starts again.
+        let mut asks = self.inner.unpacks.asks.lock().unwrap();
         if let Some(ask) = ask.filter(|_| finished) {
-            let mut asks = self.inner.unpacks.asks.lock().unwrap();
             asks.retain(|a| a.id != id);
             asks.push(ask);
+        }
+        let mut progress = self.inner.unpacks.progress.lock().unwrap();
+        for m in &job.members {
+            progress.remove(m);
         }
     }
 
