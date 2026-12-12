@@ -393,8 +393,8 @@ fn room_above_buttons(h: &Harness<'_, Form>) -> f64 {
     (cancel - lowest) / scale
 }
 
-/// One gap above the buttons whatever the form shows: files to pick, none ticked (with its red line), or a zip sent
-/// only whole (bugs.md, 2026-12-11: 44, 30 and 24 pt).
+/// One gap above the buttons whatever the form shows: files to pick, none ticked (with its red line), a zip sent only
+/// whole, or the usual form (bugs.md, 2026-12-11: 44, 30 and 24 pt).
 #[test]
 fn the_buttons_keep_one_gap_in_every_state() {
     let w = world("gaps", false);
@@ -413,6 +413,10 @@ fn the_buttons_keep_one_gap_in_every_state() {
     wait(&mut h, "the server's answer", |nd| nd.whole_zip());
     grow(&mut h);
     gaps.push(("whole", room_above_buttons(&h)));
+    // The usual form, in a window with room to spare.
+    let mut h = form(&w, &w.server.url("/files/notes.txt"), Theme::Light);
+    grow(&mut h);
+    gaps.push(("plain", room_above_buttons(&h)));
     let (least, most) = gaps.iter().fold((f64::MAX, 0.0_f64), |(a, b), (_, g)| (a.min(*g), b.max(*g)));
     assert!(most - least <= 4.0, "one gap above the buttons: {gaps:?}");
 }

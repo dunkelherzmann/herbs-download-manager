@@ -20,7 +20,7 @@ const LINK_HINT: &str = "https://example.com/file.zip";
 use crate::widgets;
 use crate::work::{Job, background};
 
-pub const SIZE: egui::Vec2 = vec2(600.0, 440.0);
+pub const SIZE: egui::Vec2 = vec2(600.0, 422.0);
 /// The room above Cancel · Add · Download, the same in every state: enough that a button's hover text, shown above it,
 /// covers none of the form (torrent-add.png and zip-pick.png keep that room).
 const ABOVE_BUTTONS: f32 = 38.0;
@@ -356,7 +356,7 @@ impl NewDownload {
         // The tick box sits centred in its row: the room under it counts toward the gap, as under a zip's last line.
         let row_bottom = ui.cursor().top() - ui.spacing().item_spacing.y;
         ui.add_space(ABOVE_BUTTONS - (row_bottom - tick_bottom).max(0.0));
-        widgets::bottom_row(ui, |ui| {
+        buttons(ui, |ui| {
             if widgets::default_button(ui, &text("desktop.add.download")).on_hover_text(crate::text::keyed(&text("desktop.add.downloadIt.hover"))).clicked() {
                 action = self.submit(true);
             }
@@ -377,6 +377,12 @@ impl NewDownload {
         }
         action
     }
+}
+
+/// Cancel · Add · Download, right to left, in a row only a button tall: in a window with height to spare they stay
+/// `ABOVE_BUTTONS` under the form rather than centred in what's left.
+fn buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), widgets::BUTTON_SIZE.y), egui::Layout::right_to_left(egui::Align::Center), add);
 }
 
 /// Why Add and Download are dimmed, in red under the form's fields: only as tall as its words, so the gap above the
@@ -412,7 +418,7 @@ impl NewDownload {
             why_line(ui, w);
         }
         ui.add_space(ABOVE_BUTTONS);
-        widgets::bottom_row(ui, |ui| {
+        buttons(ui, |ui| {
             // No details came: only Cancel (torrent-add-magnet, 2).
             if !failed {
                 let ready = why.is_none();
@@ -468,7 +474,7 @@ impl NewDownload {
             why_line(ui, w);
         }
         ui.add_space(ABOVE_BUTTONS);
-        widgets::bottom_row(ui, |ui| {
+        buttons(ui, |ui| {
             let ready = why.is_none();
             let dimmed = |hover: String| text_with("desktop.download.dimmed", &[("hover", &hover), ("why", why.as_deref().unwrap_or(""))]);
             let download_hover = crate::text::keyed(&text(if reading {

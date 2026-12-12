@@ -2,3 +2,7 @@
   - [ ] Mac
   - [ ] Linux
   - [ ] Windows
+- [ ] **New Download, a zip with no file ticked, Spanish: the dimmed Descargar's hover text covers the red reason line** (*found by the Designer* 2026-12-12, D2; low). `zip/none_download_hover_es_linux_light.png`: the hover box cuts "Marca al menos un archivo" short; the hover repeats the reason, so nothing is lost. Fix: place the hover above the reason line, or wrap the reason before the hover's left edge.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
