@@ -114,6 +114,15 @@ impl From<settings::Settings> for Settings {
 
 impl From<Settings> for settings::Settings {
     fn from(s: Settings) -> Self {
+        s.over(settings::Settings::default())
+    }
+}
+
+impl Settings {
+    /// The phone's settings over `kept`: every setting this record doesn't carry (the retry rounds, the torrents, the
+    /// desktop's own) keeps its value from `kept`.
+    fn over(self, kept: settings::Settings) -> settings::Settings {
+        let s = self;
         settings::Settings {
             save_to: s.save_to.filter(|p| !p.is_empty()),
             connections: s.connections,
@@ -136,7 +145,7 @@ impl From<Settings> for settings::Settings {
                 stop: s.schedule_stop,
                 days: std::array::from_fn(|i| s.schedule_days.get(i).copied().unwrap_or(true)),
                 when_done: s.when_done.into(),
-                retry: schedule::Retry::default(),
+                retry: kept.schedule.retry,
             },
             stream_quality: s.stream_quality,
             sound_languages: s.sound_languages,
@@ -146,7 +155,7 @@ impl From<Settings> for settings::Settings {
                 on: s.unpack_on,
                 then: if s.unpack_trash { hd_core::unpack::Then::Trash } else { hd_core::unpack::Then::Stays },
             },
-            ..settings::Settings::default()
+            ..kept
         }
     }
 }
@@ -735,16 +744,10 @@ impl DownloadManager {
     }
 
     /// Saves and applies the settings; numbers out of range are brought into it.
-    /// Settings this record doesn't carry (the retry rounds, Q5–Q7, and the desktop's own) keep their saved values.
+    /// Settings this record doesn't carry (the retry rounds, Q5–Q7, the torrents and the desktop's own) keep their
+    /// saved values.
     pub fn set_settings(&self, settings: Settings) {
-        let kept = self.inner.settings();
-        let mut settings: settings::Settings = settings.into();
-        settings.schedule.retry = kept.schedule.retry;
-        settings.takeover = kept.takeover;
-        settings.open_at_login = kept.open_at_login;
-        settings.updates = kept.updates;
-        settings.categories = kept.categories;
-        self.inner.set_settings(settings);
+        self.inner.set_settings(settings.over(self.inner.settings()));
     }
 
     /// The checksum to verify (§6), or `None` to clear it. Returns why a value is refused ("A SHA-256 value is 64
@@ -1778,6 +1781,15 @@ impl DownloadManager {
         self.change_categories(|c| c.move_finished = on);
     }
 
+    /// Whether another category has this name already (`key` None: a new one), as Name says in red while it's typed.
+    /// A built-in one's name isn't changed, so it's never taken.
+    pub fn category_name_taken(&self, key: Option<String>, name: String) -> bool {
+        use hd_core::categories::Id;
+        let now = self.inner.settings().categories;
+        let index = key.as_deref().and_then(Id::from_key).and_then(|id| now.list.iter().position(|c| c.id() == id));
+        index.is_none_or(|i| now.list[i].builtin.is_none()) && name_in_use(&now.list, index, &name)
+    }
+
     /// Saves a category (`key` None: a new one of one's own). `types` and `sites` as typed, with spaces between; a
     /// built-in one's name isn't changed. A type another category has stays there and is returned; an empty name
     /// or another category's keeps the name it had (a new one isn't made).
@@ -1789,9 +1801,9 @@ impl DownloadManager {
         let name = name.trim().to_string();
         let mut name_taken = false;
         if category.builtin.is_none() {
-            let other = now.list.iter().enumerate().any(|(i, c)| Some(i) != index && c.name().to_lowercase() == name.to_lowercase());
+            let other = name_in_use(&now.list, index, &name);
             if name.is_empty() || other {
-                name_taken = !name.is_empty();
+                name_taken = other;
                 if index.is_none() {
                     return CategorySaved { key: String::new(), taken: Vec::new(), name_taken };
                 }
@@ -1894,12 +1906,14 @@ impl DownloadManager {
     /// Adds only these files of the zip: their parts are fetched, then unpacked into a folder named after the zip
     /// (§20). `name` is the zip's.
     #[allow(clippy::too_many_arguments)]
-    pub fn add_zip_files(&self, url: String, _mirrors: Vec<String>, folder: String, name: Option<String>, connections: u32, start: bool, early: Option<u64>, listing: ZipListing, chosen: Vec<u32>) -> AddResult {
+    pub fn add_zip_files(&self, url: String, mirrors: Vec<String>, folder: String, name: Option<String>, connections: u32, start: bool, early: Option<u64>, listing: ZipListing, chosen: Vec<u32>) -> AddResult {
         let s = self.inner.settings();
+        // A Name cleared while picking leaves "" or ".zip": the link's own name is used then.
+        let name = name.filter(|n| !matches!(n.trim(), "" | ".zip"));
         let pick = listing_of(&listing).pick(&chosen.iter().map(|&i| i as usize).collect::<Vec<_>>());
         let added = self.inner.add_or_mirror(manager::NewDownload {
             url,
-            mirrors: Vec::new(),
+            mirrors,
             folder: folder.into(),
             name,
             connections,
@@ -1916,6 +1930,12 @@ impl DownloadManager {
         });
         AddResult { id: added.id(), as_mirror: matches!(added, manager::Added::MirrorOf(_)) }
     }
+}
+
+/// Whether a category other than the one at `index` has this name, case ignored; an empty name is in no one's use.
+fn name_in_use(list: &[hd_core::categories::Category], index: Option<usize>, name: &str) -> bool {
+    let name = name.trim().to_lowercase();
+    !name.is_empty() && list.iter().enumerate().any(|(i, c)| Some(i) != index && c.name().to_lowercase() == name)
 }
 
 // --- A download's own proxy (Part III §9.2) -----------------------------------------------------------------------
@@ -1987,6 +2007,22 @@ mod tests {
         assert_eq!(now.torrents, s.torrents);
         assert!(now.show_speed);
         assert_eq!(now.aria2, s.aria2);
+    }
+
+    /// bugs.md "Android: typing a new category's name can leave a stray category": Name says a name is in use
+    /// without saving anything.
+    #[test]
+    fn a_name_in_use_is_told_without_saving() {
+        let m = opened("category");
+        let before = m.inner.settings().categories.list.len();
+        assert!(m.category_name_taken(None, " music ".into()));
+        assert!(!m.category_name_taken(None, "Musi".into()));
+        assert!(!m.category_name_taken(None, "".into()));
+        assert_eq!(m.inner.settings().categories.list.len(), before);
+        let own = m.save_category(None, "TEST Talks".into(), None, String::new(), String::new());
+        assert!(!m.category_name_taken(Some(own.key.clone()), "test talks".into()), "its own name");
+        assert!(m.category_name_taken(None, "TEST Talks".into()));
+        assert!(m.save_category(Some(own.key), "Music".into(), None, String::new(), String::new()).name_taken);
     }
 
     /// bugs.md "Android: a zip's picked files drop the mirrors New download shows": its mirrors go with it, and a Name
