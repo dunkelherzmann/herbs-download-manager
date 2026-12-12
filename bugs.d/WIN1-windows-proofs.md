@@ -1,0 +1,6 @@
+- [ ] 2026-12-12: **The speed read 3,6 MB/s under a 3 MB/s limit at a download's start.** *Found in testing* (W1, WIN1's Windows test copy; low). With S5 at 3,000,000 bytes/s, the tray's hover text read "↓ 3,6 MB/s" a few seconds after a 1 GB download from proof.ovh.net started over 4 connections, and "3,0" or "3,1" from then on. `Limiter` starts its budget at zero, so either the speed shown counts bytes the limiter hadn't charged yet or its averaging window is short at the start. Find out which: measure the bytes the file grew in each of its first 5 seconds against the speed shown; fix whichever is wrong, with a test of the first seconds under a limit.
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+- [ ] 2026-12-12: **The Windows tray speed has no picture in light mode or of its hover text.** *Found in testing* (W1, WIN1). The live check ran in the Windows machine's dark taskbar, under a full-screen video of Herbert's, so the icon was pictured with PrintWindow of the taskbar; switching his session to light would have changed his settings, and the mouse couldn't reach the icon for its tooltip. UI Automation read the tooltip's text live ("Herb’s Download Manager · ↓ 3,0 MB/s · 1 descargando", and the plain name with S30 off). Take both the next time the taskbar is free, or in a test session of its own.
+  - [ ] Windows
