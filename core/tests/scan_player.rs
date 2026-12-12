@@ -84,6 +84,11 @@ fn hdm_runs_a_pages_player_and_a_youtube_link_is_its_video() {
     // A page whose only stream is protected says so, in hdm and in Add Links' scan; and so does a link to it.
     let drm = scan(&s.url("/drm"));
     assert_eq!(drm.error.as_deref(), Some(hd_core::language::text("media.drm").as_str()), "{:?}", drm.found);
+    // Beside a file that can be saved, the protected stream is just left out.
+    s.put("/clip.mp4", typed(&[7u8; 120_000], "video/mp4"));
+    s.put("/mixed", typed(b"<title>Mixed</title><video data-src=/locked.mpd></video><a href=/clip.mp4>clip</a>", "text/html"));
+    let mixed = scan(&s.url("/mixed"));
+    assert_eq!(mixed.found.unwrap_or_default().iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["clip.mp4"], "{:?}", mixed.error);
     let direct = m.scan_page(&s.url("/drm")).unwrap();
     assert!(direct.found.is_empty() && direct.protected, "{direct:?}");
     assert_eq!(m.scan_page(&s.url("/locked.mpd")), Err(hd_core::language::text("media.drm")));
