@@ -142,9 +142,10 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
 
     LaunchedEffect(page) { Browser.show(page) }
     // A new tab: blank, the address field ready; a restored or opened one: its page, once uBlock Origin runs (so the
-    // page's ads never load).
+    // page's ads never load). A page's new window has no address until Gecko's first word on it: taken for a blank
+    // tab, it got the field's focus when that word came late, and Back then only left the field (2026-12-12).
     LaunchedEffect(page) {
-        if (page.url.isNotEmpty() || page.opened > 0) return@LaunchedEffect
+        if (page.url.isNotEmpty() || page.opened > 0 || page.fromWindow) return@LaunchedEffect
         val state = tab.savedState
         val url = tab.savedUrl
         if (state == null && url.isEmpty()) {
