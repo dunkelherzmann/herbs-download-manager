@@ -1894,7 +1894,7 @@ impl DownloadManager {
     /// Adds only these files of the zip: their parts are fetched, then unpacked into a folder named after the zip
     /// (§20). `name` is the zip's.
     #[allow(clippy::too_many_arguments)]
-    pub fn add_zip_files(&self, url: String, folder: String, name: Option<String>, connections: u32, start: bool, early: Option<u64>, listing: ZipListing, chosen: Vec<u32>) -> AddResult {
+    pub fn add_zip_files(&self, url: String, _mirrors: Vec<String>, folder: String, name: Option<String>, connections: u32, start: bool, early: Option<u64>, listing: ZipListing, chosen: Vec<u32>) -> AddResult {
         let s = self.inner.settings();
         let pick = listing_of(&listing).pick(&chosen.iter().map(|&i| i as usize).collect::<Vec<_>>());
         let added = self.inner.add_or_mirror(manager::NewDownload {
@@ -1954,5 +1954,69 @@ impl DownloadManager {
             },
         };
         self.inner.set_proxy(id, proxy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opened(name: &str) -> std::sync::Arc<DownloadManager> {
+        let dir = std::env::temp_dir().join(format!("hdm-ffi-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        DownloadManager::open(dir.to_string_lossy().into_owned()).unwrap()
+    }
+
+    /// bugs.md "Android: every settings change puts the torrent settings back to their defaults": a change made on the
+    /// phone keeps every setting its Settings doesn't carry.
+    #[test]
+    fn a_settings_change_keeps_what_the_phone_does_not_show() {
+        let m = opened("settings");
+        let mut s = m.inner.settings();
+        s.torrents.after_finish = hd_core::torrent::AfterFinish::StopAtOnce;
+        s.torrents.upload_limit = Some(50_000);
+        s.torrents.port = Some(51_413);
+        s.show_speed = true;
+        s.aria2.on = true;
+        m.inner.set_settings(s.clone());
+        let mut phone = m.settings();
+        phone.retries = 7;
+        m.set_settings(phone);
+        let now = m.inner.settings();
+        assert_eq!(now.retries, 7);
+        assert_eq!(now.torrents, s.torrents);
+        assert!(now.show_speed);
+        assert_eq!(now.aria2, s.aria2);
+    }
+
+    /// bugs.md "Android: a zip's picked files drop the mirrors New download shows": its mirrors go with it, and a Name
+    /// cleared while picking ("" or ".zip") takes the zip's own name.
+    #[test]
+    fn a_zips_picked_files_keep_their_mirrors_and_name() {
+        let m = opened("zip");
+        let listing = ZipListing {
+            size: 1_000,
+            validator: None,
+            directory_start: 900,
+            directory_end: 1_000,
+            files: vec![
+                ZipEntry { index: 0, path: "a.txt".into(), size: 10, start: 0, end: 100 },
+                ZipEntry { index: 1, path: "b.txt".into(), size: 10, start: 100, end: 200 },
+            ],
+        };
+        let added = m.add_zip_files(
+            "http://127.0.0.1:9/TEST album.zip".into(),
+            vec!["http://127.0.0.2:9/TEST album.zip".into()],
+            std::env::temp_dir().to_string_lossy().into_owned(),
+            Some(".zip".into()),
+            1,
+            false,
+            None,
+            listing,
+            vec![1],
+        );
+        let row = m.rows().into_iter().find(|r| r.id == added.id).unwrap();
+        assert_eq!(row.sources_known, 2, "its mirror was dropped");
+        assert!(row.name.contains("TEST album"), "named {:?}", row.name);
     }
 }

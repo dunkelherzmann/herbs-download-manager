@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.herbertcisneros.herbsdownloadmanager.ui.Screen
@@ -92,6 +93,35 @@ class Gd3Test : Base() {
         rule.onNodeWithTag("category:all").performClick()
         waitFor("sum.bin")
         assertEquals(null, model.category.value)
+    }
+
+    /**
+     * bugs.md "Android: typing a new category's name can leave a stray category": nothing is saved letter by letter.
+     * A name in use says so in red as it's typed and is never kept; a free one is saved once it's done (Done).
+     */
+    @Test fun aNewCategorysNameIsSavedOnceItIsDone() {
+        rule.runOnUiThread { Ui.last!!.go(Screen.Categories) }
+        waitFor("Auto-categorize downloads")
+        rule.onNodeWithText("New category").performClick()
+        for (letter in "Music") {
+            rule.onNodeWithTag("cat-name").performTextInput(letter.toString())
+            rule.waitForIdle()
+            assertTrue("a category was saved while typing", model.categories.value.list.none { !it.builtin })
+        }
+        waitFor("There's a category named Music already")
+        rule.runOnUiThread { Ui.last!!.back() }
+        rule.waitForIdle()
+        assertTrue("a stray category was left", model.categories.value.list.none { !it.builtin })
+        rule.onNodeWithText("New category").performClick()
+        rule.onNodeWithTag("cat-name").performTextInput("TEST Talks")
+        rule.waitForIdle()
+        assertTrue("saved before the name was done", model.categories.value.list.none { !it.builtin })
+        rule.onNodeWithTag("cat-name").performImeAction()
+        waitUntil { model.categories.value.list.any { !it.builtin } }
+        assertEquals("TEST Talks", model.categories.value.list.single { !it.builtin }.name)
+        rule.onNodeWithText("Delete category").performClick()
+        button("Delete").performClick()
+        waitUntil { model.categories.value.list.none { !it.builtin } }
     }
 
     @Test fun categoriesInSettingsAddCheckAndDeleteOnesOwn() {
