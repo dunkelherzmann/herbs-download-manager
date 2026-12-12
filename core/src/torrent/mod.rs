@@ -596,13 +596,16 @@ impl Engine {
             librqbit::TorrentStatsState::Initializing { .. } => {
                 self.session.unpause(&torrent.handle).await.map_err(|e| e.to_string())?;
                 free();
-                let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.subscribe());
-                let held = move || *hold.borrow();
+                let (session, handle, mut hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.subscribe());
                 tokio::spawn(async move {
-                    if handle.wait_until_initialized().await.is_ok()
-                        && !held()
-                        && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused)
-                    {
+                    // A Pause during the check ends the wait: librqbit leaves a check it stopped in its checking state,
+                    // and its wait would poll every 100 ms until Resume or Remove.
+                    let checked = tokio::select! {
+                        r = handle.wait_until_initialized() => r.is_ok(),
+                        _ = hold.wait_for(|held| *held) => false,
+                    };
+                    let held = move || *hold.borrow();
+                    if checked && !held() && matches!(handle.stats().state, librqbit::TorrentStatsState::Paused) {
                         let _ = session.unpause(&handle).await;
                         // A Pause that came as it started: Pause saw it still Paused and left it, so it's paused here.
                         if held() {
