@@ -673,9 +673,8 @@ mod tests {
         assert_eq!(DownloadProxy::Custom("socks5://me:secret@127.0.0.1:1080".into()).reconnecting_text(), "Reconnecting through 127.0.0.1:1080…");
         assert_eq!(DownloadProxy::None.reconnecting_text(), "Reconnecting without a proxy…");
         // On a phone the system's proxy is the phone's (Part III §9.2).
-        let system = if cfg!(target_os = "android") { "connections.reconnectPhone" } else { "connections.reconnectSystem" };
-        assert_eq!(DownloadProxy::System.reconnecting_text(), crate::language::text(system));
-        assert_eq!(crate::language::text("connections.reconnectSystem"), "Reconnecting through the system's proxy…");
+        let system = if cfg!(target_os = "android") { "Reconnecting through the phone's proxy…" } else { "Reconnecting through the system's proxy…" };
+        assert_eq!(DownloadProxy::System.reconnecting_text(), system);
     }
 
     #[test]
