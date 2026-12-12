@@ -1025,10 +1025,10 @@ No bugs reported yet.
   - [x] Windows (GitHub's windows-2022 job on CF1's PR)
 - [x] **Windows: the extension step empties the Browser Extension folder before copying** (*found in review* 2026-12-10, while fixing the Mac and Linux script; low). `scripts/extension-everywhere.sh`'s Windows steps still remove the folder's contents and then copy, so a Copy-Item that fails partway leaves the folder Edge loads partial. Copy beside it and swap, as `scripts/extension-to-folder.sh` now does on the Mac and Linux. Fixed: the copy goes to `.Browser Extension.new` and is swapped in with plain renames (`[IO.Directory]::Move`; `Move-Item` falls back to copy-and-delete when a rename fails and left half the folder in each place); proven on the Windows machine with a fresh folder, an older copy, a copy left in `.old`, and a folder held open (FAILED, folder unchanged).
   - [x] Windows
-- [ ] **Licence's keys stop working with a screen reader on** (*found in review* 2026-12-10, #366's Reviewer; low). With egui's screen reader option on, Licence's paragraph labels take focus, so Space stops paging and the arrows move focus between paragraphs. Fix: Licence's `focused` check counts only OK; test with `Options::screen_reader = true`.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+- [x] **Licence's keys stop working with a screen reader on** (*found in review* 2026-12-10, #366's Reviewer; low). With egui's screen reader option on, Licence's paragraph labels take focus, so Space stops paging and the arrows move focus between paragraphs. Fix: Licence's `focused` check counts only OK; test with `Options::screen_reader = true`.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
 - [ ] **Settings ▸ Browser's empty-list messages leave a word alone on their second line** (*found in review* 2026-12-10, #370's Designer; low). "No file types yet: no download is taken / over" (and the sites list's) wraps with one word left over; the mockup breaks after the colon. Fix: break after the colon on every system and retake the pictures.
   - [ ] Mac
   - [ ] Linux
@@ -1048,9 +1048,9 @@ No bugs reported yet.
   - [x] Windows
   - [x] Android
 - [ ] **Android torrents: zero and small figures read "0 bytes/s" where torrent apps write "0 B/s"** (*found in review* 2026-12-10, #369's Designer round 3; low). The Peers tab repeats "↑ 0 bytes/s" on every row and Files shows "0 bytes / 500 KB"; the core's size wording spells out bytes everywhere, so a change there touches every platform.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
   - [ ] Android
 - [ ] **Android torrents: the screen's bar is plain progress, not the mockup's piece map** (*found in review* 2026-12-10, #369's Designer round 3; low). design/android/mdm-features torrent-files and torrent-options draw the pieces that are in, like the list's parts bar; the core would have to give the torrent's piece map.
   - [ ] Android
@@ -1068,12 +1068,12 @@ No bugs reported yet.
   - [ ] Android
 - [ ] **Android torrents: pictures of the error and edge states** (*found in review* 2026-12-10, #369's Designer round 5; low). ShotsTest has none of Files after unticking the last file ("use Remove instead"), the sheet with Save to in red for a torrent already there, the sheet with no file ticked, or a long-press tooltip (Copy info hash), light and dark, at 1.3 too.
   - [ ] Android
-- [ ] **A sidebar row's grey count is faint when the row is selected** (*found in review* 2026-12-10, #372's Reviewer; low). The count (and an empty row's title) is drawn in the secondary grey on the selection's tint: about 3.3–3.4:1 in light and 3.3–4.4:1 in dark on every system, and 4.2–4.4:1 on a hovered row in light on the Mac and Windows, under the 4.5:1 small text needs (`sidebar_row`, `app/src/main_window.rs`). Drawing them in the label colour on a selected or hovered row would reach 8:1 or more.
-  - [ ] Mac
-  - [ ] Linux
-  - [ ] Windows
-- [ ] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #372; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
-  - [ ] Mac
+- [x] **A sidebar row's grey count is faint when the row is selected** (*found in review* 2026-12-10, #372's Reviewer; low). The count (and an empty row's title) is drawn in the secondary grey on the selection's tint: about 3.3–3.4:1 in light and 3.3–4.4:1 in dark on every system, and 4.2–4.4:1 on a hovered row in light on the Mac and Windows, under the 4.5:1 small text needs (`sidebar_row`, `app/src/main_window.rs`). Drawing them in the label colour on a selected or hovered row would reach 8:1 or more.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+- [x] **The Mac's dark red text is 4.2–4.4:1 on bars and alerts** (*found in review* 2026-12-10, #372; low). The system red #ff4245 reaches 4.9:1 on the window's content but 4.41:1 on a bar and 4.18:1 on an alert's sheet, under 4.5:1 for small text (`theme.rs`, the Mac's dark palette). Linux and Windows dark reds reach 5.6:1 or more.
+  - [x] Mac
 - [ ] **Settings ▸ Browser: the empty File types line wraps on Linux and Windows** (*found by the Designer* 2026-12-10, #372; low). "No file types yet: no download is taken over" leaves "over" alone on a second line there; the Mac keeps it on one. Main had it before #372.
   - [ ] Linux
   - [ ] Windows

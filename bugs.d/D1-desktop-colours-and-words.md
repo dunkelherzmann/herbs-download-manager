@@ -1,0 +1,2 @@
+- [ ] **Android's "0 B" retake** (bugs.md "Android torrents: zero and small figures read "0 bytes/s""). The core now writes small sizes in B on every platform, Android included; the desktop boxes are ticked here and the entry's own box waits for A2's Android retake of the torrent screens.
+- [ ] **The extension's popup still writes "bytes"** (`extension/popup.js` `size()` has its own units list). Low; for X1 or a later extension pass, to match the app's "B".
