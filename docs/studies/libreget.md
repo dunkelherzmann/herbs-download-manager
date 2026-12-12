@@ -128,6 +128,10 @@ mattpocock/skills are MIT and could be used as they are [W].
 
 Cost is our work; none adds a paid service. All are *adapt* or *redo*, since LG is GPL-3.0.
 
+**Herbert's decision (2026-12-12):** "Adopt 1 to 4 and 6, if 5 and 7 require signpath, discard them". Items 1-4 are
+in `enhancements.md`, item 6 in Herb's AI Coding Setup. Item 5 is discarded. Item 7 needs no SignPath (minisign is a key
+of our own), so it stays a proposal for when self-update ships.
+
 | # | What | How | Cost | The fault or loss it fixes |
 |---|---|---|---|---|
 | 1 | **Clippy warning ratchet**, one baseline per OS, keyed by crate and lint | Redo in check.sh and build.yml (a short script, a JSON baseline per OS) | One small PR | Warnings never fail anything (`check.sh:36-37`), so new ones go unseen. Today's count wasn't measured (see §4) |
