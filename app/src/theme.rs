@@ -114,13 +114,19 @@ pub fn accent_glyph(dark: bool) -> Color32 {
     if dark { base(dark).link } else { base(dark).selection }
 }
 
-/// A button with red words (Delete for Good, Replace): it keeps its resting fill under the pointer and pressed, as
-/// the lighter hover fill took its red under 4.5:1.
+/// A button with red words (Delete for Good, Replace): under the pointer and pressed its fill moves a step away from
+/// its red (darker in dark mode, lighter in light), as the usual step toward it took the red under 4.5:1.
 pub fn red_words_button(v: &mut egui::Visuals) {
     let rest = v.widgets.inactive.weak_bg_fill;
-    for widget in [&mut v.widgets.hovered, &mut v.widgets.active] {
-        widget.weak_bg_fill = rest;
-    }
+    let dark = v.dark_mode;
+    // `t` of the way to black (dark) or to the fill's own white (light), keeping its opacity.
+    let step = |t: f32| {
+        let [r, g, b, a] = rest.to_array();
+        let move_to = |c: u8| if dark { f32::from(c) * (1.0 - t) } else { f32::from(c) + (f32::from(a) - f32::from(c)) * t };
+        Color32::from_rgba_premultiplied(move_to(r).round() as u8, move_to(g).round() as u8, move_to(b).round() as u8, a)
+    };
+    v.widgets.hovered.weak_bg_fill = step(0.2);
+    v.widgets.active.weak_bg_fill = step(0.4);
 }
 
 /// The palette for the appearance this part of the window is drawn in.

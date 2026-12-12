@@ -657,6 +657,15 @@ fn every_control_explains_itself_on_hover() {
         alert_delete(h).hover();
         h.run_steps(4);
     }));
+    // Pressed and held: a red-word button still shows it's pressed, its fill a step from its red.
+    results.extend(both("pressed_alert_delete", |h| {
+        ask_to_delete(h, "report.pdf");
+        let pos = alert_delete(h).rect().center();
+        h.hover_at(pos);
+        h.run_steps(1);
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+        h.run_steps(2);
+    }));
     results.extend(both("hover_undo", |h| {
         ask_to_delete(h, "report.pdf");
         h.key_press(Key::Enter);
