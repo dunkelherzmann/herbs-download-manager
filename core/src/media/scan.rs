@@ -60,10 +60,44 @@ pub struct Found {
 }
 
 /// The page itself: its title and what it found.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Scan {
     pub title: String,
     pub found: Vec<Found>,
+    /// A stream on it was left out as protected (DRM): with nothing found, that's what the page says (`media.drm`).
+    pub protected: bool,
+}
+
+impl Scan {
+    /// No video, audio or stream in its text (its pictures don't count): its player may build the address only while
+    /// it runs, so the page is worth running out of sight (§15).
+    pub fn needs_player(&self) -> bool {
+        !self.found.iter().any(|f| matches!(f.kind, Kind::Stream | Kind::Video | Kind::Audio))
+    }
+}
+
+/// The app's way of running a page out of sight (Part II §15), lent to the core at launch so the control server's
+/// scan and add (hdm, MCP) run pages as Add Links does. A core without the app (tests, hdm alone) has none and reads
+/// pages as text only.
+#[derive(Clone, Copy)]
+pub struct Player {
+    /// What a page and its frames fetched or played, as `played` lines (`media::played::parse`); takes up to 15 seconds.
+    pub played: fn(&str) -> Vec<String>,
+    /// The bridge's line about the video a YouTube link names, or `None` when its page never streamed it; takes up to
+    /// `youtube::WAIT_SECS`.
+    pub describe: fn(&str) -> Option<String>,
+}
+
+static PLAYER: std::sync::OnceLock<Player> = std::sync::OnceLock::new();
+
+/// Lends the core the app's player (once, at launch; later calls change nothing).
+pub fn lend_player(player: Player) {
+    let _ = PLAYER.set(player);
+}
+
+/// The app's player, when the app lent one.
+pub fn player() -> Option<Player> {
+    PLAYER.get().copied()
 }
 
 /// The longest page read.
@@ -280,6 +314,7 @@ fn attribute_values(tag: &str) -> Vec<String> {
 }
 
 /// What a candidate's server says about it.
+#[derive(Clone)]
 struct Answer {
     kind: Option<Kind>,
     name: String,
@@ -289,6 +324,8 @@ struct Answer {
     is_playlist: bool,
     /// The server answered with a web page.
     html: bool,
+    /// A stream protected with DRM, left out.
+    protected: bool,
 }
 
 /// How each request of a scan introduces itself: the browser's User-Agent, and the page the address was found on.
@@ -329,14 +366,25 @@ fn read_stream(answer: &mut Answer, text: &str, url: &Url) -> bool {
             Ok(super::hls::Playlist::Master { variants, audio, .. }) => {
                 answer.variants = variants.iter().map(|v| v.url.to_string()).chain(audio.iter().filter_map(|a| a.url.as_ref().map(|u| u.to_string()))).collect();
             }
-            Ok(super::hls::Playlist::Media { segments, .. }) if segments.iter().any(|s| matches!(s.key, super::hls::Key::Protected(_))) => return false,
+            Ok(super::hls::Playlist::Media { segments, .. }) if segments.iter().any(|s| matches!(s.key, super::hls::Key::Protected(_))) => {
+                answer.protected = true;
+                return false;
+            }
             Ok(_) => {}
             Err(_) => return false,
         }
     } else if text.contains("<MPD") {
         match super::dash::parse(text, url) {
             Ok(m) if !m.protected => {}
-            _ => return false,
+            // Some tracks protected, or all of them (the parser then says `media.drm`).
+            Ok(_) => {
+                answer.protected = true;
+                return false;
+            }
+            Err(e) => {
+                answer.protected = e == crate::language::text("media.drm");
+                return false;
+            }
         }
     } else {
         return false;
@@ -375,12 +423,25 @@ async fn check(client: &reqwest::Client, url: &Url, vault: &crate::vault::Vault,
     if kind.is_none() && !texty && size.is_some_and(|s| s > 2 * 1024 * 1024) {
         kind = by_ext.or(Some(Kind::Other));
     }
-    let mut answer = Answer { kind, name, size, variants: Vec::new(), is_playlist: false, html };
+    let mut answer = Answer { kind, name, size, variants: Vec::new(), is_playlist: false, html, protected: false };
     // A playlist or manifest, by its type or address, or text that may be one whatever its address says.
     let maybe_stream = kind == Some(Kind::Stream) || by_ext == Some(Kind::Stream) || (!html && texty && size.is_none_or(|s| s < 4 * 1024 * 1024) && (kind.is_none() || kind == Some(Kind::Other)));
     if maybe_stream {
         let text = text_of(asking.get(client, url, vault, Some(referer))).await;
         let is_stream = text.is_some_and(|t| read_stream(&mut answer, &t, url));
+        // A master playlist names no keys: its first quality is read too, where a DRM key shows (Vimeo's FairPlay).
+        if is_stream && let Some(first) = answer.variants.first().and_then(|v| Url::parse(v).ok())
+            && let Some(t) = text_of(asking.get(client, &first, vault, Some(referer))).await
+        {
+            let mut variant = Answer { protected: false, ..answer.clone() };
+            read_stream(&mut variant, &t, &first);
+            answer.protected = variant.protected;
+        }
+        // A protected stream: never listed, but the page can say why it has nothing.
+        if answer.protected {
+            answer.kind = None;
+            return Some(answer);
+        }
         if !is_stream && (kind == Some(Kind::Stream) || by_ext == Some(Kind::Stream)) {
             return None;
         }
@@ -465,12 +526,13 @@ pub async fn scan(client: &reqwest::Client, url: &str, vault: Arc<crate::vault::
             // A link to a file or a stream: it is what's found.
             Read::Other(at) => {
                 let answer = check(client, &at, &vault, "", &asking).await;
-                return match answer.filter(|a| a.kind.is_some()) {
+                return match answer.clone().filter(|a| a.kind.is_some()) {
                     Some(a) => {
                         let kind = a.kind.unwrap_or(Kind::Other);
                         let name = if kind == Kind::Stream { super::download::stream_name(at.as_str()) } else { a.name };
-                        Ok(Scan { title: name.clone(), found: vec![Found { url: at.to_string(), name, size: if kind == Kind::Stream { None } else { a.size }, kind }] })
+                        Ok(Scan { title: name.clone(), found: vec![Found { url: at.to_string(), name, size: if kind == Kind::Stream { None } else { a.size }, kind }], protected: false })
                     }
+                    None if answer.as_ref().is_some_and(|a| a.protected) => Err(crate::language::text("media.drm")),
                     None => Err(crate::language::text("media.scan.nothing")),
                 };
             }
@@ -600,8 +662,13 @@ pub async fn scan(client: &reqwest::Client, url: &str, vault: Arc<crate::vault::
     let streams = answers.iter().filter(|(_, u, a)| a.as_ref().is_some_and(|a| a.is_playlist) && !hidden.contains(u.as_str())).count();
     let mut found = Vec::new();
     let mut names = HashSet::new();
+    let mut protected = false;
     for (_, url, answer) in answers {
         let Some(mut a) = answer else { continue };
+        if a.protected {
+            protected = true;
+            continue;
+        }
         let in_listing = listed.contains(url.as_str());
         // Whatever a folder listing holds is a file, unless it answers as a page.
         if in_listing && a.kind.is_none() && !a.html {
@@ -632,7 +699,7 @@ pub async fn scan(client: &reqwest::Client, url: &str, vault: Arc<crate::vault::
         }
         found.push(Found { url: url.to_string(), name, size: if kind == Kind::Stream { None } else { a.size }, kind });
     }
-    Ok(Scan { title, found })
+    Ok(Scan { title, found, protected })
 }
 
 /// A server's own listing of a folder: Apache, nginx and lighttpd ("Index of /…"), Python's ("Directory listing

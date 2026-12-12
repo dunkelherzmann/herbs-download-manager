@@ -84,6 +84,10 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 - **The Linux test Flatpak (`--test-flatpak`, `…EguiTest`) is one per machine:** another session's build replaces yours
   once the `linux` slot is free. Run the live check right after the build, and read `flatpak info`'s date to see
   whose build is installed (2026-12-10).
+- **Stop only the Flatpak instances your own run started,** by the instance id you noted at launch, never every
+  `…EguiTest` row of `flatpak ps`: another session's flatpak-builder sandbox is listed under that id too, and a
+  cleanup by app id killed W4's build twice (exit 137, 2026-12-12). Hold the `linux` slot (`slot.py run linux`) for
+  any live run or cleanup of the test Flatpak.
 - **Linux and Windows test builds use line tables only** (`CARGO_PROFILE_DEV_DEBUG=line-tables-only`, as
   `scripts/check.sh` does on both): full debug info takes twice the disk, and on Windows about 10 GB more memory across
   its 24 jobs (2026-12-06). Set it for your own `cargo test` there too, unless you need to inspect variables in a
