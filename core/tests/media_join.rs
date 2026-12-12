@@ -530,6 +530,7 @@ fn sound_alone_is_named_for_what_was_written() {
     assert_eq!(named_for(dest, &Written::Mp3), Path::new("/x/Song.mp3"));
     assert_eq!(named_for(dest, &Written::SoundMp4), Path::new("/x/Song.m4a"), "AAC ADTS can't hold stays MP4");
     assert_eq!(named_for(dest, &Written::Mp4), Path::new("/x/Song.aac"), "a video is never renamed .m4a");
+    assert_eq!(named_for(Path::new("/x/Old.mp4"), &Written::SoundMp4), Path::new("/x/Old.mp4"), "only an .aac name changes");
     assert_eq!(named_for(Path::new("/x/Clip.mp4"), &Written::Mp4), Path::new("/x/Clip.mp4"));
     assert_eq!(hd_core::media::sound_only_name("Rain.mp4"), "Rain.aac");
     assert_eq!(hd_core::media::sound_only_name("Rain.M4A"), "Rain.aac");
