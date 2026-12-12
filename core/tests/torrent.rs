@@ -239,6 +239,61 @@ async fn a_torrents_own_limit_holds_it_back_and_lifting_it_lets_it_finish() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_added_anew_is_checking_not_failed_to_who_still_holds_the_old_one() {
+    let _turn = TURN.lock().await;
+    let (seed, _shared, at) = seeder("anew-old").await;
+    let folder = scratch("anew-old");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, false, Some(50_000)).await.unwrap();
+    wait_for(&engine, &torrent, "a first piece", |s| s.have > 0).await;
+    // The list's run loop reads the torrent it holds until the limit change hands it the new one.
+    let old = torrent.clone();
+    assert!(engine.set_limit(&mut torrent, None).await.unwrap(), "added anew");
+    let s = engine.status(&old);
+    assert_eq!(s.state, State::Checking, "the one taken out reads as being checked, not as failed");
+    assert!(!s.finished);
+    // It leads to the new one, also after that one was taken out in turn: the list's loop takes it from there when
+    // the change gave up waiting, and Remove takes the one in the engine.
+    assert!(engine.set_limit(&mut torrent, Some(50_000)).await.unwrap(), "added anew once more");
+    let new = old.successor().expect("the one added in its place");
+    wait_for(&engine, &new, "a piece of the new one", |s| s.state == State::Running && s.have > 0).await;
+    engine.remove(old, false).await.unwrap();
+    assert!(matches!(engine.status(&torrent).state, State::Failed(_)), "Remove on the old copy took the new one out");
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_while_it_is_taken_out_and_added_anew_pauses_the_new_one() {
+    let _turn = TURN.lock().await;
+    let (seed, shared, at) = seeder("anew-mid").await;
+    let folder = scratch("anew-mid");
+    let engine = Engine::start(config(&folder)).await.unwrap();
+    let mut details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
+    details.peers = vec![at];
+    let into = details.folder_in(&folder);
+    let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, false, Some(20_000)).await.unwrap();
+    wait_for(&engine, &torrent, "a first piece", |s| s.have > 0).await;
+    // Pause reaches the copy the list still holds, after the limit change read "not paused" and before the new one
+    // is in the engine.
+    let old = torrent.clone();
+    let (anew, _) = tokio::join!(engine.set_limit(&mut torrent, Some(40_000)), engine.pause(&old));
+    assert!(anew.unwrap(), "added anew");
+    // (A check stopped by Pause stays in its checking state: what the seeder sent is the ground truth.)
+    let sent = seed.status(&shared).uploaded;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let (s, sent_now) = (engine.status(&torrent), seed.status(&shared).uploaded);
+    assert!(s.state != State::Running && sent_now <= sent + 16_384, "it went on while paused: the seeder sent {sent} then {sent_now}; {s:?}");
+    engine.resume(&mut torrent).await.unwrap();
+    wait_for(&engine, &torrent, "the whole torrent", |s| s.finished).await;
+    engine.stop().await;
+    seed.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sharing_stops_at_ratio_one() {
     let _turn = TURN.lock().await;
     let (seed, shared, at) = seeder("ratio").await;
@@ -729,7 +784,7 @@ fn files_chosen_while_a_magnet_link_waits_for_its_details_are_kept() {
 fn a_pause_right_after_it_is_added_anew_pauses_the_new_torrent() {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let _turn = rt.block_on(TURN.lock());
-    let (seed, _shared, at) = rt.block_on(seeder("anew-pause"));
+    let (seed, shared, at) = rt.block_on(seeder("anew-pause"));
     let dir = scratch("anew-pause");
     let folder = dir.join("Downloads");
     let m = list(&dir, Some(60_000), AfterFinish::StopAtOnce);
@@ -740,9 +795,11 @@ fn a_pause_right_after_it_is_added_anew_pauses_the_new_torrent() {
         m.set_speed_limit(id, Some(limit));
         m.pause(&[id]);
         wait_row(&m, id, "the pause", |r| r.status == Status::Paused);
-        let paused = have(&m);
+        let (paused, sent) = (have(&m), seed.status(&shared).uploaded);
         std::thread::sleep(Duration::from_millis(1500));
-        assert!(have(&m) <= paused + 16_384, "it went on while paused: {paused} then {}", have(&m));
+        // What the seeder sent is the ground truth: `have` alone could also grow by a check counting pieces on disk.
+        let (now, sent_now) = (have(&m), seed.status(&shared).uploaded);
+        assert!(now <= paused + 16_384 && sent_now <= sent + 16_384, "it went on while paused (limit {limit}): has {paused} then {now}, the seeder sent {sent} then {sent_now}");
         m.resume(&[id]);
         wait_row(&m, id, "the resume", |r| r.status == Status::Downloading);
     }

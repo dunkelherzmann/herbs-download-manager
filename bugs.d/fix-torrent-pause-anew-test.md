@@ -1,0 +1,20 @@
+- [x] 2026-12-12: **Torrents: a Pause as a torrent's check ends was lost: the row said Paused and it went on downloading.** *Found by CI* (#463's macos job: `a_pause_right_after_it_is_added_anew_pauses_the_new_torrent` failed "it went on while paused"; not a test flaw). A limit change or a file choice on a running torrent adds it anew, and librqbit 9.1 then checks its pieces, looking for a Pause only before each piece. A Pause that came as the last piece was checked was noted and then ignored: the torrent started. On the Mac under load (8 copies beside 12 burners) 15 of 64 runs of main's code kept downloading, and the seeder's own count of what it sent grew by the same bytes. Fixed in `core/src/torrent/mod.rs`: a torrent paused during its check is watched until the check has stopped or ended, and paused again if it started. The test now also reads what the seeder sent.
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] 2026-12-12: **Torrents: a limit change or a file choice could fail a running torrent on a busy machine ("torrent in broken "None" state").** *Found in testing* (the same load runs: 2 of 64 on main's code). The torrent is taken out of the engine and added anew; until the list was handed the new one, its run loop read the one taken out, which librqbit reports as an error, and dropped the download as Failed. Fixed: one taken out to be added anew reads as being checked, and the list keeps its last counts (what it sent too) until the new one is there; the list's loop takes the new one from the old one itself when the change gave up waiting after 10 s, and Remove on the old one takes the new one out (`a_torrent_added_anew_is_checking_not_failed_to_who_still_holds_the_old_one`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [x] 2026-12-12: **Torrents: a Pause while a torrent was taken out and added anew paused the old one, and the new one downloaded to the end.** *Found while fixing the two above* (the new test failed 6 of 6 before the fix). #361's fix made Pause read the list's torrent as it pauses, but for a moment the list still holds the one taken out. Fixed: a Pause on one taken out goes to the one added in its place, or is applied as soon as that one is added (`a_pause_while_it_is_taken_out_and_added_anew_pauses_the_new_one`).
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
+  - [x] Android
+- [ ] 2026-12-12: **Torrents: Remove in the moment a torrent is taken out and not yet added anew leaves the new one in the engine.** *Found in review* (this PR's Reviewer; low). A limit change or a file choice takes the torrent out and adds it again; a Remove (or Quit, or a failure) that lands between the two finds nothing to take out, and the one added a moment later downloads unseen until the app closes. Not fixed: the gap is milliseconds, and no test can hit it without a hook in the engine. Fix idea: Remove marks the one taken out, and `Engine::add_again` takes the new one out again when it finds the mark (`core/src/torrent/mod.rs`).
+  - [ ] Mac
+  - [ ] Linux
+  - [ ] Windows
+  - [ ] Android
