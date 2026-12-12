@@ -203,6 +203,7 @@ async fn a_pause_during_the_check_after_resume_keeps_it_paused() {
     let into = details.folder_in(&folder);
     let mut torrent = engine.add(&details, &into, &all(&details), Adding::New, true, None).await.unwrap();
     engine.resume(&mut torrent).await.unwrap();
+    assert!(torrent.waiting_to_start(), "Resume during the check leaves its start waiting");
     engine.pause(&torrent).await.unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
     let s = engine.status(&torrent);
@@ -668,7 +669,9 @@ fn delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash() {
     let m = list(&dir, None, AfterFinish::StopAtOnce);
     m.use_trash_folder(&trash);
     let details = m.torrent_details(dir.join("TEST.torrent").to_str().unwrap()).unwrap();
-    let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: true, existing: true });
+    let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: false, existing: true });
+    assert!(m.torrent(id).unwrap().piece_map.is_empty(), "an unfinished torrent out of the engine has no bar");
+    m.resume(&[id]);
     wait_row(&m, id, "the check of his files", |r| r.status == Status::Finished);
     let kept = m.remove_for_good(&[id]);
     assert!(kept.is_empty(), "left behind: {kept:?}");
