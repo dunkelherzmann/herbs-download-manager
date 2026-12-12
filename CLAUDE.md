@@ -38,6 +38,8 @@ run them when a change touches `android/`, `core/`, `ffi/` or `extension/`. A me
   test copy's pid (`CGWindowListCopyWindowInfo`), or with computer-use when his copy isn't running.
   A test copy's window looks like his app: he took one's test downloads ("Facebook mp3.mp3") for a bug (2026-12-05).
   Name test downloads as tests ("TEST reel as AAC") and quit the test copy as soon as its check is done.
+- Launch a test copy (and any test server or browser) keeping its pid (`$!`) and stop that pid, never by name: guard-bash
+  refuses `pkill -f` and `killall` (two refused tries on 2026-12-12), and a name can match his copy.
 - Close whatever a step needs closed, his running copy too, gracefully, and reopen it after; never ask (his rule,
   2026-12-08). `app/scripts/build-mac.sh --install` leaves his running copy on the old build: then quit it with
   AppleScript (`quit app "Herb's Download Manager"`) and `open` the new one. On Windows `install-windows.ps1`
