@@ -344,12 +344,7 @@ impl Manager {
                         return Outcome::Failed(e);
                     }
                     // Checked again, the engine counts what it sends anew.
-                    Ok(true) => {
-                        if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
-                            run.base += run.last.take().map_or(0, |s| s.uploaded);
-                            run.torrent = t.clone();
-                        }
-                    }
+                    Ok(true) => self.adopt(id, t.clone()),
                     Ok(false) => {}
                 }
                 t
@@ -441,24 +436,33 @@ impl Manager {
             if let Some(now) = self.inner.torrents.runs.lock().unwrap().get(&id).map(|r| r.torrent.clone()) {
                 torrent = now;
             }
-            let status = engine.status(&torrent);
-            let p = &running.progress;
-            p.size.store(status.size, Ordering::SeqCst);
-            p.downloaded.store(status.have, Ordering::SeqCst);
-            p.active.store(status.sending as usize, Ordering::SeqCst);
-            p.peak.fetch_max(status.sending as usize, Ordering::SeqCst);
-            p.allowed.store(status.peers as usize, Ordering::SeqCst);
-            if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
-                run.last = Some(status.clone());
+            // The change that put it there hands it over, unless it gave up waiting (`wait_on`): taken from the old one.
+            if let Some(new) = torrent.successor() {
+                self.adopt(id, new.clone());
+                torrent = new;
             }
-            if let State::Failed(reason) = &status.state {
-                self.drop_torrent(id, false).await;
-                return Outcome::Failed(if reason.is_empty() { crate::language::text("torrent.damaged") } else { reason.clone() });
-            }
-            if status.finished {
-                let dest = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).and_then(|s| s.entry.dest.clone());
-                self.share(id, &engine, &torrent).await;
-                return Outcome::Finished(dest.unwrap_or_default());
+            // One being added anew by a limit or a file choice (the new one isn't here yet) has no counts to read: the
+            // last ones stay, what it sent too, until the new one is read.
+            if !torrent.replaced() {
+                let status = engine.status(&torrent);
+                let p = &running.progress;
+                p.size.store(status.size, Ordering::SeqCst);
+                p.downloaded.store(status.have, Ordering::SeqCst);
+                p.active.store(status.sending as usize, Ordering::SeqCst);
+                p.peak.fetch_max(status.sending as usize, Ordering::SeqCst);
+                p.allowed.store(status.peers as usize, Ordering::SeqCst);
+                if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+                    run.last = Some(status.clone());
+                }
+                if let State::Failed(reason) = &status.state {
+                    self.drop_torrent(id, false).await;
+                    return Outcome::Failed(if reason.is_empty() { crate::language::text("torrent.damaged") } else { reason.clone() });
+                }
+                if status.finished {
+                    let dest = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).and_then(|s| s.entry.dest.clone());
+                    self.share(id, &engine, &torrent).await;
+                    return Outcome::Finished(dest.unwrap_or_default());
+                }
             }
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_millis(250)) => {}
@@ -502,6 +506,17 @@ impl Manager {
                 let Some(torrent) = this.inner.torrents.runs.lock().unwrap().get(&id).filter(|r| r.sharing).map(|r| r.torrent.clone()) else {
                     break;
                 };
+                // (One added anew, as in `run_torrent`; one not added yet has no counts.)
+                let torrent = match torrent.successor() {
+                    Some(new) => {
+                        this.adopt(id, new.clone());
+                        new
+                    }
+                    None => torrent,
+                };
+                if torrent.replaced() {
+                    continue;
+                }
                 let status = engine.status(&torrent);
                 if let Some(run) = this.inner.torrents.runs.lock().unwrap().get_mut(&id) {
                     run.last = Some(status);
@@ -632,14 +647,21 @@ impl Manager {
             let r = engine.set_limit(&mut torrent, limit).await;
             (r, torrent)
         });
-        if let Some((Ok(anew), torrent)) = done {
-            if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
-                // Added anew, the engine counts what it sends from nothing again.
-                if anew {
-                    run.base += run.last.take().map_or(0, |s| s.uploaded);
-                }
-                run.torrent = torrent;
+        if let Some((Ok(_), torrent)) = done {
+            self.adopt(id, torrent);
+        }
+    }
+
+    /// Puts a torrent's copy after a change in the list's run. One added anew counts what it sends from nothing
+    /// again, so what the old one sent is kept, once: the run loop may have taken the new one already.
+    fn adopt(&self, id: u64, torrent: Torrent) {
+        // The newest: another change can have put one in its place already, and the run loop taken that one.
+        let torrent = torrent.successor().unwrap_or(torrent);
+        if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
+            if !run.torrent.same(&torrent) {
+                run.base += run.last.take().map_or(0, |s| s.uploaded);
             }
+            run.torrent = torrent;
         }
     }
 
@@ -676,15 +698,7 @@ impl Manager {
                 (r, torrent)
             });
             match done {
-                Some((Ok(anew), torrent)) => {
-                    if let Some(run) = self.inner.torrents.runs.lock().unwrap().get_mut(&id) {
-                        // Checked again, the engine counts what it sends anew.
-                        if anew {
-                            run.base += run.last.take().map_or(0, |s| s.uploaded);
-                        }
-                        run.torrent = torrent;
-                    }
-                }
+                Some((Ok(_), torrent)) => self.adopt(id, torrent),
                 Some((Err(e), _)) => return Err(e),
                 None => return Err(crate::language::text("error.stopped")),
             }

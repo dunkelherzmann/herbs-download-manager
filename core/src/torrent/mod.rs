@@ -229,6 +229,20 @@ pub struct Torrent {
     /// Held by Pause. Ours, not librqbit's flag: a Pause as its check ends finds it Paused, which librqbit refuses
     /// without noting the Pause, and the start that Resume left waiting would undo it.
     hold: Arc<tokio::sync::watch::Sender<bool>>,
+    /// What became of this one once it was taken out to be added anew (`add_again`): a copy made before (the list's,
+    /// until it is handed the new one) still holds it, and its state in librqbit is gone, which reads as an error.
+    anew: Arc<Mutex<Anew>>,
+}
+
+#[derive(Default)]
+enum Anew {
+    /// Not taken out: it is the one in the engine.
+    #[default]
+    No,
+    /// Taken out, the new one not added yet.
+    Coming,
+    /// The one added in its place.
+    Here(Box<Torrent>),
 }
 
 impl Torrent {
@@ -241,7 +255,41 @@ impl Torrent {
     fn held(&self) -> bool {
         *self.hold.borrow()
     }
+
+    /// Whether this copy was taken out of the engine to be added anew: its counts are gone, the new one has them.
+    pub(crate) fn replaced(&self) -> bool {
+        !matches!(*self.anew.lock().unwrap(), Anew::No)
+    }
+
+    /// The torrent added in this copy's place (the newest, had that one been taken out too), once it is in the engine.
+    #[doc(hidden)]
+    pub fn successor(&self) -> Option<Torrent> {
+        let mut new = match &*self.anew.lock().unwrap() {
+            Anew::Here(new) => (**new).clone(),
+            _ => return None,
+        };
+        while let Some(newer) = new.next() {
+            new = newer;
+        }
+        Some(new)
+    }
+
+    fn next(&self) -> Option<Torrent> {
+        match &*self.anew.lock().unwrap() {
+            Anew::Here(new) => Some((**new).clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether both are the same torrent in the engine, not one and the one added in its place.
+    pub(crate) fn same(&self, other: &Torrent) -> bool {
+        Arc::ptr_eq(&self.handle, &other.handle)
+    }
 }
+
+/// How often and how long a torrent paused in its check is watched for a start (`Engine::pause`): 30 s.
+const CHECK_WATCH_EVERY: Duration = Duration::from_millis(50);
+const CHECK_WATCH_ROUNDS: u32 = 600;
 
 /// A limit as librqbit takes it: none for nothing or 0, at most what a u32 holds.
 fn bps(v: Option<u64>) -> Option<std::num::NonZeroU32> {
@@ -503,7 +551,7 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())?;
         let handle = added.into_handle().ok_or_else(|| crate::language::text("torrent.damaged"))?;
-        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(tokio::sync::watch::Sender::new(paused)) })
+        Ok(Torrent { handle, places, size, pieces: details.pieces, piece_size: details.piece_size, peers: details.peers.clone(), limit, hold: Arc::new(tokio::sync::watch::Sender::new(paused)), anew: Default::default() })
     }
 
     /// Chooses which files it downloads, also while it runs. True when it had to be checked again: taken out and added
@@ -512,6 +560,11 @@ impl Engine {
         let set: HashSet<usize> = chosen.iter().copied().collect();
         let dropped = torrent.places.choose(chosen).map_err(|e| e.to_string())?;
         let anew = !dropped.is_empty();
+        // (Before it is added anew: the copy left for who holds the old one is made there.)
+        torrent.size = torrent
+            .handle
+            .with_metadata(|m| files_of(&m.info).iter().filter(|f| set.contains(&f.index)).map(|f| f.size).sum())
+            .unwrap_or(torrent.size);
         if !anew {
             self.session.update_only_files(&torrent.handle, &set).await.map_err(|e| e.to_string())?;
         } else {
@@ -519,10 +572,6 @@ impl Engine {
             // pieces as had, and without a fresh check the file could finish without them.
             self.check_again(torrent, chosen).await?;
         }
-        torrent.size = torrent
-            .handle
-            .with_metadata(|m| files_of(&m.info).iter().filter(|f| set.contains(&f.index)).map(|f| f.size).sum())
-            .unwrap_or(torrent.size);
         Ok(anew)
     }
 
@@ -552,6 +601,24 @@ impl Engine {
     /// Takes it out (its files kept) and adds it again over the same places, `paused` or not, with the peers it had:
     /// librqbit checks every piece as it's added.
     async fn add_again(&self, torrent: &mut Torrent, chosen: &[usize], paused: bool) -> Result<(), String> {
+        // Copies of it made before (the list's run loop, until it is handed the new one) read it as being checked from
+        // here on, not as failed: librqbit empties the state of one it takes out (bugs.md "Torrents: a limit or a file
+        // choice could fail a running torrent").
+        let old = std::mem::take(&mut torrent.anew);
+        *old.lock().unwrap() = Anew::Coming;
+        let added = self.take_out_and_add(torrent, chosen, paused).await;
+        // Not added back, it is gone for the copies too: they read the failure.
+        *old.lock().unwrap() = if added.is_ok() { Anew::Here(Box::new(torrent.clone())) } else { Anew::No };
+        added?;
+        // A Pause that came meanwhile, after `paused` was read, found nothing to pause (`Engine::pause`).
+        // (It is added whether that Pause takes or not: the change itself went through.)
+        if !paused && torrent.held() {
+            let _ = Box::pin(self.pause(torrent)).await;
+        }
+        Ok(())
+    }
+
+    async fn take_out_and_add(&self, torrent: &mut Torrent, chosen: &[usize], paused: bool) -> Result<(), String> {
         let bytes = torrent.handle.with_metadata(|m| m.torrent_bytes.clone()).map_err(|e| e.to_string())?;
         let mut peers: Vec<SocketAddr> = self.peers(torrent).iter().filter_map(|p| p.address.parse().ok()).collect();
         peers.extend(torrent.peers.iter().filter(|p| !peers.contains(p)).copied().collect::<Vec<_>>());
@@ -575,15 +642,51 @@ impl Engine {
 
     pub async fn pause(&self, torrent: &Torrent) -> Result<(), String> {
         torrent.hold.send_replace(true);
+        // A copy of one taken out to be added anew: the Pause is for the new one. One not added yet is paused by
+        // `add_again`, which reads `hold` once it is.
+        if matches!(*torrent.anew.lock().unwrap(), Anew::Coming) {
+            return Ok(());
+        }
+        if let Some(new) = torrent.successor() {
+            return Box::pin(self.pause(&new)).await;
+        }
         let paused = || torrent.handle.is_paused() || matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Paused);
         if paused() {
             return Ok(());
         }
-        match self.session.pause(&torrent.handle).await {
+        let checking = matches!(torrent.handle.stats().state, librqbit::TorrentStatsState::Initializing { .. });
+        let r = match self.session.pause(&torrent.handle).await {
             // Its check ended between the two: it is paused all the same.
             Err(_) if paused() => Ok(()),
             r => r.map_err(|e| e.to_string()),
+        };
+        // librqbit's check looks for a Pause only before each piece: one that comes as the last piece is checked is
+        // lost, and the torrent starts and downloads with its row saying Paused (bugs.md "Torrents: a Pause as its
+        // check ends is lost"; one just added anew by a limit or a file choice, on a busy machine). So one paused in
+        // its check is watched until the check has stopped or ended, and paused again if it started.
+        if checking && r.is_ok() {
+            // (The sender itself, not a receiver: `waiting_to_start` counts receivers.)
+            let (session, handle, hold) = (self.session.clone(), torrent.handle.clone(), torrent.hold.clone());
+            tokio::spawn(async move {
+                // A stopped check stays in its checking state (Engine::resume), so the watch has an end of its own: the
+                // piece being checked as Pause came is done long before.
+                for _ in 0..CHECK_WATCH_ROUNDS {
+                    tokio::time::sleep(CHECK_WATCH_EVERY).await;
+                    if !*hold.borrow() {
+                        return;
+                    }
+                    match handle.stats().state {
+                        librqbit::TorrentStatsState::Initializing { .. } => {}
+                        librqbit::TorrentStatsState::Live => {
+                            let _ = session.pause(&handle).await;
+                            return;
+                        }
+                        _ => return,
+                    }
+                }
+            });
         }
+        r
     }
 
     /// True when it was checked again: added anew, its count of what it sent starts again from nothing (`choose`).
@@ -635,6 +738,8 @@ impl Engine {
 
     /// Takes it out of the engine, its files kept unless `delete_files`.
     pub async fn remove(&self, torrent: Torrent, delete_files: bool) -> Result<(), String> {
+        // A copy of one taken out to be added anew: the one in the engine is the new one.
+        let torrent = torrent.successor().unwrap_or(torrent);
         let id = torrent.handle.id();
         self.samples.lock().unwrap().retain(|(t, _), _| *t != id);
         self.session.delete(id.into(), delete_files).await.map_err(|e| e.to_string())?;
@@ -648,6 +753,8 @@ impl Engine {
     pub fn status(&self, torrent: &Torrent) -> Status {
         let stats = torrent.handle.stats();
         let state = match stats.state {
+            // Taken out to be added anew: the new one starts with its check.
+            _ if torrent.replaced() => State::Checking,
             _ if stats.error.is_some() => State::Failed(stats.error.clone().unwrap_or_default()),
             librqbit::TorrentStatsState::Initializing { .. } => State::Checking,
             librqbit::TorrentStatsState::Live => State::Running,
