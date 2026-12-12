@@ -2,13 +2,12 @@
 # releases, waits, and takes its files; the Mac, Linux and extension files still come from release.sh.
 #   Herbs-Download-Manager-<version>-Windows-Setup.exe   the installer (Inno Setup), not code-signed
 #   install-windows.ps1                                  installs it as administrator without SmartScreen's warning
-# A tag pushed without the Windows files on its release (one made by hand) gets them built and attached; a release
-# made by release.sh already has them, so the tag's run stops at once.
+# It only builds: nothing here publishes. A release's files go to GitHub from the Mac alone, each with its
+# signature (release.sh; the key is on the Mac only), and the app takes no update without one, so a file attached
+# from here would make a release the app refuses (tests/release/release-publish-signed.test.mjs).
 name: Windows release
 run-name: Windows release ${{ inputs.request || github.ref_name }}
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       commit:
@@ -17,33 +16,12 @@ on:
       request:
         description: A name for the run, which release.sh uses to find it
         required: false
-# Read-only by default: the build runs third-party code (cargo build scripts, Inno Setup), so only
-# the job that attaches files to a release can write.
+# Read-only: the build runs third-party code (cargo build scripts, Inno Setup), and no job writes anything.
 permissions:
   contents: read
   actions: read
 jobs:
-  decide:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      build: ${{ steps.decide.outputs.build }}
-    steps:
-      - id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          build=true
-          if [ "$GITHUB_EVENT_NAME" = push ] \
-              && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null \
-                 | grep -q -- '-Windows-Setup\.exe$'; then
-            echo "The release for $GITHUB_REF_NAME already has its Windows files."
-            build=false
-          fi
-          echo "build=$build" >> "$GITHUB_OUTPUT"
   windows:
-    needs: decide
-    if: needs.decide.outputs.build == 'true'
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
@@ -137,30 +115,3 @@ jobs:
           name: windows-release
           path: release/
           if-no-files-found: error
-  # A tag's release made without the Windows files (by hand) gets them, and their lines in SHA256SUMS.txt (replacing
-  # any older lines for the same names).
-  attach:
-    needs: windows
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-release
-          path: release
-      - name: Attach to the tag's release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || { echo "No release for $GITHUB_REF_NAME yet: the files are in this run's windows-release artifact."; exit 0; }
-          cd release
-          gh release download "$GITHUB_REF_NAME" -p SHA256SUMS.txt 2>/dev/null || : > SHA256SUMS.txt
-          names="$(ls -- *-Windows-Setup.exe install-windows.ps1)"
-          grep -v -F -f <(printf '%s\n' $names | sed 's/^/  /') SHA256SUMS.txt > sums.tmp || :
-          sha256sum -- $names >> sums.tmp
-          mv sums.tmp SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" --clobber -- *-Windows-Setup.exe install-windows.ps1 SHA256SUMS.txt

@@ -27,7 +27,8 @@ before the PR, `scripts/check.sh` through `check-log.py run` as `pr-land.sh` ask
   `herbs-download-manager-*.apk` there, nothing else. If the share isn't mounted, or the copy fails, the release still
   stands and the run prints "the NAS copy is owed" with the command to run once it is mounted. `HDM_NAS_DIR` names
   another folder (its test, `tests/release/release-nas.test.mjs`, never touches the share). The two Windows
-  files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them),
+  files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them;
+  it only builds: a pushed tag starts nothing, and no workflow may write to a release, since only the Mac can sign),
   with `app/packaging/windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't
   code-signed: SignPath Foundation declined, and paid signing isn't wanted). On Linux, run a command in a build folder with `flatpak build build CMD`, not
   `flatpak-builder --run`: since fusermount3 3.18 on the Linux machine, `--run` fails with "Failure spawning rofiles-fuse"

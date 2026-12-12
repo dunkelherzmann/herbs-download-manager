@@ -30,7 +30,7 @@ Nothing costs money and nothing but GitHub is contacted.
   Our releases have it: v0.1.221's seven files each show `sha256:…` through `gh release view --json assets` [ours].
   The schema allows `null` (files uploaded before June 2025) [doc: docs.github.com/en/rest/releases/assets], so a
   file without one isn't installed.
-- **Our own SHA256SUMS.txt**, which `scripts/release.sh` and `release-windows.yml` publish with every release, one
+- **Our own SHA256SUMS.txt**, which `scripts/release.sh` publishes with every release, one
   line per file (`release.sh` writes it from the same list it uploads) [ours]. The app checks the file against both: GitHub's digest and our line must agree, and the downloaded bytes
   must match them.
 - **Limits.** Without a sign-in the API allows 60 requests an hour from one address [doc:
@@ -96,10 +96,11 @@ Releases up to v0.2.1488 were published before this and carry none. A copy that 
 of them, so it never meets one as an update: an older release counts as up to date. Copies installed from those
 releases don't check signatures and update to a signed release as before. There is no way around the check: a newer
 release without a signature for this copy's file is refused, however right its SHA-256 values are, since accepting
-one would let anyone who can strip a file's signature skip the check. That happens only to a release made by hand,
-or one whose Windows files `release-windows.yml` attached after a tag was pushed (it also rewrites `SHA256SUMS.txt`,
-so that file's signature fails). The fix is to sign its files on the Mac (`scripts/release-sign.sh
-app/src/update/keys <folder> <files>`) and upload the `.minisig` files.
+one would let anyone who can strip a file's signature skip the check. That happens only to a release made by hand:
+`scripts/release.sh --publish` is the one thing that publishes, and no GitHub workflow can add a file to a release
+(`release-windows.yml` builds the Windows files and leaves them for `release.sh`;
+`tests/release/release-publish-signed.test.mjs` holds both). The fix is to sign its files on the Mac
+(`scripts/release-sign.sh app/src/update/keys <folder> <files>`) and upload the `.minisig` files.
 
 ### Changing the key
 
