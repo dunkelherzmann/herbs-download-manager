@@ -322,10 +322,13 @@ impl Manager {
                 e.dest.as_ref().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).or_else(|| e.name.clone()).unwrap_or_else(|| super::name_from_url(&e.url))
             })
             .collect();
-        // Finished files in other folders: a part missing beside it may be one of them.
+        // Finished files in other folders: a part missing beside it may be one of them. One still sorting counts once
+        // its file is in its new folder: the row shows that place a moment before the move is marked done, and an
+        // Unpack in that moment would otherwise find the part nowhere and wait for it for good.
         let elsewhere: Vec<PathBuf> = slots
             .iter()
-            .filter(|s| s.entry.status == Status::Finished && !sorting.contains_key(&s.entry.id))
+            .filter(|s| s.entry.status == Status::Finished)
+            .filter(|s| sorting.get(&s.entry.id).is_none_or(|to| s.entry.dest.as_ref().and_then(|d| d.parent()).is_some_and(|p| crate::names::same_place(p, to))))
             .filter_map(|s| s.entry.dest.clone())
             .filter(|d| d.parent().is_some_and(|p| !here(p)) && d.is_file())
             .collect();
