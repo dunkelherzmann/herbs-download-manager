@@ -1,2 +1,0 @@
-- [ ] **Flaky test on CI: `s31_moves_a_finished_file_into_its_categorys_folder` failed where the change can't reach it** (*found by pr-land* 2026-12-12, dunkelherzmann/herbs-download-manager#458's rust (windows-2022) job, attempt 1: https://github.com/dunkelherzmann/herbs-download-manager/actions/runs/48974951676/job/150634142017). Thread 's31_moves_a_finished_file_into_its_categorys_folder' (2588) panicked at core\tests\categories.rs:182:5:; passes on main, in core/, which the PR doesn't change. pr-land reran it once.
-  - [ ] Windows
