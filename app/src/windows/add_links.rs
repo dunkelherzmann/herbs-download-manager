@@ -171,7 +171,7 @@ impl AddLinks {
                 }
                 // No video, audio or stream in its text (its pictures don't count): its player may build the address
                 // only while it runs, so the page is run out of sight and what it played is checked.
-                Answer::Scan(Ok(scan)) if needs_player(&scan) && !self.played.contains(&url) => {
+                Answer::Scan(Ok(scan)) if scan.needs_player() && !self.played.contains(&url) => {
                     self.played.insert(url.clone());
                     self.set_size_text(&url, &text("desktop.add.lookingPlayer"), Known::Scanning);
                     let manager = self.manager.clone();
@@ -187,11 +187,15 @@ impl AddLinks {
                         }),
                     ));
                 }
-                Answer::Scan(scanned) => self.replace_page(&url, scanned, text("desktop.add.nothingOnPage")),
+                // Nothing found: a page whose only streams were protected (DRM) says so (§15).
+                Answer::Scan(scanned) => {
+                    let nothing = text(if scanned.as_ref().is_ok_and(|s| s.protected) { "media.drm" } else { "desktop.add.nothingOnPage" });
+                    self.replace_page(&url, scanned, nothing)
+                }
                 Answer::Video(line) => {
                     let quality = self.manager.settings().stream_choice().quality;
                     let found = line.as_deref().and_then(|l| hd_core::media::youtube::found(l, quality));
-                    let scan = Scan { title: String::new(), found: found.into_iter().collect() };
+                    let scan = Scan { found: found.into_iter().collect(), ..Default::default() };
                     self.replace_page(&url, Ok(scan), hd_core::media::youtube::why_not(line.as_deref()));
                 }
             }
@@ -521,10 +525,6 @@ impl AddLinks {
 
 /// The last part of a link's path, until its server says the real name.
 /// Whether a page's scan found no video, audio or stream (its pictures and documents don't count).
-fn needs_player(scan: &Scan) -> bool {
-    !scan.found.iter().any(|f| matches!(f.kind, Found::Stream | Found::Video | Found::Audio))
-}
-
 fn name_of(url: &str) -> String {
     url.trim_end_matches('/').rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(url).to_string()
 }
