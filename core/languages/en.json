@@ -169,7 +169,7 @@
   "error.connectionLost": "The connection was lost",
   "checksum.announced": "announced by the server",
   "checksum.matchesFrom": "{name} matches{from}",
-  "checksum.failedFrom": "The {name} checksum doesn't match{from}: the file is damaged or isn't the expected one. Restart downloads it again",
+  "checksum.failedFrom": "The {name} checksum doesn't match{from}: the file is damaged or isn't the expected one. Restart to download it again",
   "checksum.cantReadForCheck": "Can't read the file to check its checksum",
   "connection.idle": "Idle",
   "connection.connecting": "Connecting",

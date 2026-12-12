@@ -260,7 +260,7 @@ def zip_info(p, X, Y, state="packed"):
     p.l(X + 16, y + 2, X + PW - 16, y + 2)
     p.t(X + 16, y + 26, "Archive", 12.5, c["dim"])
     if state == "busy":
-        p.t(X + 16, y + 46, "Unpacking 45% · into Photos", 14.5)
+        p.t(X + 16, y + 46, "Unpacking 45%", 14.5)
         ph.segbar(p, X + 16, y + 56, PW - 32, 4, [(0.45, "acc"), (0.55, "gap")])
     else:
         p.t(X + 16, y + 46, "Zip · not unpacked", 14.5)

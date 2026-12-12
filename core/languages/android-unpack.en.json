@@ -15,5 +15,6 @@
   "unpackUi.stays": "Stays",
   "unpackUi.staysLine": "Beside the folder it was unpacked into",
   "unpackUi.toTrash": "Goes to the trash",
-  "unpackUi.toTrashLine": "Herb's DM's own trash, so it can be put back. A failed unpack always keeps it"
+  "unpackUi.toTrashLine": "Herb's DM's own trash, so it can be put back. A failed unpack always keeps it",
+  "unpackUi.failedNotice": "Couldn't unpack: {name}"
 }

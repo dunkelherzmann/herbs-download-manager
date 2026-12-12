@@ -428,7 +428,7 @@ fn a_damaged_archive_is_named_and_kept() {
         assert_stopped(&dir, name, run(&dir.join(name), &Options::default()), Failure::Damaged);
         assert_eq!(std::fs::read(dir.join(name)).unwrap(), bytes, "{name}: left as it was");
     }
-    assert_eq!(Failure::Damaged.message("Photos.zip"), "The archive Photos.zip is damaged. Restart downloads it again");
+    assert_eq!(Failure::Damaged.message("Photos.zip"), "The archive Photos.zip is damaged. Restart to download it again");
 }
 
 // --- The from-the-internet mark ---

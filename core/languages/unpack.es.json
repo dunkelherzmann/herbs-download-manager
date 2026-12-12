@@ -1,5 +1,5 @@
 {
-  "unpack.damaged": "El archivo comprimido {name} está dañado. Reiniciar lo descarga de nuevo",
+  "unpack.damaged": "El archivo comprimido {name} está dañado. Reinicia para descargarlo de nuevo",
   "unpack.done": "Terminado · descomprimido en {folder}",
   "unpack.failed": "No se pudo descomprimir {name}: {error}. Descomprimir lo intenta de nuevo",
   "unpack.list": "{items} y {last}",

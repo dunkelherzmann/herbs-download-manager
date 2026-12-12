@@ -1,5 +1,5 @@
 {
-  "unpack.damaged": "The archive {name} is damaged. Restart downloads it again",
+  "unpack.damaged": "The archive {name} is damaged. Restart to download it again",
   "unpack.done": "Finished · unpacked into {folder}",
   "unpack.failed": "Couldn't unpack {name}: {error}. Unpack tries again",
   "unpack.list": "{items} and {last}",

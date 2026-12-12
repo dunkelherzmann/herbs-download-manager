@@ -1025,10 +1025,10 @@ The core unpacks a finished archive (`core/src/unpack`, `core/src/manager/unpack
   the archive Photos.zip would unpack to more than 10 GB. If you trust it, use another app"), or 100,000 entries (the
   same next step). Files that may run (a Unix mode with an x bit) stay runnable.
 - **Failures** remove what was unpacked and leave the archive as it was, naming the cause and the next step:
-  "The archive Photos.zip is damaged. Restart downloads it again", the space and size messages above, and for any <!-- humanize: ok -->
+  "The archive Photos.zip is damaged. Restart to download it again", the space and size messages above, and for any <!-- humanize: ok -->
   other error "Couldn't unpack Photos.zip: (the system's reason). Unpack tries again". The password messages need
   none: the app asks for one. These texts never start with the archive's name, so Android's row can leave it out
-  ("The archive is damaged. Restart downloads it again", Part III). <!-- humanize: ok -->
+  ("The archive is damaged. Restart to download it again", Part III). <!-- humanize: ok -->
 - Every file unpacked gets the download's mark as from the internet (§10 of Part II), as the archive has.
 
 ## 22. Files from inside a zip online
@@ -2015,7 +2015,7 @@ settings-files). A finished archive's long-press menu has **Unpack** under Open 
 ends with an **Archive** row: "Zip · not unpacked" with a tonal Unpack at its end, "Unpacking 45%" over a slim bar
 meanwhile (the title row says it too), then "Unpacked into Photos", or why it failed, in red. A row unpacking shows
 "Unpacking 45%" over a slim bar in the accent; a failed unpack's line is red, leaves out the archive's name ("The archive
-is damaged. Restart downloads it again") and takes up to three lines, so its next step is never cut off; the finished
+is damaged. Restart to download it again") and takes up to three lines, so its next step is never cut off; the finished
 notification says it again with §20's whole message, all of it when expanded. An archive that needs a password asks for it over any
 screen, near the top: Skip · Unpack after an automatic unpack ("Skip leaves it packed"), Cancel · Unpack after Unpack
 from its menu or Info; a wrong one turns the field red, "Wrong password: 2 tries left". Settings ▸ Files has Unpack

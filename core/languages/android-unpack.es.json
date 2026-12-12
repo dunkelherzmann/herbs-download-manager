@@ -15,5 +15,6 @@
   "unpackUi.stays": "Se queda",
   "unpackUi.staysLine": "Junto a la carpeta en la que se descomprimió",
   "unpackUi.toTrash": "Va a la papelera",
-  "unpackUi.toTrashLine": "La papelera propia de Herb's DM, para poder recuperarlo. Si falla al descomprimir, siempre se conserva"
+  "unpackUi.toTrashLine": "La papelera propia de Herb's DM, para poder recuperarlo. Si falla al descomprimir, siempre se conserva",
+  "unpackUi.failedNotice": "No se pudo descomprimir: {name}"
 }

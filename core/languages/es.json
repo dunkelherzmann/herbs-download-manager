@@ -169,7 +169,7 @@
   "error.connectionLost": "Se perdió la conexión",
   "checksum.announced": "anunciada por el servidor",
   "checksum.matchesFrom": "{name} coincide{from}",
-  "checksum.failedFrom": "La suma de verificación {name} no coincide{from}: el archivo está dañado o no es el esperado. Reiniciar lo descarga de nuevo",
+  "checksum.failedFrom": "La suma de verificación {name} no coincide{from}: el archivo está dañado o no es el esperado. Reinicia para descargarlo de nuevo",
   "checksum.cantReadForCheck": "No se puede leer el archivo para comprobar su suma de verificación",
   "connection.idle": "Inactiva",
   "connection.connecting": "Conectando",
