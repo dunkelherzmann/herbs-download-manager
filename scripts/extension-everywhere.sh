@@ -60,9 +60,35 @@ if (\$there) {
     for (\$i = 0; \$i -lt 4; \$i++) { if (\$a[\$i] -ne \$b[\$i]) { \$newer = \$a[\$i] -gt \$b[\$i]; break } }
 }
 if (\$newer) { "windows: Extension \$there left in \$dest (newer than $VERSION)" } else {
-    New-Item -ItemType Directory -Force \$dest | Out-Null
-    Get-ChildItem -Force \$dest | Remove-Item -Recurse -Force
-    Copy-Item -Recurse -Force (Join-Path \$work 'extension\\*') \$dest
+    # Copied beside it and swapped in, as extension-to-folder.sh does: a copy that fails partway leaves Edge's whole.
+    \$data = Split-Path \$dest
+    \$new = Join-Path \$data '.Browser Extension.new'
+    \$old = Join-Path \$data '.Browser Extension.old'
+    New-Item -ItemType Directory -Force \$data | Out-Null
+    # Renames only (Move-Item copies and deletes when a rename fails, leaving half a folder in each).
+    # A run stopped between the two moves below left the old copy only in \$old: put it back first.
+    if (-not (Test-Path -LiteralPath \$dest) -and (Test-Path -LiteralPath \$old)) { [IO.Directory]::Move(\$old, \$dest) }
+    Remove-Item -Recurse -Force -LiteralPath \$new, \$old -ErrorAction SilentlyContinue
+    try {
+        New-Item -ItemType Directory \$new -ErrorAction Stop | Out-Null
+        Copy-Item -Recurse -Force (Join-Path \$work 'extension\\*') \$new -ErrorAction Stop
+    } catch {
+        Remove-Item -Recurse -Force -LiteralPath \$new -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force \$work -ErrorAction SilentlyContinue
+        "windows: FAILED to copy the extension (\$_); \$dest is unchanged"; exit 1
+    }
+    try {
+        if (Test-Path -LiteralPath \$dest) { [IO.Directory]::Move(\$dest, \$old) }
+        try { [IO.Directory]::Move(\$new, \$dest) } catch {
+            if (Test-Path -LiteralPath \$old) { [IO.Directory]::Move(\$old, \$dest) }
+            throw
+        }
+    } catch {
+        Remove-Item -Recurse -Force -LiteralPath \$new -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force \$work -ErrorAction SilentlyContinue
+        "windows: FAILED to swap in the extension (\$_); \$dest is unchanged"; exit 1
+    }
+    Remove-Item -Recurse -Force -LiteralPath \$old -ErrorAction SilentlyContinue
     "windows: Extension $VERSION put in \$dest"
 }
 Remove-Item -Recurse -Force \$work
