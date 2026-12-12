@@ -20,7 +20,10 @@ const LINK_HINT: &str = "https://example.com/file.zip";
 use crate::widgets;
 use crate::work::{Job, background};
 
-pub const SIZE: egui::Vec2 = vec2(600.0, 420.0);
+pub const SIZE: egui::Vec2 = vec2(600.0, 440.0);
+/// The room above Cancel · Add · Download, the same in every state: enough that a button's hover text, shown above it,
+/// covers none of the form (torrent-add.png and zip-pick.png keep that room).
+const ABOVE_BUTTONS: f32 = 38.0;
 const LABELS: f32 = 92.0;
 /// How long the link must stay the same before its server is asked.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -339,15 +342,20 @@ impl NewDownload {
         }
         ui.add_space(gap);
         let stream = self.is_stream();
-        widgets::form_row(ui, &text("desktop.add.stream"), LABELS, |ui| {
+        let tick_bottom = widgets::form_row(ui, &text("desktop.add.stream"), LABELS, |ui| {
             let line = vec2(width, ui.spacing().interact_size.y + 4.0);
             ui.allocate_ui_with_layout(line, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_enabled(stream, crate::widgets::Tick::new(&mut self.sound_only, text("desktop.add.soundOnly")))
                     .on_hover_text(text("desktop.add.soundOnly.hover"))
-                    .on_disabled_hover_text(text("desktop.add.soundOnly.hover"));
-            });
+                    .on_disabled_hover_text(text("desktop.add.soundOnly.hover"))
+                    .rect
+                    .bottom()
+            })
+            .inner
         });
-        ui.add_space(14.0);
+        // The tick box sits centred in its row: the room under it counts toward the gap, as under a zip's last line.
+        let row_bottom = ui.cursor().top() - ui.spacing().item_spacing.y;
+        ui.add_space(ABOVE_BUTTONS - (row_bottom - tick_bottom).max(0.0));
         widgets::bottom_row(ui, |ui| {
             if widgets::default_button(ui, &text("desktop.add.download")).on_hover_text(crate::text::keyed(&text("desktop.add.downloadIt.hover"))).clicked() {
                 action = self.submit(true);
@@ -371,6 +379,16 @@ impl NewDownload {
     }
 }
 
+/// Why Add and Download are dimmed, in red under the form's fields: only as tall as its words, so the gap above the
+/// buttons is the same as in every other state.
+fn why_line(ui: &mut Ui, why: &str) {
+    let indent = LABELS + ui.spacing().item_spacing.x;
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+        ui.add_space(indent);
+        ui.label(egui::RichText::new(why).color(crate::theme::of(ui).danger));
+    });
+}
+
 impl NewDownload {
     /// The torrent's part of the window: its files, Save to, and Cancel · Add · Download.
     fn torrent_ui(&mut self, ui: &mut Ui, width: f32) -> Option<Action> {
@@ -391,11 +409,9 @@ impl NewDownload {
             && self.torrent.as_ref().is_some_and(|t| t.details.is_some())
         {
             ui.add_space(4.0);
-            widgets::form_row(ui, "", LABELS, |ui| {
-                ui.label(egui::RichText::new(w).color(crate::theme::of(ui).danger));
-            });
+            why_line(ui, w);
         }
-        ui.add_space(14.0);
+        ui.add_space(ABOVE_BUTTONS);
         widgets::bottom_row(ui, |ui| {
             // No details came: only Cancel (torrent-add-magnet, 2).
             if !failed {
@@ -448,11 +464,10 @@ impl NewDownload {
         let picking = z.pick().is_some();
         let reading = z.reading();
         if let Some(w) = &why {
-            widgets::form_row(ui, "", LABELS, |ui| {
-                ui.label(egui::RichText::new(w).color(crate::theme::of(ui).danger));
-            });
+            ui.add_space(4.0);
+            why_line(ui, w);
         }
-        ui.add_space(14.0);
+        ui.add_space(ABOVE_BUTTONS);
         widgets::bottom_row(ui, |ui| {
             let ready = why.is_none();
             let dimmed = |hover: String| text_with("desktop.download.dimmed", &[("hover", &hover), ("why", why.as_deref().unwrap_or(""))]);

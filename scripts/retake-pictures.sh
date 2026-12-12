@@ -39,6 +39,9 @@ git worktree add -q --detach \$w origin/$branch
 Set-Location \$w
 git log --oneline -1
 \$env:UPDATE_SNAPSHOTS = '1'
+# Four build jobs: a full app run with the default ran out of paging file (os error 1455) and left corrupt rlibs, and
+# no picture came back (D1, 2026-12-12).
+\$env:CARGO_BUILD_JOBS = '4'
 cmd /c "cargo test -p hdm-app $args 2>&1" | Select-String -Pattern 'test result|panicked|FAILED|^error' -Context 0,1
 \$files = git status --short app/tests/snapshots | ForEach-Object { \$_.Substring(3) } | Where-Object { \$_ -notmatch '\.old\.png\$|\.new\.' }
 # tar reads the names from a file: 512 changed pictures passed as arguments overran Windows' 32 KB command line, and
@@ -68,6 +71,8 @@ for m in mac linux windows; do
     echo "== $m"
     grep -E 'test result|panicked|FAILED|^error|^[0-9a-f]{8} ' "$tmp/$m.log" | grep -v 'ok\. 0 passed'
     grep -qE 'FAILED|^error' "$tmp/$m.log" && status=1
+    # A run that never got to its tests (a failed build, a lost machine) says so, rather than bringing back nothing quietly.
+    grep -q 'test result' "$tmp/$m.log" || { echo "error: $m ran no tests"; status=1; }
 done
 mc-exec linux --get "/home/herbert/pictures-$topic.tgz" "$tmp/linux.tgz" >/dev/null 2>&1 && tar xzf "$tmp/linux.tgz"
 mc-exec windows --get "$home\\pictures-$topic.tgz" "$tmp/windows.tgz" >/dev/null 2>&1 && tar xzf "$tmp/windows.tgz"

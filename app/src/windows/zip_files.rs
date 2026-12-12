@@ -120,7 +120,6 @@ impl ZipFiles {
                     });
                 });
             });
-            ui.add_space(24.0);
             return;
         }
         self.refilter();
@@ -173,6 +172,5 @@ impl ZipFiles {
                 ui.add(egui::Label::new(RichText::new(text("desktop.zip.ownFolder")).color(p.secondary)).wrap());
             });
         });
-        ui.add_space(24.0);
     }
 }

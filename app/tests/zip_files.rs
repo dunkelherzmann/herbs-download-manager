@@ -345,8 +345,15 @@ fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
     });
     pictures(&mut results, "pick_folder_hover", &w, &link, |h| {
         as_pick(h);
+        // The folder's name, then how many files it holds and their size, as the mockup's hover text.
         let words = hdm_app::text::text_with("torrentWindow.folder.hover", &[("name", "february")]);
-        hover_shows(h, Role::CheckBox, "february", &words);
+        hover_shows(h, Role::CheckBox, "february", &format!("{words} ("));
+        assert!(h.query_by_label_contains(" files, ").is_some(), "the folder's hover text gives its file count and size");
+    });
+    pictures(&mut results, "none_download_hover", &w, &link, |h| {
+        wait_list(h);
+        tick(h, "photos-2026");
+        hover_shows(h, Role::Button, &text("desktop.add.download"), &before_key(&text("desktop.zip.download.hover")));
     });
     pictures(&mut results, "reading_download_hover", &w, &slow, |h| {
         wait(h, "the list to be asked for", |nd| nd.zip_files().is_some_and(|z| z.reading()));
@@ -362,4 +369,46 @@ fn new_download_for_a_zip_is_pictured_with_its_hover_texts() {
         h.run_steps(8);
         h.get_by_label(&text("desktop.zip.oneConnection.hover"));
     });
+}
+
+/// How far Cancel · Add · Download sit below the lowest thing above them, in points.
+fn room_above_buttons(h: &Harness<'_, Form>) -> f64 {
+    let scale = f64::from(h.ctx.pixels_per_point());
+    let cancel = h.get_by_role_and_label(Role::Button, &text("desktop.add.cancel")).accesskit_node().bounding_box().unwrap().y0;
+    let mut lowest = 0.0_f64;
+    let mut waiting: Vec<_> = h.root().children().collect();
+    while let Some(node) = waiting.pop() {
+        waiting.extend(node.children());
+        if let Some(r) = node.accesskit_node().bounding_box()
+            && r.y1 <= cancel + 0.5
+            && r.height() > 0.0
+        {
+            lowest = lowest.max(r.y1);
+        }
+    }
+    (cancel - lowest) / scale
+}
+
+/// One gap above the buttons whatever the form shows: files to pick, none ticked (with its red line), or a zip sent
+/// only whole (bugs.md, 2026-12-11: 44, 30 and 24 pt).
+#[test]
+fn the_buttons_keep_one_gap_in_every_state() {
+    let w = world("gaps", false);
+    let mut gaps = Vec::new();
+    let mut h = form(&w, &w.server.url("/files/photos-2026.zip"), Theme::Light);
+    as_pick(&mut h);
+    grow(&mut h);
+    gaps.push(("pick", room_above_buttons(&h)));
+    let mut h = form(&w, &w.server.url("/files/photos-2026.zip"), Theme::Light);
+    wait_list(&mut h);
+    tick(&mut h, "photos-2026");
+    h.get_by_label(&text("torrentWindow.noneChosenWhy"));
+    grow(&mut h);
+    gaps.push(("none", room_above_buttons(&h)));
+    let mut h = form(&w, &w.server.url("/whole/photos-2026.zip"), Theme::Light);
+    wait(&mut h, "the server's answer", |nd| nd.whole_zip());
+    grow(&mut h);
+    gaps.push(("whole", room_above_buttons(&h)));
+    let (least, most) = gaps.iter().fold((f64::MAX, 0.0_f64), |(a, b), (_, g)| (a.min(*g), b.max(*g)));
+    assert!(most - least <= 4.0, "one gap above the buttons: {gaps:?}");
 }
