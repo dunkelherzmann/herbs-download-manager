@@ -2138,9 +2138,7 @@ impl Job {
         let limit_rates: Vec<Option<u64>> = self.limits.iter().map(|l| l.rate()).collect();
         if std::mem::replace(&mut *self.limit_rates.lock().unwrap(), limit_rates.clone()) != limit_rates {
             self.forget_figures();
-            if !self.sequential {
-                self.speed_up_again();
-            }
+            self.speed_up_again();
         }
         let mut rates = Vec::new();
         for (id, c) in self.conns.iter().enumerate() {
@@ -3915,6 +3913,21 @@ mod tests {
             speed_period(&job, 1, |_| 400_000).await;
         }
         assert_eq!(speed_up(&job), (5, SPEED_UP_ADDING));
+        // Just over a tenth of the four connections' time: held.
+        let (_folder, job) = speed_job("held-tenth", 32, 3);
+        for _ in 0..3 {
+            job.held.fetch_add(job.tuning.tick.as_nanos() as u64 * 4 * 11 / 100, Ordering::SeqCst);
+            speed_period(&job, 1, |_| 400_000).await;
+        }
+        assert_eq!(speed_up(&job), (4, SPEED_UP_LIMITED));
+        drop(job);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_speed_limit_leaves_a_download_at_its_ceiling_done() {
+        let (_folder, job) = speed_job("limit-changed-ceiling", 4, 3);
+        job.speed_up_again();
+        assert_eq!(speed_up(&job), (4, SPEED_UP_DONE));
         drop(job);
     }
 
