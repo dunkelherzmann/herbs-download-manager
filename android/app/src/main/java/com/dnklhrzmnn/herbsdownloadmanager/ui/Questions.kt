@@ -41,7 +41,7 @@ fun Questions(ui: Ui, ask: Ask) {
             t("questions.quit.title"), t("questions.quit.text"),
             t("questions.quit.action"), onDismiss = done,
         ) { done(); quit(ui) }
-        // Remove, Trash and Delete, each a command of its own that asks first (enhancements.md 2026-12-08, dunkelherzmann:
+        // Remove, Trash and Delete, each a command of its own that asks first (enhancements.md 2026-12-08:
         // "clear (remove from list), trash (send to bin) and delete (delete permanently)", then "change clear to remove").
         is Ask.Remove -> Question(
             tn("questions.removeDownloads", ask.ids.size), tn("questions.removeText", ask.ids.size), t("common.remove"), onDismiss = done,
@@ -108,7 +108,7 @@ fun CoreException.text(): String = when (this) {
 
 /**
  * A question that reads | Cancel | action |, Cancel the default (filled) on the left (enhancements.md 2026-12-08,
- * dunkelherzmann: Cancel left of the action, still the default).
+ * Cancel left of the action, still the default).
  */
 @Composable
 fun Question(

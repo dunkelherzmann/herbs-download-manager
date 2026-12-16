@@ -73,7 +73,7 @@ class ShotsTest : Base() {
     private var zen: String? = null
 
     /**
-     * Do Not Disturb on while the pictures are taken: on dunkelherzmann's Pixel a messaging app's notification, with a person's
+     * Do Not Disturb on while the pictures are taken: on my Pixel a messaging app's notification, with a person's
      * name, came over two pictures (bugs.md 2026-12-10). Off for the shade's pictures, which show the app's notifications:
      * a run killed partway could have left it on (shots.sh puts it back on exit too).
      */

@@ -1,6 +1,6 @@
 # Six features from the misterdownloadmanager study: proposed specification text
 
-dunkelherzmann approved these on 2026-12-07 (`enhancements.d/mdm-features.md`). This is the text each build piece adds to
+I approved these on 2026-12-07 (`enhancements.d/mdm-features.md`). This is the text each build piece adds to
 `SPECIFICATION.md`. It stays out of the spec until the piece that builds it lands, so the spec keeps describing the
 present. It builds on the five features of the same day (`../pelican-features/spec-proposal.md`): Settings in pages, and
 Settings ▸ Browser's sites list (S17, S18), which the takeover rules below join as one feature. New ids continue
@@ -214,7 +214,7 @@ Settings ▸ Connections (the desktop) and Settings ▸ Network (Android) get on
 
 ## Calls the Overlord settled (2026-12-07, APPROVED)
 
-- **Secure DNS on Android: included**, off by default. dunkelherzmann's "Add these" of 2026-12-07 lists Android for it, and
+- **Secure DNS on Android: included**, off by default. My "Add these" of 2026-12-07 lists Android for it, and
   comes after the 2026-12-03 decision in `design/android/layout.md` to leave it to Android's Private DNS. On Android,
   the hover text of Off adds that Android's Private DNS, when it is on, already covers every app.
 - **The browsers list and the extension's switch are one setting** shown in two places (Settings ▸ Browser, and

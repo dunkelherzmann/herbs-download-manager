@@ -1291,7 +1291,7 @@ impl Manager {
                 e.dest = Some(state.dest);
             }
             // A main link that failed (gone, a sign-in, another file…) while a mirror served the file gives way to
-            // that mirror, so the download shows, and starts from, a link that works (dunkelherzmann, 2026-11-11).
+            // that mirror, so the download shows, and starts from, a link that works (2026-11-11).
             let sources = running.progress.sources();
             let main_dead = sources.iter().any(|s| transfer::same_link(&s.url, &e.url) && s.status.is_dead());
             if main_dead
@@ -1603,7 +1603,7 @@ impl Manager {
 
     /// Delete Files for Good (the desktop apps' Delete alert, 2026-12-04): removes these downloads and erases their
     /// files (the finished file, or the `.hdpart` and a stream's pieces), never through any Trash, and leaves nothing
-    /// for Undo; a torrent added to share files he already had sends them to the Trash instead (Undo brings it back).
+    /// for Undo; a torrent added to share existing files sends them to the Trash instead (Undo brings it back).
     /// Returns the files that couldn't be erased.
     pub fn remove_for_good(&self, ids: &[u64]) -> Vec<PathBuf> {
         self.remove_with(ids, Files::Erase)
@@ -1664,7 +1664,7 @@ impl Manager {
                 }
                 _ => Vec::new(),
             };
-            // Files that were his before a torrent was added to share them go to the Trash, as on Restart.
+            // Files that existed before a torrent was added to share them go to the Trash, as on Restart.
             let his = entry.torrent.as_ref().is_some_and(|t| t.theirs);
             if what == Files::Erase && !his {
                 let _ = std::fs::remove_file(self.state_file(entry.id));

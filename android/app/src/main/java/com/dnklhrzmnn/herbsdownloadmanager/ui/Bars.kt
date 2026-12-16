@@ -187,7 +187,7 @@ fun ButtonRow(
     val downloads = ui.current.id == 0L && !ui.showTabs
     Row(Modifier.fillMaxWidth().height(48.dp).testTag("button-row"), verticalAlignment = Alignment.CenterVertically) {
         if (downloads) {
-            // Five plain slots like a page's (dunkelherzmann, 2026-12-10: "the same size as the ones from the browser tab"):
+            // Five plain slots like a page's (2026-12-10: "the same size as the ones from the browser tab"):
             // + · Start/Stop queue, a play or a stop by what a tap does · the globe in the middle, where a page has Downloads.
             Slot(Icons.Outlined.Add, t("bars.newDownload"), t("bars.newDownloadTip")) { ui.newDownload = NewRequest() }
             val running by ui.model.queueRunning.collectAsState()

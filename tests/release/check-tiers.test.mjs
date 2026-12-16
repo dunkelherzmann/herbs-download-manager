@@ -243,7 +243,7 @@ test("--tier picks the tier like CHECK_TIER, and a detached checkout at origin/B
 });
 
 // A release is built and tested again on GitHub's clean runners: the macos job runs what check.sh's full tier runs on the
-// Mac. A change never starts a run there (dunkelherzmann, 2026-12-12: local trunk, GitHub builds only for a release).
+// Mac. A change never starts a run there (2026-12-12: local trunk, GitHub builds only for a release).
 test("build.yml's macos job runs check.sh's Mac commands, and only a release or a hand starts it", () => {
     const file = (f) => fs.readFileSync(path.join(scripts, "..", f), "utf8");
     const mac = file("scripts/check.sh").match(/in_slot mac \d+ sh -c '([^']+)'/)[1].split(" && ").map((c) => c.replace(" 2>&1", ""));
@@ -297,7 +297,7 @@ test("full tier: every test everywhere, the Mac even for a docs-only change, and
     }
 });
 
-// The workers' origin is GitHub, which lags the Mac's local trunk and gets nothing until a release (dunkelherzmann, 2026-12-13):
+// The workers' origin is GitHub, which lags the Mac's local trunk and gets nothing until a release (2026-12-13):
 // nightly's `check.sh main` had tested GitHub's older main there. Each worker run gets the commit under test from the
 // Mac over the local network (check-worker.sh --send, scripts/send-commit.sh) as refs/checks/run/<commit>-<pid>, checks
 // out that commit, and deletes the ref when it ends; nothing is pushed to GitHub, nor fetched from it.
@@ -455,9 +455,9 @@ test("the gate: uncommitted changes fail an install, --rev judges the commit alo
         assert.match(g.out, /uncommitted changes/);
         g = gate(r, ["--rev", "HEAD"]);
         assert.equal(g.status, 0, g.out);
-        g = gate(r, [], { HDM_INSTALL_UNCHECKED: "trial build for dunkelherzmann" });
+        g = gate(r, [], { HDM_INSTALL_UNCHECKED: "trial build for me" });
         assert.equal(g.status, 0, g.out);
-        assert.match(g.out, /without a full check: trial build for dunkelherzmann/);
+        assert.match(g.out, /without a full check: trial build for me/);
     } finally {
         r.remove();
     }

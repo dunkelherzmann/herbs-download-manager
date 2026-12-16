@@ -1,4 +1,4 @@
-// The heavy scripts take their machine's slot before they run (slot.py in dunkelherzmann's setup, ~/.agents): with the slot
+// The heavy scripts take their machine's slot before they run (slot.py in my setup, ~/.agents): with the slot
 // held by another run, each one waits in the queue instead of starting. Skipped where slot.py isn't installed
 // (GitHub's runners). check.sh's in_slot is proven by check.sh's own runs, which need a pushed branch.
 import { test } from 'node:test';

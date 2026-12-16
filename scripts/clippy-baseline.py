@@ -13,7 +13,7 @@ to lower the baseline: --update writes the counts of the crates this run linted 
 checked for rises only). Clippy's own deny-level lints still fail as before, with clippy's exit status.
 
 A baseline names the clippy version it was counted with: a newer clippy brings new lints, so under another version a
-rise is only reported (and the baseline should be counted again with --update), never failed: dunkelherzmann's machines
+rise is only reported (and the baseline should be counted again with --update), never failed: my machines
 update Rust on their own. A missing baseline, or one that names no clippy version, is an error (exit 2). The
 baseline also names that Rust ("toolchain"), which GitHub's jobs install first (.github/workflows/build.yml), so there
 a rise always fails.

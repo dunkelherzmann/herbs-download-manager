@@ -61,7 +61,7 @@ class WifiOnlyTest : Base() {
         waitUntil(60) { model.onWifi.value == true }
         try {
             shell("svc wifi disable")
-            // With no mobile data to fall back to (dunkelherzmann's Pixel, trial T22: its LTE carries only calls) there is no
+            // With no mobile data to fall back to (my Pixel, trial T22: its LTE carries only calls) there is no
             // default network, and the app keeps its last answer by design: nothing to follow there.
             val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
             fun within(tenths: Int, what: () -> Boolean) = (1..tenths).any { what() || run { Thread.sleep(100); false } }

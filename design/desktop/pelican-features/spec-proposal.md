@@ -1,6 +1,6 @@
 # Five features from the pelican-down study: proposed specification text
 
-dunkelherzmann approved these on 2026-12-07 (`enhancements.d/pelican-features.md`). This is the text each build piece adds to
+I approved these on 2026-12-07 (`enhancements.d/pelican-features.md`). This is the text each build piece adds to
 `SPECIFICATION.md`, in sections of their own (§16 is taken by Part III's Android app, so the new ones are §17 and §18); the pictures are in this folder (`README.md`). Not in the spec until the
 piece that builds it lands, so the spec keeps describing the present. Wording follows `docs/terms.md` and the apps
 named in the spec's appendix.

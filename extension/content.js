@@ -48,7 +48,7 @@
     target = null;
   }
   // A finger needs more than a pointer: on a touch screen the button is as big as a phone app's toolbar buttons
-  // (dunkelherzmann, Android, 2026-12-03: "way too small to tap on it with a finger").
+  // (Android, 2026-12-03: "way too small to tap on it with a finger").
   // Asked when the button is placed. Firefox's engine on a phone can answer "(pointer: coarse)" false (W3Schools' pages
   // on Android, top page and frame alike, got the desktop's 22 px button, 2026-12-03), while "(hover: none)" and the
   // touch points still say a finger: either is a touch screen. A laptop's touch screen has a mouse's hover, and keeps
@@ -65,7 +65,7 @@
   // The button lives in its own shadow root, so the page's styles can't reach it. The host itself is a custom element
   // the page never defines, and a page may hide those until they're defined (Reddit's `:not(:defined)` rule made the
   // button invisible and untappable, 2026-12-03): its own style, marked important, outranks every rule of the page.
-  // Download as: MP4 video or MP3 audio, on a computer and a phone alike (dunkelherzmann, 2026-12-06: "Simplify the extension
+  // Download as: MP4 video or MP3 audio, on a computer and a phone alike (2026-12-06: "Simplify the extension
   // download as MP4 and MP3 only"; 2026-12-10, the phone's helper still offered MKV and AAC).
   const ANDROID = /Android/.test(navigator.userAgent);
   const FORMAT_ROWS = `<div class="row">${["mp4", "mp3"].map((f) => `<button type="button" data-format="${f}"></button>`).join("")}</div>`;
@@ -132,7 +132,7 @@
     mp3: ["extension.format.mp3Tip", "Save only its audio as an MP3, converted at the audio's own quality when it isn't MP3"],
   };
   // The extension's texts in the app's language (languages/*.json, `extension.*`), English until the app answers or
-  // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (dunkelherzmann, 2026-12-04).
+  // when it doesn't: a phone set to Spanish showed the long-press pop-up in English (2026-12-04).
   let appWords = {};
   const say = (key, english) => appWords[key] || english;
   const speak = () => {
@@ -421,7 +421,7 @@
         if (big(el, SIZE + 8)) return { el, src: sourceOf(el), kind: el instanceof HTMLVideoElement ? "video" : "audio" };
       } else if (el instanceof HTMLImageElement) {
         // A picture in YouTube's player stands for what it plays: YouTube Music shows a song's cover there while only
-        // its sound plays, its video hidden (dunkelherzmann's helper saved the cover, 2026-12-04).
+        // its sound plays, its video hidden (my helper saved the cover, 2026-12-04).
         const player = /(^|\.)youtube\.com$/.test(location.hostname) && el.closest("ytmusic-player, #movie_player, .html5-video-player");
         const playing = player && player.querySelector("video");
         if (playing && sourceOf(playing)) return { el, src: sourceOf(playing), kind: "video" };
@@ -462,7 +462,7 @@
     } else {
       // Level with the middle of what's on screen of it, where a finger or the pointer is (a corner held players'
       // own ✕), and a fixed distance right of it, clear of the play button players centre there, wide or tall
-      // (dunkelherzmann, 2026-12-03). Left of the middle when the right has no room, in the middle when neither has.
+      // (2026-12-03). Left of the middle when the right has no room, in the middle when neither has.
       const l = Math.max(r.left, 0);
       const rr = Math.min(r.right, innerWidth);
       const middle = (l + rr) / 2;
@@ -560,7 +560,7 @@
     return false;
   }
 
-  // The button's pop-up (dunkelherzmann, 2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
+  // The button's pop-up (2026-12-04: "make the menu the default when tapping on media"): a click, or a tap on
   // a touch screen, opens it on a computer and a phone alike. Over a video it offers the stream's Quality (when it has
   // more than one) and Download as (MP4, or its sound alone as MP3; a format it can't have is dimmed,
   // and pressing it says why); over a picture, a sound or another file a plain Download; then Cancel (first) and

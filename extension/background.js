@@ -12,7 +12,7 @@ const HOST = "org.herbsdownloadmanager.hdm";
 // old background script from its cache after the extension's files were replaced by a newer version: the page's
 // button and the list then got no answer (bugs.md, 2026-11-16). The extension's pages and the page's button ask
 // "hello" first, and restart the extension (fresh.js) when no answer comes or it names another version.
-const SCRIPT_VERSION = "1.62";
+const SCRIPT_VERSION = "1.63";
 const NAME = "Herb's Download Manager";
 
 async function isOn() {
@@ -79,7 +79,7 @@ async function showState() {
   await showBrowserDownloads();
 }
 
-// The list's second switch, for the tab's site (dunkelherzmann, 2026-12-06: "some pages I don't want it capturing anything
+// The list's second switch, for the tab's site (2026-12-06: "some pages I don't want it capturing anything
 // from"): a site turned off (its host without "www.", kept in `offSites`) gets nothing noted in the list, no button
 // on its pages, no page scan and no media in the right-click menu, and its tabs show "off" on the toolbar button.
 // "Take over downloads" is apart: the browser's downloads from it still go to the app while that switch is on.
@@ -997,7 +997,7 @@ api.tabs.onRemoved.addListener((id) => {
 });
 // The same page at a tidied address: only query parameters taken off, or its #part changed. TikTok drops
 // `&sender_device=pc` from a video's address a moment after its player fetched the video, which emptied the list and
-// left its button nothing to download (dunkelherzmann, 2026-12-06). A parameter added or changed (YouTube's ?v=), or a #/ route,
+// left its button nothing to download (2026-12-06). A parameter added or changed (YouTube's ?v=), or a #/ route,
 // is another page.
 function samePage(before, now) {
   try {
@@ -1027,7 +1027,7 @@ api.tabs.onUpdated.addListener((id, change) => {
       if (samePage(before, change.url)) return;
       probes.delete(id);
       // Another page of the same site may play what the last one fetched: TikTok's player, moving from a profile to
-      // one of its videos, plays the file it fetched there and fetches nothing again (dunkelherzmann, 2026-12-06). Its video
+      // one of its videos, plays the file it fetched there and fetches nothing again (2026-12-06). Its video
       // and sound files stay, out of sight, for the page's button only.
       let carried = [];
       try {
@@ -1387,7 +1387,7 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   return true; // answers later
 });
 
-// The formats a found video can be saved in, each true or false (dunkelherzmann, 2026-12-06: "Simplify the extension download
+// The formats a found video can be saved in, each true or false (2026-12-06: "Simplify the extension download
 // as MP4 and MP3 only", on a computer and a phone alike): MP4, or its sound alone as MP3 (kept as it came when it is
 // MP3, else converted by the app at the sound's own quality, §15) from a stream or a whole MP4 file. Any other whole
 // file (WebM, a page's own copy) is saved as the site sent it.

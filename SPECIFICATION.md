@@ -584,8 +584,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   answers, as WhatsApp Web's statuses) is sent by the page itself; a picture or video the page makes ignore the pointer
   (Facebook's stories) is found all the same. Its hover
   text says "Download this file (video, audio, picture) with Herb's Download Manager". A click on it (a tap on a touch
-  screen; a right-click or a long press does the same) opens its pop-up, on a computer and a phone alike (dunkelherzmann,
-  2026-12-04; `design/extension/helper-menu.png`, `design/android/helper-formats.png`); the page doesn't see the press
+  screen; a right-click or a long press does the same) opens its pop-up, on a computer and a phone alike (2026-12-04; `design/extension/helper-menu.png`, `design/android/helper-formats.png`); the page doesn't see the press
   (a player's own menu, as Vimeo's, stays shut, and neither does the browser's). The pop-up, drawn by the page script
   in its own dark colours with a thin light edge, opens under the button (above it when there's no room below,
   beside it in a frame too short for either; in a frame too small for that too, against the frame's side with more
@@ -593,7 +592,7 @@ app runs it unchanged inside its own browser (Part III §13). In any browser:
   button at the view's foot). Over a video it offers **Quality**, when the stream or YouTube video has more than one
   (a drop-down list: a stream's Highest first and chosen, then each lower quality with its
   bit rate; YouTube's qualities with their sizes, the best first and chosen), then **Download as**: MP4 video and
-  MP3 audio, on a computer and on Android alike (dunkelherzmann, 2026-12-06: "Simplify the extension download as MP4 and MP3
+  MP3 audio, on a computer and on Android alike (2026-12-06: "Simplify the extension download as MP4 and MP3
   only"; each with its hover text; MP3 takes no quality); a format the video can't
   have is dimmed, and pressing it shows why in the title's place while the pop-up stays open. A pop-up taller than its
   frame (a framed player with Quality shown) drops its two titles, so Cancel and Hide stay in sight; if a reason then
@@ -699,7 +698,7 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
 - **Audio only:** a stream added with Audio only (New Download A7, Add Links,
   `hdm add --sound-only`) downloads just its audio track and saves it as it came, never re-encoded: AAC as an `.aac`
   file (ADTS: each frame behind its own 7-byte header, byte for byte what ffmpeg's `-c copy` writes), MP3 as an
-  `.mp3` file (its frames one after the other) (dunkelherzmann, 2026-12-06: "aac files are being saved as m4a"). The name
+  `.mp3` file (its frames one after the other) (2026-12-06: "aac files are being saved as m4a"). The name
   ends in `.aac` from the start (a `.mp4`, `.ts` or `.m4a` name asked for becomes `.aac`) and becomes `.mp3` when the
   audio turns out to be MP3. AAC that ADTS can't describe (a channel layout given by a program config element, an
   object type past AAC LTP, a rate with no index) is kept in MP4 instead, as an `.m4a`; HE-AAC is written as its core
@@ -710,7 +709,7 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   taken if the master lists one (its codecs name no picture), else the chosen quality's pieces, whose picture is
   left out of the file. A stream with no audio fails with "This stream has no audio to save"; Dolby (AC-3) audio,
   which can't be kept on its own here, fails saying so. A whole video file isn't split: audio only is for streams.
-- **MP3:** the one case where the app re-encodes, and only when MP3 is chosen (dunkelherzmann, 2026-12-04: "same-quality as
+- **MP3:** the one case where the app re-encodes, and only when MP3 is chosen (2026-12-04: "same-quality as
   source transcoder to download video/audio sources as .mp3"): Android's format choice **MP3 audio**, the
   extension's **Audio as MP3**, `hdm add --mp3` and the add request's `mp3` (MCP `mp3`). It is audio only, named
   `.mp3` from the start. Audio that already is MP3 is kept as it came, never re-encoded. Any other audio is saved
@@ -719,13 +718,13 @@ picture and audio sample keeps the bytes the site sent, so the file has the site
   the finished MP3 takes the name: Pause or Quit during the conversion stops it and keeps the pieces, and Resume (or
   the next launch) joins and converts them again, with nothing left under the `.mp3` name meanwhile. Symphonia (pure Rust) reads the file, Fraunhofer FDK AAC (its Rust
   version, built into the app from `third-party/fdk-aac`) decodes the AAC, whatever its kind: AAC-LC, and HE-AAC v1
-  and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (dunkelherzmann, 2026-12-05: "Yes, add
+  and v2 (Facebook's reels) at their full rate, the upper half SBR carries rebuilt (2026-12-05: "Yes, add
   it"). The audio keeps its level: the loudness and dynamic-range settings AAC can carry aren't applied. LAME, built into the app (never a tool on the system), encodes it at **VBR V0** (LAME's best VBR setting) at the source's own sample
   rate (48 kHz at most, MP3's highest) and channels, with LAME's tag in front. That tag gives the encoder's lead-in
   and padding, so the MP3 plays exactly as long as the source. V0 follows the audio and spends little on a plain one
   (about 80 kb/s for a tone, whatever its source spent), so no frame gets less than the source's own bitrate (its
   audio's bytes over its length), rounded up to an MP3 rate and at most MP3's highest (320 kb/s; 160 below 32 kHz):
-  a 225 kb/s AAC gives no frame under 256 (dunkelherzmann, 2026-12-06: "MP3 should keep the quality of the original
+  a 225 kb/s AAC gives no frame under 256 (2026-12-06: "MP3 should keep the quality of the original
   source"). V0 is kept rather than a constant rate at the source's: where the audio needs more, as music does, it
   gives more. "The same quality as the source" is held by the
   core's tests on real YouTube audio (`core/tests/mp3.rs`): as close to the source as ffmpeg's own LAME V0 MP3 of it
@@ -979,7 +978,7 @@ desktop's windows for it are in Part II (§2.2, §4.1, §5.1, §6, §9); Android
   after the app quit (its `.torrent` file is kept with the download's state, so it's added again without asking
   anyone). The same
   torrent added again is the one already listed, its magnet link's hash in hex or base32. Restart deletes its files and
-  downloads it anew; Delete takes it out of the engine before its folder (or its one file) goes to the Trash. Files he
+  downloads it anew; Delete takes it out of the engine before its folder (or its one file) goes to the Trash. Files the user
   had before a torrent was added to share them go to the Trash on Restart and on Delete for Good, never erased. Once it has its chosen files it's Finished, and
   while S25 lets it share the row says "Sharing · ↑ 180 KB/s"; once it stopped, "Finished · shared 1.0×" when it sent
   anything. What it sent counts over every run. Files chosen or unchosen later apply at once; a finished torrent given
@@ -1151,7 +1150,7 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
   binary's archive, and the Windows installed folder.
 - **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
-  were removed on 2026-12-05 (his words: "the egui version of the app should be the only version"). Every line of
+  were removed on 2026-12-05 ("the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
 
 ### 1.1 Opening at login
@@ -1636,7 +1635,7 @@ downloads to the app. The browser keeps a download the app doesn't take.
   is one setting with this browser's box under From browsers in Settings ▸ Browser (S23, §13.1): the switch tells the
   app, and when the list opens it asks the app, whose value wins. The extension keeps the value in the browser's
   storage too, so the switch works with the app closed and reloading a tab, the list or the browser never changes it.
-- **This site** (dunkelherzmann, 2026-12-06: "some pages I don't want it capturing anything from"), a switch beside Take
+- **This site** (2026-12-06: "some pages I don't want it capturing anything from"), a switch beside Take
   downloads, turns the extension off for the tab's site (its host without `www.`, so `www.example.com` and
   `example.com` are one) until it's turned on again, without disabling the extension. Off: nothing its pages play is
   listed (what was listed goes), the page's button doesn't show on its pages and frames (it goes at once from pages
@@ -1863,7 +1862,7 @@ as MP3** (under ▾) adds just its audio as an MP3 (see MP3 in Part I).
 ## 18. Updating itself
 
 The app updates itself from GitHub Releases (`docs/self-update.md`), each download checked against the SHA-256 the
-release publishes and against its minisign signature, which only dunkelherzmann's Mac can make. The window and its alerts
+release publishes and against its minisign signature, which only my Mac can make. The window and its alerts
 are drawn in `design/desktop/pelican-features/update-*.png`.
 
 - **When.** With **Check for updates** on (Settings ▸ General, on by default), once a day, and whenever **Check Now**
@@ -1884,7 +1883,7 @@ are drawn in `design/desktop/pelican-features/update-*.png`.
   release's `SHA256SUMS.txt`: both must be there and agree. Otherwise the file is thrown away and an alert says why,
   "The update couldn't be checked" ("The downloaded file's SHA-256 doesn't match the one GitHub publishes, so it was
   thrown away and this copy is unchanged."), with **Show Release Page** · **OK**.
-- **Signed.** Every release file is published with a minisign signature, `<file>.minisig`, made on dunkelherzmann's Mac by
+- **Signed.** Every release file is published with a minisign signature, `<file>.minisig`, made on my Mac by
   `scripts/release.sh` with a key that is never in git or on GitHub; the app carries the public keys (a list: the
   one that signs and a spare, `app/src/update/keys/`) and checks with its own built-in code. An update is taken only
   when a key of the list signed this copy's own file, by its bytes and its name, so a signature for another file or
@@ -1914,7 +1913,7 @@ are drawn in `design/desktop/pelican-features/update-*.png`.
   from Downloads to install it over this copy.", "Move the checked 0.2.40 from Downloads to Applications, in place of
   this copy, and open it.", "Open the checked 0.2.40 installer from Downloads to install it, then use the installed
   copy in place of this one."), with **Show in Finder** (Show in Folder).
-- Windows has only the installer: no portable zip is published (his words, 2026-12-11: "Moving forward I want all <!-- humanize: ok -->
+- Windows has only the installer: no portable zip is published (my request, 2026-12-11: "Moving forward I want all <!-- humanize: ok -->
   Windows apps to be installable like HDM for windows and you can retire/delete the executable-only version from the
   repos").
 - Kept in `settings.json` under `updates` (`check`, `skipped`, `last_checked`, `etag`).
@@ -1958,7 +1957,7 @@ picked, tinted, and the status chips count inside it. The desktop's footer is th
 
 ## 3. No toolbar, no Keep on Top
 
-A phone has no toolbar row and no Keep on Top (dunkelherzmann's decision: the app doesn't compete with the phone's browser):
+A phone has no toolbar row and no Keep on Top (my decision: the app doesn't compete with the phone's browser):
 the notification shows the progress outside the app, and Start queue or Stop queue is a slot of Downloads' bottom
 row: a solid play while the queue is stopped, a solid stop while it runs (the desktop's §3 glyphs aren't used).
 
@@ -2145,7 +2144,7 @@ Naming Rules and the list's This site switch.
 
 - **Found on this page** draws the extension's two lists (Played on this page, Files on this page, with the At least
   filter) as a sheet of the app's own, with ✕ on each item and Delete all, each with Undo.
-- **Format** (dunkelherzmann, 2026-12-04; cut to two on 2026-12-10, as the extension's pop-up on a computer: "Simplify the
+- **Format** (2026-12-04; cut to two on 2026-12-10, as the extension's pop-up on a computer: "Simplify the
   extension download as MP4 and MP3 only, keep quality selection and keep highest as default, MP3 should keep the
   quality of the original source"): a found video's card has a **Format** picker beside its Quality (Highest first
   and chosen): **MP4 video** (the default) or **MP3 audio** (Part I's MP3: kept as it came when it is MP3, else

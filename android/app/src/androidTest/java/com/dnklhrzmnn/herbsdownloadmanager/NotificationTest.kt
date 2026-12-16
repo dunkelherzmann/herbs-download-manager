@@ -190,7 +190,7 @@ class NotificationTest : Base() {
         val n = progress()!!.notification
         assertEquals(listOf("Pause all", "Stop queue"), n.buttons)
         assertTrue(n.text!!, n.text!!.matches(Regex("""[\d.]+ (KB|MB)/s · .+ left""")))
-        // Its one bar (Android's own) is the phone's accent, blue as notification.png draws it: dunkelherzmann approved the
+        // Its one bar (Android's own) is the phone's accent, blue as notification.png draws it: I approved the
         // system accent (design/reviews.md, 2026-12-02), so the notification sets no colour of its own.
         assertEquals("folded bar colour", Notification.COLOR_DEFAULT, n.color)
         // Tapping it opens the list, from wherever the app was.

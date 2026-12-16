@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::FileKind;
 use crate::language::text;
 
-/// The six categories every list starts with, in the sidebar's order (dunkelherzmann's).
+/// The six categories every list starts with, in the sidebar's order (my).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Builtin {
@@ -166,7 +166,7 @@ impl Default for Categories {
 }
 
 impl Categories {
-    /// As the list keeps them: each built-in one once, in dunkelherzmann's order, then one's own by name (ignoring case),
+    /// As the list keeps them: each built-in one once, in my order, then one's own by name (ignoring case),
     /// each name once; types and sites written as kept, each once, a file type in one category only (the first).
     pub fn tidied(self) -> Categories {
         let mut list: Vec<Category> = Vec::new();

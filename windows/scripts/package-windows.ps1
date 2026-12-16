@@ -16,7 +16,7 @@ $version = if ($sh) { & $sh scripts/version.sh } else { $null }
 if (-not $version) { $version = (Get-Content version.txt -Raw -ErrorAction SilentlyContinue) }
 if (-not $version) { throw 'no version: scripts/version.sh gave nothing and version.txt is missing' }
 $version = $version.Trim()
-# The package goes on dunkelherzmann's machines: only a commit with a full check on all three machines
+# The package goes on my machines: only a commit with a full check on all three machines
 # (scripts/full-check-gate.sh). A test copy's installer and the release workflow's build (release.sh checked it) don't ask.
 if (-not $Test -and $env:GITHUB_ACTIONS -ne 'true') {
     if (-not $sh) { throw "no Git sh to run scripts/full-check-gate.sh" }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Puts a published Android APK on dunkelherzmann's NAS, as his rule asks (2026-12-04): each new APK from main goes to the
+# Puts a published Android APK on my NAS, as I requested (2026-12-04): each new APK from main goes to the
 # share's Downloads folder as herbs-download-manager-<version>.apk, and the older herbs-download-manager-*.apk copies
 # there are removed, so only the newest stays. scripts/release.sh runs it after --publish; run it by hand when a
 # release says the NAS copy is owed:

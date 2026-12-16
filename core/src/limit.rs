@@ -92,7 +92,7 @@ type Changed<'a> = Pin<Box<dyn Future<Output = Result<(), watch::error::RecvErro
 
 /// Pays a received chunk of `bytes` to every limit and sleeps until the slowest has been paid. A limit changed during
 /// the sleep wakes it: what the chunk still owes that limit is counted again at the new rate (nothing once lifted),
-/// so lifting or raising a limit speeds up connections already waiting (dunkelherzmann's fix 9, 2026-12-07).
+/// so lifting or raising a limit speeds up connections already waiting (my fix 9, 2026-12-07).
 pub async fn pay(limits: &[Arc<Limiter>], bytes: usize) {
     let mut seen: Vec<watch::Receiver<u64>> = limits.iter().map(|l| l.changes.subscribe()).collect();
     let mut debts: Vec<Debt> = limits

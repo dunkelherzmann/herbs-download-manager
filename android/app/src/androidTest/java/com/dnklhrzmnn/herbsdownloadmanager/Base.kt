@@ -213,13 +213,13 @@ open class Base {
     /**
      * Sets one of the phone's settings for this test only (`tool` is `settings` with secure, system or global, or
      * `device_config` with its namespace). Its value is saved first and put back in @After, a failed test too; the
-     * phone is dunkelherzmann's own. test-app.sh also puts back what a killed run left (its `kept` list names each one).
+     * phone is my own. test-app.sh also puts back what a killed run left (its `kept` list names each one).
      */
     fun setForTest(tool: String, namespace: String, key: String, value: String) {
         val id = "$tool $namespace $key"
         if (id !in putBack) {
             // An unset one reads "null"; no answer at all is a failed read: then nothing is changed or put back, where
-            // a "delete" would lose dunkelherzmann's own value (Reviewer, #432).
+            // a "delete" would lose my own value (Reviewer, #432).
             val was = deviceShell("$tool get $namespace $key").trim()
             // executeShellCommand runs no shell (it splits at spaces, and quotes would be kept as part of the value), so a
             // value with a space can't be put back here: such a setting is left alone too. Said in the log, as the test

@@ -1,4 +1,4 @@
-// scripts/check.sh skips a machine marked down (`slot.py down`: dunkelherzmann's rule, reroute and don't hold work for a
+// scripts/check.sh skips a machine marked down (`slot.py down`: my rule, reroute and don't hold work for a
 // machine that stops answering), prints "<machine>: skipped (down), owed", records the owed check (`slot.py owe`) and
 // passes if the machines that answer pass. Run here on a throwaway repository with stand-ins for slot.py, the worker
 // runs, the Mac build, gitleaks and cargo.

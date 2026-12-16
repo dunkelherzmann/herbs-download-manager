@@ -1,6 +1,6 @@
 # The six features from the Ghost-Downloader-3 comparison, and the desktop's Language settings: proposed specification text
 
-dunkelherzmann approved the six on 2026-12-07 ("All six", `enhancements.md`: categories, auto speed-up, files from inside a
+I approved the six on 2026-12-07 ("All six", `enhancements.md`: categories, auto speed-up, files from inside a
 zip, proxy per download, speed on the Dock or menu bar, aria2 compatibility). The language file was asked for on
 2026-12-03 ("For all apps, add the ability to export the english language file…"). Its core and Android parts are
 built; the desktop's Settings rows are drawn here. This is the text each build piece adds to `SPECIFICATION.md`. It
@@ -10,7 +10,7 @@ stays out of the spec until the piece that builds it lands, so the spec keeps de
 its ideas only and none of its code. The pictures are in this folder (`README.md`). Android's screens for the four
 features it shares are drawn separately, from phone apps (design.md).
 
-**Approved by the Overlord on 2026-12-10, with two decisions shown to dunkelherzmann, his to change before the code pieces start:** (1) Language as a group on Settings ▸ General instead of the plan's own page "Settings ▸ Language"; (2) "Move finished files into their category's folder" on by default (Android: Auto-categorize on). <!-- humanize: ok -->
+**Approved by the Overlord on 2026-12-10, with two decisions shown to me, which I can change before the code pieces start:** (1) Language as a group on Settings ▸ General instead of the plan's own page "Settings ▸ Language"; (2) "Move finished files into their category's folder" on by default (Android: Auto-categorize on). <!-- humanize: ok -->
 
 Where each goes:
 
@@ -83,7 +83,7 @@ notification area icon, so the number goes into the icon.
 ## Part II §2.1 Sidebar filters (changed: the groups are categories)
 
 Under each filter, the groups are now the **categories**, in this order: the six built in, **Music**, **Videos**,
-**Pictures**, **Documents**, **Programs** and **Archives** (dunkelherzmann's order; renamed from Video and Compressed),
+**Pictures**, **Documents**, **Programs** and **Archives** (my order; renamed from Video and Compressed),
 then the user's own in alphabetical order, then **Other** last. A category of one's own has a tag for its icon.
 Right-clicking a category offers **Show in Finder** (Show in Folder: its folder, dimmed while S31 is off), **Edit
 Category…** (opens Settings ▸ Categories with it chosen) and **New Category…**. A category's hover text says what it
@@ -103,7 +103,7 @@ sentence "The groups are fixed; there are no tags and no user labels." is remove
   extension sent it, else the link's), then the category whose types include the name's extension, else Other. A
   file type belongs to one category only. Typing one that's taken turns the field red: "mp3 and m4a are in Music
   too: a file type belongs to one category", and it isn't saved until fixed.
-- **S31 Move finished files into their category's folder** (on): a file is sorted when it finishes, as dunkelherzmann's
+- **S31 Move finished files into their category's folder** (on): a file is sorted when it finishes, as my
   words say ("finished files sort themselves into folders"). It downloads where Save to says and moves into its
   category's folder once finished and checked (after unpacking, if §20 unpacks it; the unpacked folder moves with
   it). A name in use there is fitted as §5.6 fits names. Its row's Location follows it. A file whose Save to was changed in New Download

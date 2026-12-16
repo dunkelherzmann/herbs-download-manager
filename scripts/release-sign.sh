@@ -6,8 +6,8 @@
 #   scripts/release-sign.sh KEYS DIR FILE...      writes DIR/FILE.minisig for each FILE, then reads each back with
 #                                                 the public key: it must pass and name its file
 # KEYS is the folder of public keys the app is built with (app/src/update/keys). The secret key is
-# ~/.config/herbs-download-manager/update-signing-1.key (HDM_UPDATE_KEY names another): on dunkelherzmann's Mac only, beside
-# the Android release key, readable by him alone, and never in git, on GitHub, in a log or in a message. It has no
+# ~/.config/herbs-download-manager/update-signing-1.key (HDM_UPDATE_KEY names another): on my Mac only, beside
+# the Android release key, readable by me alone, and never in git, on GitHub, in a log or in a message. It has no
 # password, as nobody is there to type one; its folder's backup is what guards against losing it. Nothing here
 # prints it. Needs minisign (brew install minisign).
 set -eu

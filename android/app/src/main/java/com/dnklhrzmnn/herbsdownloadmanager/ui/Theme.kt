@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 
 /*
  * Light and dark follow the phone, in the colours of Android's own Files app (com.google.android.documentsui), not
- * the wallpaper's (layout.md, dunkelherzmann's decision 4). Measured from ShotsTest's files-app-light.png and
+ * the wallpaper's (layout.md, my decision 4). Measured from ShotsTest's files-app-light.png and
  * files-app-dark.png on the hdm-test emulator: the background, the text, the icons, the chips' and tiles' outline and
  * the blue of its "Downloads" link. The Files app has no header band; ours is one step off the background
  * (design.md 12: the header stands apart from the content), in the same neutral greys.

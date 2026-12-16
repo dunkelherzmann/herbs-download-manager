@@ -55,7 +55,7 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
-/// A key made for this run, which signs the fake releases as dunkelherzmann's Mac signs the real ones.
+/// A key made for this run, which signs the fake releases as my Mac signs the real ones.
 fn test_key() -> &'static minisign::KeyPair {
     static KEY: std::sync::OnceLock<minisign::KeyPair> = std::sync::OnceLock::new();
     KEY.get_or_init(new_key)

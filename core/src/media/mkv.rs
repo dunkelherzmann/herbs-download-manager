@@ -1,4 +1,4 @@
-//! Writes joined tracks as Matroska (`.mkv`) instead of MP4 (dunkelherzmann's format choice, 2026-12-04): the same samples,
+//! Writes joined tracks as Matroska (`.mkv`) instead of MP4 (my format choice, 2026-12-04): the same samples,
 //! byte for byte, in another container. Nothing is re-encoded. The layout: EBML header, then one Segment holding a
 //! SeekHead, Info, Tracks, the Clusters (samples interleaved in decode order, a new cluster at each key frame of the
 //! picture or every few seconds) and Cues (where each cluster starts, so players seek at once).

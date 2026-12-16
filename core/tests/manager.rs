@@ -188,7 +188,7 @@ fn deleting_a_running_download_stops_it_before_its_file_goes_to_the_trash() {
     assert!(std::fs::read_dir(dir.join("files")).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "hdpart")));
 }
 
-// Delete Files for Good (his request, 2026-12-04): the files are erased, not sent to the Trash, a running download's
+// Delete Files for Good (my request, 2026-12-04): the files are erased, not sent to the Trash, a running download's
 // `.hdpart` too once it has stopped, and Undo brings nothing back.
 #[test]
 fn deleting_for_good_erases_the_files_and_leaves_nothing_to_undo() {
@@ -1248,7 +1248,7 @@ fn a_note_is_kept_found_by_the_search_and_removed_when_blank() {
     assert!(!m.rows()[0].matches("laptop"));
 }
 
-/// A good mirror takes the place of a link that failed (dunkelherzmann, 2026-11-11): the download finishes from it, and the
+/// A good mirror takes the place of a link that failed (2026-11-11): the download finishes from it, and the
 /// mirror becomes its main link, the old link its first mirror.
 #[test]
 fn a_mirror_that_served_the_file_replaces_a_dead_link() {

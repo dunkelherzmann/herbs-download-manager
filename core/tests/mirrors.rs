@@ -379,7 +379,7 @@ async fn a_mirror_removed_while_running_stops_serving_and_isnt_saved() {
     assert_eq!(urls, vec![s[0].url("/f.bin")]);
 }
 
-/// One file served badly in every way a mirror goes wrong (dunkelherzmann: "one bad mirror doesn't stop a file from
+/// One file served badly in every way a mirror goes wrong ("one bad mirror doesn't stop a file from
 /// downloading if the other mirrors are fine"): missing, behind a login, stalling midway on every request, refusing
 /// every connection, and a different file of another size.
 async fn bad_mirrors(data: &[u8]) -> (Vec<String>, Vec<MockServer>) {
@@ -442,7 +442,7 @@ async fn a_bad_link_with_good_mirrors_still_downloads() {
     assert_eq!(std::fs::read(finished(&finish(task).await)).unwrap(), data);
 }
 
-/// The link itself bad in each way, its mirrors good (dunkelherzmann: "if the main link is bad but there are good mirrors,
+/// The link itself bad in each way, its mirrors good ("if the main link is bad but there are good mirrors,
 /// the download should ignore the bad link like with the mirrors").
 async fn link_bad_in_one_way(kind: &str, data: &[u8]) -> (String, MockServer) {
     let s = MockServer::start().await.unwrap();
@@ -501,7 +501,7 @@ async fn silent_link() -> (String, tokio::task::JoinHandle<()>) {
     (url, task)
 }
 
-/// One good mirror is enough (dunkelherzmann, 2026-11-11: "At least 1 good mirror should be able to replace a bad main
+/// One good mirror is enough (2026-11-11: "At least 1 good mirror should be able to replace a bad main
 /// download link"): a link bad in any way, even one that never answers, one that's closed, one whose name doesn't
 /// resolve, or one that sends a web page instead of the file, gives way to the mirror.
 #[tokio::test(flavor = "multi_thread")]

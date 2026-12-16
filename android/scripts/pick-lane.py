@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Picks the lane (dunkelherzmann's Pixel first, trial T22, then an emulator) for `test-app.sh --on any` and `test-core.sh --on any` (on-worker.sh any) and prints the
+"""Picks the lane (my Pixel first, trial T22, then an emulator) for `test-app.sh --on any` and `test-core.sh --on any` (on-worker.sh any) and prints the
 slot.py resource to wait in.
 
 slot.py's emulator-any takes the fastest free lane by measured speed, and a worker's lane also takes that machine's
@@ -37,7 +37,7 @@ def is_free(slots, name):
 
 def pick(slots, ranked, down=lambda name: False, phone_ready=False):
     """The resource to wait in, given `slot.py status --json`'s slots, the worker lanes fastest first, a test for a
-    lane or machine marked down, and whether dunkelherzmann's Pixel is on USB and not hot (slot.py's phone_state)."""
+    lane or machine marked down, and whether my Pixel is on USB and not hot (slot.py's phone_state)."""
     phone_ready = phone_ready and not down("phone")
     if phone_ready and is_free(slots, "phone"):
         return "phone"
@@ -105,7 +105,7 @@ def selftest():
     # Nothing free: emulator-any waits for the fastest lane, as before.
     s = {"emulator": queued, "emulator-linux": held, "emulator-windows": held, "linux": queued, "windows": held}
     assert pick(s, fast) == FALLBACK
-    # Trial T22: dunkelherzmann's Pixel first when it is ready and free; busy, the Mac's emulator; both busy, android-any.
+    # Trial T22: my Pixel first when it is ready and free; busy, the Mac's emulator; both busy, android-any.
     s = {"phone": free, "emulator": free}
     assert pick(s, fast, phone_ready=True) == "phone"
     assert pick({"phone": held, "emulator": free}, fast, phone_ready=True) == "emulator"

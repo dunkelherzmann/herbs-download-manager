@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts the merged browser extension (origin/main) in the installed app's "Browser Extension" folder on all three
-# machines, the folder Edge loads unpacked, so a Reload in Edge picks it up (dunkelherzmann, 2026-12-07). Run it after merging
+# machines, the folder Edge loads unpacked, so a Reload in Edge picks it up (2026-12-07). Run it after merging
 # any change to extension/: merges don't install. The folder is kept and its contents replaced; a newer version already
 # there is left alone, and the old "Herb's DM extension <version>" folders in Downloads are deleted. On the Mac the Edge store zip goes to ~/Downloads, the older ones there deleted
 # (scripts/extension-to-folder.sh). Prints what each machine has now.

@@ -11,7 +11,7 @@
 # MUTANTS_MEM_GB (4) caps the memory of each build or test process of the run: a mutant can make a test allocate
 # without end (one on the MP4 sample bound took the Mac past 139 GB, 2026-12-05), so a watchdog kills any process
 # the run started that goes above it and logs it in .build/mutants/memory.log; a killed test counts as caught.
-# On dunkelherzmann's Mac the run takes the mac slot MUTANTS_CHUNK mutants at a time (5) and queues again after each chunk,
+# On my Mac the run takes the mac slot MUTANTS_CHUNK mutants at a time (5) and queues again after each chunk,
 # so a scripts/check.sh waiting for the slot goes next instead of after the whole run (it held one up for an hour,
 # 2026-12-05). The chunks test a copy of the tree taken at the start: edits made meanwhile don't reach them.
 # Results: .build/mutants/mutants.out/ (missed.txt, caught.txt, timeout.txt), filled chunk by chunk; each chunk's own
@@ -66,7 +66,7 @@ cargo_run() {
     mkdir -p "$dir"
     : >"$dir/memory.log"
     # One job by default: each job copies the tree and runs the tests, and parallel jobs beside the Android emulator
-    # took the Mac past the 24 GB dunkelherzmann allows a run (2026-12-05). It takes about 70 s a mutant.
+    # took the Mac past the 24 GB I allow a run (2026-12-05). It takes about 70 s a mutant.
     cargo mutants --package "$PACKAGE" --output "$dir" --no-shuffle --jobs "${MUTANTS_JOBS:-1}" "$@" >"$dir/run.log" 2>&1 &
     run=$!
     trap 'kill "$run" 2>/dev/null; wait "$run" 2>/dev/null; exit 143' INT TERM HUP
@@ -446,7 +446,7 @@ remote_lane() {
         mc-exec "$m" "$clean" >/dev/null 2>&1
     }
     trap 'release; stop_remote; exit 143' TERM INT HUP
-    # A Windows firewall prompt the guard misses is pressed Permitir, as dunkelherzmann asked (scripts/firewall-prompt-net.sh).
+    # A Windows firewall prompt the guard misses is pressed Permitir, as I asked (scripts/firewall-prompt-net.sh).
     [ "$kind" = windows ] && sh "$ROOT/scripts/firewall-prompt-net.sh" "$m" $$ >>"$OUT/$m-firewall.log" 2>&1 &
     # The workers' own origin is GitHub, which gets nothing until a release (2026-12-13).
     if ! sh "$ROOT/scripts/send-commit.sh" "$m" "$commit" "$ref" $send_windows >"$OUT/$m-left.log" 2>&1; then

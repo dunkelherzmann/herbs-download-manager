@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rough phone mockups for Herb's Download Manager on Android, redrawn from phone apps (2026-12-06).
 
-dunkelherzmann's rule of 2026-12-06 ("Phone design comes from phone apps"): each screen takes what the best-rated phone apps
+My rule of 2026-12-06 ("Phone design comes from phone apps"): each screen takes what the best-rated phone apps
 in its niche do most efficiently (README.md has the survey), not the desktop's or Edge's grammar. Started from
 design/android/mockups.py as PR #177 left it (its Tabs in one mode), with the chrome changed:
   - two home screens with the five-slot bottom row: Downloads (Search · Browse · + New download · Tabs · ☰) and a
@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PW, PH = 360, 780          # phone screen in dp
 SB, HDR, NAV = 28, 56, 20  # status bar, header row, gesture bar
 INSET = 24                 # what a bottom sheet keeps free for the gesture bar
-# Sizes (layout.md, Sizes): Edge's arrangement at Facebook's proportions (dunkelherzmann, 2026-12-03, "they're too big").
+# Sizes (layout.md, Sizes): Edge's arrangement at Facebook's proportions (2026-12-03, "they're too big").
 TITLE = 52                 # a tab's title row (tabs that aren't web pages)
 EROW, EPILL = 48, 40       # the bottom button row; the address and search fields
 STRIP, FOUND_H = 36, 36    # a tab's mode strip; Found on this page and other labelled buttons over the bars
@@ -1092,7 +1092,7 @@ def keyboard(p, X, Y):
     return Y + PH - 270
 
 
-# dunkelherzmann, 2026-12-08: Remove, Trash and Delete are three commands, side by side from the mildest; Share moves to More
+# 2026-12-08: Remove, Trash and Delete are three commands, side by side from the mildest; Share moves to More
 # so that six slots stay (60 dp each on a 360 dp phone).
 SEL_ITEMS_2 = [("play", "Resume", False), ("pause", "Pause", False), ("listremove", "Remove", False),
                ("trash", "Trash", False), ("emptytrash", "Delete", False), ("more", "More", False)]
@@ -1294,7 +1294,7 @@ def add_links(c):
     save(p, "add-links")
 
 
-# Remove joins (dunkelherzmann, 2026-12-08); Copy link moves beside the link on Info, so six slots stay.
+# Remove joins (2026-12-08); Copy link moves beside the link on Info, so six slots stay.
 DETAIL_ACTIONS = [("pause", "Pause", False), ("retry", "Restart", False), ("share", "Share", True),
                   ("listremove", "Remove", False), ("trash", "Trash", False), ("emptytrash", "Delete", False)]
 
@@ -1726,7 +1726,7 @@ def trash_screen(p, X, Y, picked):
 
 
 def trash(c):
-    """Herb's DM's own Trash (his decision, 2026-12-02, after File Manager+'s)."""
+    """Herb's DM's own Trash (my decision, 2026-12-02, after File Manager+'s)."""
     p = new_pic(c, 2)
     Y = PY
     X = px(0)
@@ -1800,7 +1800,7 @@ def about(c):
             None,
             ('MIT License', 'small'),
             None,
-            ('Copyright (c) 2026 my old name', 'small'),
+            ('Copyright (c) 2026 dunkelherzmann', 'small'),
             None,
             ('Permission is hereby granted, free of charge, to', 'small'),
             ('any person obtaining a copy of this software and', 'small'),
@@ -1830,7 +1830,7 @@ def about(c):
     save(p, "about")
 
 
-# dunkelherzmann, 2026-12-08: "distinct options ... remove (remove from list), trash (send to bin) and delete (delete
+# 2026-12-08: "distinct options ... remove (remove from list), trash (send to bin) and delete (delete
 # permanently)". Each asks first: Cancel, the filled default, on the left; the action a text button on the right.
 QUESTIONS = [
     ("Remove", "Remove 2 downloads from the list?", ["Their files stay in Download."], "Remove",
@@ -1971,7 +1971,7 @@ def icon_sheet(c):
 
 
 # --------------------------------------------------------------------------------------------------------
-# the browser's History, Favorites and Incognito (asked by dunkelherzmann, 2026-12-02: "It should act as a browser")
+# the browser's History, Favorites and Incognito (my request, 2026-12-02: "It should act as a browser")
 
 HISTORY = [("Today", [("U", "Ubuntu 24.04.2 LTS", "releases.example.org · 09:32"),
                       ("U", "Download Ubuntu Desktop", "ubuntu.com · 09:30"),
@@ -2080,7 +2080,7 @@ def button_row(p, X, Y, mid="dl", tabs=TABS_N, back=True, fwd=False, inc=False, 
         return dict(row=row_y, cx=cx, cy=row_y)
     row_y = Y + PH - NAV - EROW
     cy = row_y + EROW / 2
-    if mid == "new":   # the Downloads home (dunkelherzmann, 2026-12-10; downloads-bar.png): five plain equal slots like a
+    if mid == "new":   # the Downloads home (2026-12-10; downloads-bar.png): five plain equal slots like a
         # page's, + New download · Start / Stop queue (▶ while stopped, ■ while running) · Browser · Tabs · ☰
         p.g("plus", cx[0], cy, fg, 0.85)
         p.g("qplay" if queue == "qstart" else "qsquare", cx[1], cy, fg)
@@ -2367,7 +2367,7 @@ def tab_row(p, X, y, icon, title, sub, current=False, incognito=False, closable=
 
 
 # --------------------------------------------------------------------------------------------------------
-# Browse in Edge for Android's arrangement (dunkelherzmann, 2026-12-03: "rebase ... on Edge for Android, toolbar on the bottom").
+# Browse in Edge for Android's arrangement (2026-12-03: "rebase ... on Edge for Android, toolbar on the bottom").
 # Measured from Edge 158.0.4370.33's own layouts (APK resources): the button row is 52 dp tall with five equal slots,
 # each button 64 x 52 dp holding a 24 dp icon; the address bar is 48 dp tall, fully rounded, 8 dp from the edges;
 # its text is 14 sp; sheets have a 32 x 4 dp handle 12 dp from their top.
@@ -3367,7 +3367,7 @@ def prompts(c):
     scrim(p, X, Y)
     dx, ey, dw, _ = box(p, X, Y, "Sign in to files.example.org", ["The site asks for a username", "and password."],
                         extra=148, buttons=[("Cancel", "text"), ("Sign in", "filled")])
-    field(p, dx + 20, ey + 20, dw - 40, "Username", "dunkelherzmann")
+    field(p, dx + 20, ey + 20, dw - 40, "Username", "demo")
     field(p, dx + 20, ey + 88, dw - 40, "Password", "••••••••", trailing="eye")
     p.badge(X + PW - 30, Y + SB + 70, 79)
     gesture_bar(p, X, Y)
@@ -3414,11 +3414,11 @@ def prompts_more(c):
     p.badge(X + PW - 30, Y + SB + 70, 82)
     gesture_bar(p, X, Y)
     X = px(2)
-    phone(p, X, Y, cap(c, "A page's login: Android's autofill (his choice, 2026-12-03)"))
+    phone(p, X, Y, cap(c, "A page's login: Android's autofill (my choice, 2026-12-03)"))
     wy = Y + SB + HDR + 24 + PAGE
     p.t(X + 20, wy + 8, "Forum: log in", 20, bold=True)
     p.t(X + 20, wy + 32, "forum.example.com", 12, c["faint"], italic=True)
-    for i, (lab, val) in enumerate((("Username", "dunkelherzmann"), ("Password", ""))):
+    for i, (lab, val) in enumerate((("Username", "demo"), ("Password", ""))):
         field(p, X + 20, wy + 62 + 68 * i, PW - 40, lab, val, bg=c["bg"])
     p.r(X + 20, wy + 202, 220, 44, c["btn"], rx=8)
     p.t(X + 130, wy + 230, "Log In", 14, c["text"], "middle", bold=True)
@@ -3428,7 +3428,7 @@ def prompts_more(c):
     p.l(X, ky - 48, X + PW, ky - 48, c["line"], 0.8)
     p.r(X + 8, ky - 40, 210, 32, c["key"], rx=16)
     p.g("key", X + 28, ky - 24, c["dim"], 0.8)
-    p.t(X + 44, ky - 19, "dunkelherzmann · forum.example.com", 12.5)
+    p.t(X + 44, ky - 19, "demo · forum.example.com", 12.5)
     p.t(X + PW - 12, ky - 19, "Passwords…", 12.5, c["acc"], "end", bold=True)
     p.nb(X + PW - 14, ky - 54, 28)
     gesture_bar(p, X, Y)
@@ -3486,7 +3486,7 @@ def server_login(c):
     scrim(p, X, Y)
     login_box(X, "files.example.org asks for a username and password",
               ["Sign in to download “report.pdf” and", "1 more from this site. The app keeps", "this sign-in until it quits and never",
-               "saves it."], "dunkelherzmann", True)
+               "saves it."], "demo", True)
     p.nb(X + PW - 30, Y + SB + 70, 28)
     gesture_bar(p, X, Y)
 
@@ -3748,7 +3748,7 @@ def settings_browser_more(c):
 
 
 # --------------------------------------------------------------------------------------------------------
-# Format (spec Part III §15, dunkelherzmann 2026-12-06: "Simplify the extension download as MP4 and MP3 only"): a found
+# Format (spec Part III §15, 2026-12-06: "Simplify the extension download as MP4 and MP3 only"): a found
 # video saved as MP4, or its sound alone as MP3
 
 FORMATS = ["MP4 video", "MP3 audio"]
@@ -4048,7 +4048,7 @@ def helper_formats(c):
 # Round 2: the pictures the first draft had not redrawn, and Spanish and large text.
 
 def row_menu(c):
-    """Long press: the download is selected first, then its menu opens (dunkelherzmann, 2026-12-03: "tap and hold until pop
+    """Long press: the download is selected first, then its menu opens (2026-12-03: "tap and hold until pop
     up menu appears offering to open file, share file, share link" and "select the file first then show the menu so
     that if no option from the menu is chosen the file is still selected")."""
     p = new_pic(c, 2)
@@ -4135,7 +4135,7 @@ def list_thumbnails(c):
 
 
 def full_screen(c):
-    """☰ ▸ Full screen (dunkelherzmann, 2026-12-03: "a minimal or fullscreen mode on the browser mode to be able to access
+    """☰ ▸ Full screen (2026-12-03: "a minimal or fullscreen mode on the browser mode to be able to access
     webpage controls without having them obscured by HDM's own ui"): the tile, the page alone with ⤡, and back."""
     p = new_pic(c, 4)
     Y = PY
@@ -4161,7 +4161,7 @@ def full_screen(c):
         if k == 1:
             p.t(bx - 30, by + 40, "drag up or down", 11, c["faint"], "end", italic=True)
             p.nb(bx - 22, by - 22, 27)
-        else:   # its tooltip, the label over what it does (his convention 9)
+        else:   # its tooltip, the label over what it does (my convention 9)
             tooltip(p, X + PW - 8, by - 30, ["Leave full screen", "show the address bar and the buttons again"],
                     point=bx)
             p.nb(bx - 22, by + 18, 29)
@@ -4444,7 +4444,7 @@ def spanish_large(c):
 
 
 def downloads_bar(c):
-    """dunkelherzmann, 2026-12-10: + New download and Start / Stop queue the size of the others, ▶ or ■ by the queue's
+    """2026-12-10: + New download and Start / Stop queue the size of the others, ▶ or ■ by the queue's
     state, all aligned and sized like the browser tab's bar. Drawn as strips at the phone's 360 dp: Downloads' top
     app bar (🔍 alone), its bottom bar with the queue stopped and running, and a web page's bar under them; dashed
     lines mark the five 72 dp slots both bars share [4, 20, 33]."""

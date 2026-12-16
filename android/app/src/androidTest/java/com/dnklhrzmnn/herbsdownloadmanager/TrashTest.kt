@@ -23,7 +23,7 @@ class TrashTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-08 (dunkelherzmann): the Trash had no Select all or Deselect all, while Downloads' selection has both.
+     * bugs.md 2026-12-08: the Trash had no Select all or Deselect all, while Downloads' selection has both.
      * Select all picks every file in the Trash and turns into Deselect all, which picks none again.
      */
     @Test fun selectAllPicksEveryFileAndDeselectAllPicksNone() {

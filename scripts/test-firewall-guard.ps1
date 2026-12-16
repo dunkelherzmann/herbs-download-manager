@@ -1,7 +1,7 @@
 # Keeps Windows' firewall prompt ("Seguridad de Windows: Firewall de Windows Defender bloqueó algunas características")
 # from showing for the test programs cargo builds for this repo's checks and mutation runs. Windows asks once for each
 # program path. Every mutants chunk builds its tests in a new temporary folder, so the same tests asked again and again
-# while dunkelherzmann used the machine: nine prompts on 2026-12-11, and 28 leftover rules (bugs.d/fix-windows-firewall-prompts.md).
+# while I used the machine: nine prompts on 2026-12-11, and 28 leftover rules (bugs.d/fix-windows-firewall-prompts.md).
 # The tests talk over loopback only, which the firewall never filters, so each new test program gets an inbound Block
 # rule the moment it is linked. That is the prompt's Cancelar given in advance, and no prompt shows. Rules are in the group
 # "HDM test programs". The ones whose program is gone, ours and those an earlier prompt left, are removed when the

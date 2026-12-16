@@ -829,7 +829,7 @@ class MainScreenTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann: "the downloads page should have an option to select/deselect all"): Select All
+     * enhancements.md 2026-12-03 ("the downloads page should have an option to select/deselect all"): Select All
      * in the selection header selects every download shown, then reads Deselect All, which unselects them; ☰ ▸ Tasks ▸
      * Select All starts a selection of them all.
      */
@@ -935,7 +935,7 @@ class MainScreenTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): "Trash sends the file to the bin, while delete deletes it permanently".
+     * enhancements.md 2026-12-03: "Trash sends the file to the bin, while delete deletes it permanently".
      * Delete, its default kept, deletes the file and its entry for good: nothing in the Trash, no Undo. From the row's
      * long-press menu too (Delete…), where Cancel keeps it.
      */
@@ -964,7 +964,7 @@ class MainScreenTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): "tap and hold until pop up menu appears offering to open file, share file,
+     * enhancements.md 2026-12-03: "tap and hold until pop up menu appears offering to open file, share file,
      * share link", and "tap-and-hold should select the file first then show the menu so that if no option from the
      * menu is chosen the file is still selected". A finished download offers all three; Share Link opens Android's
      * Sharesheet. One still downloading offers Share Link only (its file isn't there yet). Each long press adds its
@@ -1024,7 +1024,7 @@ class MainScreenTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): thumbnails "of downloaded content in downloads that support it (pictures,
+     * enhancements.md 2026-12-03: thumbnails "of downloaded content in downloads that support it (pictures,
      * videos, audio with pic tag)", with a switch. A picture, a video and a song with a cover get one; a song without
      * a cover keeps its icon; Show Thumbnails off shows none.
      */

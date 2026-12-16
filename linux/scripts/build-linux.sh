@@ -4,7 +4,7 @@
 #                                               (flatpak run org.herbsdownloadmanager.app), like the Mac's /Applications
 #   linux/scripts/build-linux.sh --bundle F       writes a single-file Flatpak bundle F, for a release (scripts/release.sh)
 #   linux/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
-#                                               its list in ~/.cache/hdm-egui-flatpak-test (never his app or list)
+#                                               its list in ~/.cache/hdm-egui-flatpak-test (never my app or list)
 #   linux/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app, hdm and hdm-pages (pages out of sight: WebKitGTK 6.0 where installed),
 #                                               built in the GNOME 49 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
 #                                               one folder; they need only glibc, GLIBC_FLOOR or later (the release

@@ -299,7 +299,7 @@ crate::texts! {
     DELETE_BODY_ONE = "desktop.main.deleteBodyOne";
     DELETE_BODY_MANY = "desktop.main.deleteBodyMany";
     DELETE_GONE_BODY = "desktop.main.deleteGoneBody";
-    // The Delete alert's answers, one word each (his request, 2026-12-06); the hover text says what each does.
+    // The Delete alert's answers, one word each (my request, 2026-12-06); the hover text says what each does.
     REMOVE_FROM_LIST = "desktop.main.removeFromList";
     REMOVE_FROM_LIST_HOVER = "desktop.main.removeFromList.hover";
     REMOVE_FROM_LIST_HOVER_ONE = "desktop.main.removeFromListHoverOne";

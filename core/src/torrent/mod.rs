@@ -1049,7 +1049,7 @@ mod tests {
     }
 
     /// The same, with the engine started. Not on Windows: with the DHT on, librqbit binds its DHT and local peer
-    /// discovery sockets to every address (it has no setting for loopback), and Windows' firewall asked dunkelherzmann about
+    /// discovery sockets to every address (it has no setting for loopback), and Windows' firewall asked me about
     /// each new build of this test program (2026-12-11, bugs.d/fix-windows-firewall-prompts.md).
     #[test]
     #[cfg_attr(windows, ignore = "listens beyond loopback: Windows' firewall asks about it")]

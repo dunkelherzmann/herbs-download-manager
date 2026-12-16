@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks an Edge Add-ons package (scripts/edge-store-package.sh makes it) before dunkelherzmann uploads it.
+"""Checks an Edge Add-ons package (scripts/edge-store-package.sh makes it) before I upload it.
 
     edge-store-check.py PACKAGE.zip [--against-store]
 

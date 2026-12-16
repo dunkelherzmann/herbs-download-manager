@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Every question reads | Cancel | action |, Cancel the default (enhancements.md 2026-12-08, dunkelherzmann's request 2 of
+ * Every question reads | Cancel | action |, Cancel the default (enhancements.md 2026-12-08, my request 2 of
  * #278): Cancel sits left of the action and is the filled button, and the action is a plain text button.
  */
 class QuestionsTest : Base() {

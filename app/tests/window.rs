@@ -395,7 +395,7 @@ fn delete_asks_with_cancel_first_and_four_answers() {
         .chain([alert_delete(&h).rect().left()])
         .collect();
     assert!(buttons.windows(2).all(|w| w[0] < w[1]), "Cancel, Remove, Trash, Delete: {buttons:?}");
-    // His request (2026-12-06): one word each, the hover text saying what each does.
+    // My request (2026-12-06): one word each, the hover text saying what each does.
     assert_eq!([t::REMOVE_FROM_LIST(), t::DELETE_FOR_GOOD()], ["Remove", "Delete"]);
     assert_eq!(trash_too(), S.trash());
     h.get_by_label(t::CANCEL()).click();
@@ -643,7 +643,7 @@ fn every_control_explains_itself_on_hover() {
         h.get_by_label(t::DONE()).hover();
         h.run_steps(4);
     }));
-    // The Delete alert's answers, each with its bubble (his request, 2026-12-06).
+    // The Delete alert's answers, each with its bubble (my request, 2026-12-06).
     for (name, label) in [("hover_alert_cancel", t::CANCEL()), ("hover_alert_remove", t::REMOVE_FROM_LIST()), ("hover_alert_trash", "")] {
         results.extend(both(name, |h| {
             ask_to_delete(h, "report.pdf");

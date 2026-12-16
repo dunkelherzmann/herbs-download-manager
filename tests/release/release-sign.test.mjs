@@ -1,6 +1,6 @@
 // scripts/release-sign.sh signs a release's files with minisign and reads each signature back with the public key the
 // app carries; scripts/release.sh runs it for every file it publishes (docs/self-update.md, "The signature"). The key
-// here is made for the test and thrown away with its folder; dunkelherzmann's own is never read.
+// here is made for the test and thrown away with its folder; my own is never read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";

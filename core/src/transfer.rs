@@ -865,7 +865,7 @@ pub async fn download(client: &reqwest::Client, req: Request, tuning: Tuning, pr
     };
     // With two or more other sources, the file is the one most of them serve: a link (or first mirror) serving
     // another file, when two or more of the others agree on a different size, is set aside as a "Different file"
-    // and the download starts from one that agrees (dunkelherzmann: a bad link is ignored like a bad mirror).
+    // and the download starts from one that agrees (a bad link is ignored like a bad mirror).
     let first_size = if first.status() == StatusCode::PARTIAL_CONTENT { http::content_range_total(first.headers()) } else { first.content_length() };
     let others: Vec<(usize, reqwest::Url)> = sources
         .iter()

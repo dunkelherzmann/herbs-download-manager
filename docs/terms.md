@@ -1,12 +1,12 @@
 # Terms
 
-His rule (`owner-preferences`, product.md, 2026-12-06): every label, setting, message and help term uses the name
+My rule (`owner-preferences`, product.md, 2026-12-06): every label, setting, message and help term uses the name
 the apps that do the same job use, or the industry standard where they differ. No coined words. This table checks
 HDM's words in `core/languages/en.json` and `es.json` (shared by Android and parts of the desktop), the desktop's
 `app/src/text/` (menus, windows, Settings) and the extension's pop-up and options page against those apps.
 
 "Keep" means the word already matches. "Change" is approved and lands as one rename PR after #175 and #177; this
-PR changes no strings. Verdicts by the Commander in dunkelherzmann's name, 2026-12-06.
+PR changes no strings. Verdicts by the Commander on my behalf, 2026-12-06.
 
 ## Sources (all read 2026-12-06)
 
@@ -51,7 +51,7 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 | Open With / Show in Finder, Show in Folder | desktop | AB Open With; CR Show in folder, Show in Finder; FF the same | keep |
 | Copy Link / Copiar enlace | all | AB Copy link / Copiar enlace; FF Copy Download Link | keep |
 | Delete the files for good / Remove only the entries | Android delete question | FDM only remove from list; AB Also delete file from disk; FF Remove From History | **change** (approved) "Remove only the entries" to "Remove from list only" / "Quitar solo de la lista" |
-| Main Menu / Menú principal (☰) | desktop header, Android bar | AB Menu / Menú | kept: "Main Menu" is his name for ☰ in all his apps (product.md, new-project.md) |
+| Main Menu / Menú principal (☰) | desktop header, Android bar | AB Menu / Menú | kept: "Main Menu" is my name for ☰ in all my apps (product.md, new-project.md) |
 | Quit / Exit | desktop | each system's own word; AB Exit on Windows | keep |
 
 ## Adding downloads
@@ -88,7 +88,7 @@ Safari's downloads list (Apple publishes no strings). HDM's Spanish is Latin Ame
 | When the queue is done: Do nothing, Quit, Sleep, Shut down | Settings | IDM Turn off computer when done; AB On Completion, Shutdown System On Completion | keep |
 | Only on Wi-Fi / Solo con Wi-Fi | Android | 1DM Wifi only download; ADM downloading only through Wi-Fi | keep |
 | Sign-ins / Inicios de sesión (saved user names, passwords, cookies) | Settings | IDM Site Logins; FDM Site Manager; JD Accounts | **change** (approved) English to "Site Logins" (IDM); Spanish stays |
-| Administrator Password | Settings | his rule (no Keychain); no download manager has one | keep |
+| Administrator Password | Settings | my rule (no Keychain); no download manager has one | keep |
 | Browser extension, Show Extension Folder | desktop Settings | IDM, AB Browser Integration | keep (it is the extension itself) |
 
 ## Kinds of files and media

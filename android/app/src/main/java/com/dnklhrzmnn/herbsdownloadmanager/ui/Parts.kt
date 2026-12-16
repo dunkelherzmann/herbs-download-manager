@@ -454,7 +454,7 @@ fun SmallIcon(icon: ImageVector, modifier: Modifier = Modifier) =
 
 /**
  * The bubble after a page's download was added ("Downloading “clip.mp4”", "Added to the queue: …"), for two and a half
- * seconds, in the look of the buttons' tooltips (dunkelherzmann, 2026-12-03: "a tiny popup bubble like this one for back").
+ * seconds, in the look of the buttons' tooltips (2026-12-03: "a tiny popup bubble like this one for back").
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

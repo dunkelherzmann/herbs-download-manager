@@ -1,6 +1,6 @@
 # Updating itself from GitHub Releases
 
-dunkelherzmann approved the app updating itself on 2026-12-07 and asked: "See if GitHub can be the source to update from, so
+I approved the app updating itself on 2026-12-07 and asked: "See if GitHub can be the source to update from, so
 we don't rely on an outside cloud service." This is that evaluation. Sources were opened on 2026-12-07; marks say
 what each point rests on: **[doc]** GitHub's, Flatpak's or Inno Setup's own documentation, **[ours]** checked on this
 repository or its releases, **[inferred]** reasoned from the others and still to be proven by the build piece.
@@ -48,11 +48,11 @@ could also make a matching digest. Two free steps narrow that:
 1. **Immutable releases** (GA 2025-10-28): once published, a release's tag and files can't be changed or swapped
    [doc: github.blog/changelog/2025-10-28-immutable-releases-are-now-generally-available]. The repository has it
    off (`gh api repos/…/immutable-releases` → `enabled: false`) [ours]. Turning it on is a repository setting, so it
-   waits for dunkelherzmann's yes; `scripts/release.sh` would then have to upload every file before publishing, as the
+   waits for my approval; `scripts/release.sh` would then have to upload every file before publishing, as the
    Windows files arriving later from the runner can't be added to a published release.
 2. **A signature** (minisign, the key kept on the Mac only) proves the files came from us; `self_update`'s own docs
    call a digest check "not a substitute" for one [doc: docs.rs/self_update]. Left out of the first version, and
-   added on 2026-12-12 (dunkelherzmann: "if 7 needs no signpath and doesnt cost money but helps then add it to the board", <!-- humanize: ok -->
+   added on 2026-12-12 ("if 7 needs no signpath and doesnt cost money but helps then add it to the board", <!-- humanize: ok -->
    on the LibreGet study's item 7): see "The signature" below.
 
 ## The signature
@@ -67,10 +67,10 @@ can make every SHA-256 match but can't make the signature.
   every file is built and collected, the Windows files from GitHub's runner among them. It reads each signature back
   with the app's public key before anything is published, and checks the key before anything is built
   (`tests/release/release-sign.test.mjs`).
-- **The secret keys** are on dunkelherzmann's Mac only, in `~/.config/herbs-download-manager/` beside the Android release
-  key, readable by him alone (mode 600): `update-signing-1.key` signs the releases, `update-signing-2.key` is the
+- **The secret keys** are on my Mac only, in `~/.config/herbs-download-manager/` beside the Android release
+  key, readable by me alone (mode 600): `update-signing-1.key` signs the releases, `update-signing-2.key` is the
   spare. They are never in git, on GitHub (no workflow signs), in a log or in a message, and nothing prints them.
-  They have no password, as nobody is there to type one when a release is made. Their backup is dunkelherzmann's, with the
+  They have no password, as nobody is there to type one when a release is made. Their backup is my, with the
   Android key's: without it, a lost Mac loses both. The spare is worth most kept apart from the Mac (a USB stick, a
   password manager), where whatever takes key 1 doesn't take it too.
 - **The public keys** are built into the app: `app/src/update/keys/hdm-update-1.pub` and `hdm-update-2.pub`
@@ -172,7 +172,7 @@ the sandbox would need `flatpak-spawn --host` and the `org.freedesktop.Flatpak` 
 2. **Check every file against GitHub's digest and our SHA256SUMS.txt**; any mismatch, a missing digest or a missing
    line throws the file away and leaves this copy as it is. Since 2026-12-12 its minisign signature too ("The
    signature").
-3. **Turn on immutable releases** for the repository (dunkelherzmann's yes needed: a repository setting), and make
+3. **Turn on immutable releases** for the repository (I must approve it: a repository setting), and make
    `release.sh` publish only once every file is uploaded.
 4. **Publish the Linux binary's archive** with each release (done: `release.sh` and SHA256SUMS), and **replace in place**
    on the Mac, Windows (both installs) and the portable Linux binary; **download and hand over**

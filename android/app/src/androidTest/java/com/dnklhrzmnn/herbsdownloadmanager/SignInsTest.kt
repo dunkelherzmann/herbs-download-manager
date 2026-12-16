@@ -16,7 +16,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * No password vault on the phone (bugs.md 2026-12-08, dunkelherzmann: "let the OS-level password manager handle that"): a
+ * No password vault on the phone (bugs.md 2026-12-08: "let the OS-level password manager handle that"): a
  * server's login is asked for when it wants one and kept until the app quits, its fields filled by the phone's password
  * manager; pages' cookies for downloads stay saved under a key of the phone's keystore; earlier site logins keep their
  * cookies and lose their passwords. hd-mock's login.bin wants herb / test-password, and browse/guarded.bin the page's

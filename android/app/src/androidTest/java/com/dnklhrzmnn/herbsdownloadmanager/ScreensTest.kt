@@ -205,7 +205,7 @@ class ScreensTest : Base() {
 
     /**
      * Downloads' bottom row has five equal slots, in order: + New download, Start or Stop queue, Browser (the globe), the
-     * tab button and ☰ (dunkelherzmann, 2026-12-10; downloads-bar.png); the queue's slot shows a play or a stop by its state.
+     * tab button and ☰ (2026-12-10; downloads-bar.png); the queue's slot shows a play or a stop by its state.
      */
     @Test fun downloadsRowHasNewDownloadQueueBrowserTabsAndMenu() {
         val row = rule.onNodeWithTag("button-row").fetchSemanticsNode().boundsInRoot

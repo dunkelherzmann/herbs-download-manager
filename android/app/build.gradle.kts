@@ -89,11 +89,11 @@ android {
         // the app on a path of its own (version.txt, compiled into the Rust library), so the two can disagree.
         testInstrumentationRunnerArguments["expectedVersion"] = appVersion
     }
-    // The published APK's key (2026-12-09) is on dunkelherzmann's Mac only, never in git: android-release.jks with its
+    // The published APK's key (2026-12-09) is on my Mac only, never in git: android-release.jks with its
     // password in android-release.password beside it (HDM_ANDROID_KEYSTORE names another .jks). Every update must
     // carry this key, or phones refuse it. Without the file (the workers, GitHub) a build takes the debug key and
     // is for trying only; scripts/release.sh checks the APK's certificate before it publishes one. Where the file
-    // is, debug builds carry the key too, so a test run on dunkelherzmann's phone installs over his copy and keeps its data.
+    // is, debug builds carry the key too, so a test run on my phone installs over my copy and keeps its data.
     val releaseKey = File(providers.environmentVariable("HDM_ANDROID_KEYSTORE")
         .orElse(System.getProperty("user.home") + "/.config/herbs-download-manager/android-release.jks").get())
     signingConfigs {

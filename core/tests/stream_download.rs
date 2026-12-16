@@ -107,7 +107,7 @@ fn a_stream_chosen_as_mkv_is_joined_into_matroska() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
-/// A whole video file (progressive MP4) with a format chosen (dunkelherzmann's format choice, 2026-12-04): downloaded as it
+/// A whole video file (progressive MP4) with a format chosen (my format choice, 2026-12-04): downloaded as it
 /// comes, then saved as Matroska or as its sound, exactly as `Joiner::whole` writes it, and the MP4 removed. A file
 /// that isn't an MP4 stays as it came.
 #[test]
@@ -632,7 +632,7 @@ fn a_stream_keeps_the_subtitles_chosen_for_it() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
-/// A section of a long video (dunkelherzmann, 2026-11-11): only the pieces that cover it are downloaded and joined, and the
+/// A section of a long video (2026-11-11): only the pieces that cover it are downloaded and joined, and the
 /// file is named after the part it holds.
 #[test]
 fn a_section_downloads_only_the_pieces_that_cover_it() {
@@ -660,7 +660,7 @@ fn a_section_downloads_only_the_pieces_that_cover_it() {
     assert!(m.quit(Duration::from_secs(5)));
 }
 
-/// A stream with a mirror (dunkelherzmann, 2026-11-11: a working mirror didn't help a failed stream): when the link's
+/// A stream with a mirror (2026-11-11: a working mirror didn't help a failed stream): when the link's
 /// playlist fails, the mirror's stream is downloaded instead, and the mirror becomes the download's link.
 #[test]
 fn a_stream_whose_link_fails_comes_from_its_mirror() {

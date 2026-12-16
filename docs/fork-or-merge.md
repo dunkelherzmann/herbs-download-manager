@@ -1,11 +1,11 @@
 # Android: one repository with the desktop app, or a separate project sharing the extension?
 
-*Prime Directive, mode 4 (a choice), 2026-12-03.* dunkelherzmann's words: "use prime directive to eval if this fork can be
+*Prime Directive, mode 4 (a choice), 2026-12-03.* "use prime directive to eval if this fork can be
 pushed/merged with the main app or if it should be kept separte while only sharing the browser extension".
 
 **Recommendation: one repository.** Android becomes the fourth host folder (`android/`, beside `macos/`, `linux/`,
 `windows/`) of `dunkelherzmann/herbs-download-manager`, with one `core/`, one `extension/` and one set of trackers.
-**Carried out (2026-12-03):** dunkelherzmann's yes ("sanitize the local repo, get rid of anything unnecessary or private and
+**Carried out (2026-12-03):** my approval ("sanitize the local repo, get rid of anything unnecessary or private and
 then push/merge/commit to the main apps repo as you said"). The desktop's main was merged into the fork (6 conflicts
 resolved, the desktop's duplicate tracker entries folded into the fork's ones with their Mac, Linux and Windows boxes),
 the finished GeckoView spike (`android/spike-gecko`) removed, and the history rewritten without
@@ -17,8 +17,8 @@ repository through a pull request.
 1. What the Android app needs from the desktop repository, measured, not assumed.
 2. Whether merging breaks or slows the desktop's build, checks (`scripts/check.sh`, `build.yml`), release
    (`scripts/release.sh`), version number (`scripts/version.sh`) or extension rule.
-3. His rules: one set of trackers per project with a box per platform (rule 14); nothing that adds cost; installs
-   (rule 4); nothing published without his yes.
+3. My rules: one set of trackers per project with a box per platform (rule 14); nothing that adds cost; installs
+   (rule 4); nothing published without my approval.
 4. What each option costs to set up and to keep, and the steps to carry out the one chosen.
 
 ## Evidence
@@ -61,7 +61,7 @@ Trash when set, the system's otherwise). `Cargo.lock` and `.gitignore` changed b
 (`Cargo.toml`: core, ffi, hd-mock, uniffi-bindgen; `android/` is Gradle, outside cargo). `cargo test --workspace
 --no-run` on the fork's main (`47f85aa`) compiles on the Mac (exit 0; compile only, the tests weren't run). `build.yml`, `check.sh` and `release.sh` need no
 change: they never look in `android/`; release files are the Mac zip, the Linux Flatpak, the two Windows files and the
-extension zip (`release.sh:110`), so no APK is published until he asks. `check.sh`'s extension rule (a change raises
+extension zip (`release.sh:110`), so no APK is published until I ask. `check.sh`'s extension rule (a change raises
 the manifest version, and only a real change) is the same rule in both copies today. Not checked: `scripts/check.sh`
 on Linux and Windows for the fork's main (it runs when the first PR is made, step 4 below).
 
@@ -69,11 +69,11 @@ on Linux and Windows for the fork's main (it runs when the first PR is made, ste
 free; no Android job is needed in `build.yml` (the Android tests run on the Mac's emulator, `android/scripts/test-app.sh`),
 and one could be added later at no cost. A separate repository would be free only if public too.
 
-**What must not be published.** `design/android/inspiration/facebook-top-bar-size.png` is a picture of his Facebook
+**What must not be published.** `design/android/inspiration/facebook-top-bar-size.png` is a picture of my Facebook
 notifications with other people's names and faces; `design/android/inspiration/edge-android-home.png` is Microsoft's
 store artwork. Both are in the fork's history (`git log --all -- design/android/inspiration`), so a push of the
 history publishes them even if a later commit deletes them. Nothing else personal found
-(`git grep` for his address, phone numbers, `password =` in `android/`, `tools/`, `docs/`: none; the other screenshots
+(`git grep` for my address, phone numbers, `password =` in `android/`, `tools/`, `docs/`: none; the other screenshots
 are emulator shots of test pages and Wikipedia). The original commits retain their author line and the app ID used at the time.
 
 **Side effects of one repository.**
@@ -99,7 +99,7 @@ are emulator shots of test pages and Wikipedia). The original commits retain the
 **Why A:** the Android app is a host over the same engine, exactly as `linux/` and `windows/` are, and the work the
 desktop and Android share is mostly the core plus the extension, never the extension alone. B splits one product's
 trackers against rule 14 and keeps the hand-copying that has already produced two implementations of one feature.
-C is the right state until he wants the Android app public, not a lasting one.
+C is the right state until I want the Android app public, not a lasting one.
 
 ## Steps to carry out A (each waits on the step's own yes where marked)
 
@@ -115,12 +115,12 @@ one) are updated in the same step. Decide the mockups' PNGs: keep the
 3. **Rule changes to make with the merge:** Android-only merges skip the desktop installs of rule 4 (install only when
    `core/`, `ffi/`, `extension/`, `macos/`, `linux/` or `windows/` changed); `check.sh` unchanged; `CLAUDE.md` loses its
    "local fork" section and points Android work at `docs/agents/android.md`.
-4. **His yes to publish the Android app**, then: the core and ffi changes first as their own PR to the desktop
+4. **My approval to publish the Android app**, then: the core and ffi changes first as their own PR to the desktop
    (cfg-gated, they carry the desktop fixes stuck in the fork), checked with `scripts/check.sh` on all three machines
    and `gh pr checks`; then `android/`, `design/android/`, `tools/hd-mock` pages and the tracker entries as a second PR.
    After both merge, `~/Projects/herbs-download-manager-android` becomes a plain worktree area of the one repository
    (or is retired), and the Desktop boxes of the extension entries are ticked once each desktop has 1.44.
 
-If he prefers B anyway: a public repository `herbs-download-manager-android` with the desktop repository as a git
+If I prefer B anyway: a public repository `herbs-download-manager-android` with the desktop repository as a git
 submodule at `desktop/` (Gradle reads `desktop/extension`, cargo-ndk builds `desktop/ffi`), Android-only trackers, and
 every core or extension change made as a desktop PR first, then the submodule moved.

@@ -19,7 +19,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$ROOT/macos/AppIcon.icns" "$SET"
 
-# Each system's own icon grid, so the tile is as big as its neighbours' (dunkelherzmann, 2026-12-07). The macOS grid (the
+# Each system's own icon grid, so the tile is as big as its neighbours' (2026-12-07). The macOS grid (the
 # tile 80% of the square) is also GNOME's for a square icon: at 48 px it is 40 px, like Terminal's. On Windows it made
 # the icon look about a fifth smaller than Edge's and Explorer's in the taskbar, Start menu and tray, so Windows gets
 # a slim border at 64 px and up (room for the tile's shadow) and none at 48 px and below.
@@ -28,7 +28,7 @@ sed 's/viewBox="0 0 1024 1024"/viewBox="100 100 824 824"/' icon.svg > "$TMP/full
 # 40 and 48 px take the 16-32 px drawings' flat slate arrow, so one screen never shows two arrows (Overlord, 2026-12-07)
 sed 's/fill="url(#arrow)"/fill="#4A5262"/' "$TMP/full.svg" > "$TMP/flat.svg"
 # At 16, 20, 24 and 32 px the whole drawing blurs (the lid edge and the light melt, the arrow thins), so those sizes
-# have their own simpler drawing on each size's pixel grid, small/<size>.svg (dunkelherzmann, 2026-12-07: "Yes, draw it").
+# have their own simpler drawing on each size's pixel grid, small/<size>.svg (2026-12-07: "Yes, draw it").
 tile() {
   case $2 in 16|20|24|32) "$TMP/render" "small/$2.svg" "$1" "$2" ;;
   *) if [ "$2" -le 48 ]; then "$TMP/render" "$TMP/flat.svg" "$1" "$2"; else "$TMP/render" "$TMP/slim.svg" "$1" "$2"; fi ;;
@@ -56,7 +56,7 @@ cp "$ROOT/windows/icons/app.ico" "$ROOT/app/assets/icon.ico"
 "$TMP/render" "$TMP/full.svg" "$ROOT/app/assets/icon-128-windows.png" 128 > /dev/null
 render "$ROOT/app/assets/icon-128.png" 128
 # The browser extension's toolbar button: the square without the macOS margin around it, so it is as big as the
-# other extensions' buttons (dunkelherzmann, 2026-11-11: it looked smaller). The Extensions page keeps the full icon.
+# other extensions' buttons (2026-11-11: it looked smaller). The Extensions page keeps the full icon.
 sed 's/viewBox="0 0 1024 1024"/viewBox="96 96 832 832"/' icon.svg > "$TMP/toolbar.svg"
 for s in 16 24 32; do "$TMP/render" "$TMP/toolbar.svg" "$ROOT/extension/icons/toolbar-$s.png" $s > /dev/null; done
 echo "Icons written."

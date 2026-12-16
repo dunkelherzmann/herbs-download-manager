@@ -601,7 +601,7 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
 }
 
 /**
- * Select all as a word over the list (enhancements.md 2026-12-08, dunkelherzmann couldn't find the icon at the title row's
+ * Select all as a word over the list (enhancements.md 2026-12-08, I couldn't find the icon at the title row's
  * end), Samsung My Files' "All": a round box lined up with the rows' own, empty, a dash while some are picked, ticked
  * when every download shown is, and its word then reads Deselect all. The whole row is the target.
  */

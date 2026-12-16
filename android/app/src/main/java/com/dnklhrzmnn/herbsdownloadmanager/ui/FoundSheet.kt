@@ -312,7 +312,7 @@ private fun PlayedCard(page: Page, item: JSONObject, previews: MutableMap<String
         "$lines" to (if (size > 0) "${lines}p · ${sizeText(size)}" else "${lines}p")
     }
     var quality by remember(key) { mutableStateOf(choices.firstOrNull()?.first) }
-    // A video's format: MP4, or its sound alone as MP3 (dunkelherzmann, 2026-12-06: "Simplify the extension download as MP4
+    // A video's format: MP4, or its sound alone as MP3 (2026-12-06: "Simplify the extension download as MP4
     // and MP3 only"); one it can't have is shown dimmed with the reason. A sound's file has nothing to choose.
     val formats = remember(key) { formatsOf(item) }
     var format by remember(key) { mutableStateOf("mp4") }

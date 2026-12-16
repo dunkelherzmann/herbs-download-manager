@@ -1,5 +1,5 @@
 //! Whose file an update is (Part II §18, docs/self-update.md "The signature"): every release file comes with a
-//! minisign signature, `<file>.minisig`, made on dunkelherzmann's Mac by `scripts/release.sh` with a key that never leaves
+//! minisign signature, `<file>.minisig`, made on my Mac by `scripts/release.sh` with a key that never leaves
 //! it. This copy carries the public halves (`keys/*.pub`) and takes an update only when one of them signed that very
 //! file: its bytes, under its own name. The SHA-256 check says the file is whole; this says it is ours.
 

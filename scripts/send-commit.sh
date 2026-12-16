@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sends a commit from this checkout to a worker machine's herbs-download-manager clone over the local network, as REF
 # there, through Master Control (mc-exec): the workers' own origin is GitHub, whose copy lags the Mac's local trunk and
-# gets nothing until a release (dunkelherzmann, 2026-12-13: the machines share code over the LAN, never through GitHub).
+# gets nothing until a release (2026-12-13: the machines share code over the LAN, never through GitHub).
 #
 #   scripts/send-commit.sh MACHINE SHA REF [--windows]
 #

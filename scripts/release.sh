@@ -1,10 +1,10 @@
 #!/bin/sh
-# Makes a release of Herb's Download Manager from the commit origin/main is at (dunkelherzmann, 2026-11-10: "Create
+# Makes a release of Herb's Download Manager from the commit origin/main is at (2026-11-10: "Create
 # releases for HDM"). Run on the Mac; Linux builds on the Linux machine, driven through Master Control (mc-exec), and
 # Windows on GitHub's Windows runner (.github/workflows/release-windows.yml, started here for the same commit).
 #   scripts/release.sh             builds the eight files into dist/release-<version>/ and checks each one
 #   scripts/release.sh --publish   then tags v<version> on GitHub and creates the release with them, marked Latest,
-#                                  and copies the APK to dunkelherzmann's NAS (scripts/nas-apk.sh)
+#                                  and copies the APK to my NAS (scripts/nas-apk.sh)
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
 # the app, hdm and hdm-pages, needing only glibc), …-Windows-Setup.exe (the installer, not
@@ -20,11 +20,11 @@
 # only and never in git or on GitHub: the app takes an update only with it (docs/self-update.md, "The signature").
 # The Windows files are signed here too, once GitHub's runner has built them. Without the key, or with one the
 # commit's app doesn't carry, nothing is built.
-# Every build runs in a throwaway worktree of that commit, so no checkout changes and dunkelherzmann's running copies are
+# Every build runs in a throwaway worktree of that commit, so no checkout changes and my running copies are
 # never touched. The notes are scripts/release-notes.md with VERSION and EXTENSION filled in.
 # HDM_RELEASE_REF=origin/BRANCH builds a pushed branch instead, to try the files before merging (never with --publish).
 # Before it builds main it folds the tracker fragments merged PRs left in bugs.d/ and enhancements.d/ (tracker-fold.py
-# settle, from dunkelherzmann's ~/.agents library: a PR it lands on main), and builds nothing if that fails or has to wait.
+# settle, from my ~/.agents library: a PR it lands on main), and builds nothing if that fails or has to wait.
 # Needs gh signed in to GitHub with rights to start workflows.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -173,6 +173,6 @@ SIGNATURES="$(for f in $ASSETS SHA256SUMS.txt; do printf '%s.minisig ' "$f"; don
 if [ "$PUBLISH" = 1 ]; then
     (cd "$OUT" && gh release create "v$VERSION" --repo "$REPO" --target "$COMMIT" --latest \
         --title "Herb's Download Manager $VERSION" --notes-file notes.md $ASSETS SHA256SUMS.txt $SIGNATURES)
-    # The published APK goes to dunkelherzmann's NAS too (scripts/nas-apk.sh); the release stands whatever happens there.
+    # The published APK goes to my NAS too (scripts/nas-apk.sh); the release stands whatever happens there.
     sh "$WT/scripts/nas-apk.sh" "$OUT/$APK" "$VERSION" || echo "release.sh: $VERSION is published, but its APK isn't on the NAS (see above)" >&2
 fi

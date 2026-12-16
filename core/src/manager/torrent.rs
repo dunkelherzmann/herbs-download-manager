@@ -570,7 +570,7 @@ impl Manager {
         self.wait_on(async move { this.drop_torrent(id, delete_files).await });
     }
 
-    /// Restart: its files and the parts kept for files not chosen go, and it's added anew. Files that were his before it
+    /// Restart: its files and the parts kept for files not chosen go, and it's added anew. Files that existed before it
     /// was added go to the Trash, never deleted for good.
     pub(super) fn discard_torrent(&self, id: u64) {
         let Some(entry) = self.inner.slots.lock().unwrap().iter().find(|s| s.entry.id == id).map(|s| s.entry.clone()) else {

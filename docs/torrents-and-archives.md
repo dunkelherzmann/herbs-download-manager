@@ -1,7 +1,7 @@
 # Torrents and unpacking archives: what they take in Rust
 
-dunkelherzmann approved both on 2026-12-07 (`enhancements.d/mdm-features.md`). This note sets out what each one needs in the
-core (Part I, so the Mac, Linux, Windows and Android all get it at once). It keeps to his product rules: self-contained,
+I approved both on 2026-12-07 (`enhancements.d/mdm-features.md`). This note sets out what each one needs in the
+core (Part I, so the Mac, Linux, Windows and Android all get it at once). It keeps to my product rules: self-contained,
 nothing from PATH or Homebrew, no paid service, and media never re-encoded. The spec text is
 `design/desktop/mdm-features/spec-proposal.md` §19 and §20. The facts were checked at their sources on 2026-12-07; a
 version named here must be checked again before it's built.

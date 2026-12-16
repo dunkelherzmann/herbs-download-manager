@@ -20,7 +20,7 @@
 # (QUEUE_DIR/logs/nightly-hdm-DATE/), and shows a notification banner on the Mac; the exit status is then 1.
 # The last run's commit and result are in QUEUE_DIR/nightly-herbs-download-manager.txt; one run at a time.
 #
-# Estimates (dunkelherzmann, 2026-12-13: estimates exist to catch a hang and fix it on the fly). Stages 1-3 each get one
+# Estimates (2026-12-13: estimates exist to catch a hang and fix it on the fly). Stages 1-3 each get one
 # from this script's own past nights: the 90% quantile of the stage's last 10 finished runs (stages.tsv in each
 # night's logs: stage, seconds, finished 1, 0 or s for stopped), as slot.py does, else a default (check 150, android
 # 120, mutants 240 minutes), never under 20 minutes, and doubled for each night in a row that stopped the stage (as

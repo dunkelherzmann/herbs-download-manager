@@ -42,7 +42,7 @@ import java.io.File
 /**
  * Browse, the in-app browser (layout.md [41–45]): the address row, a page's download taken with its cookies and
  * address, Found on this page, the ad blocker and its switch per site, and each browser bug of android-bugs.md group 2
- * that applies to it. On real sites' own pages with their real files (dunkelherzmann, 2026-12-03: "use real sites and not
+ * that applies to it. On real sites' own pages with their real files (2026-12-03: "use real sites and not
  * pseudo sites you serve"); hd-mock's pages (tools/hd-mock/browse) only where no public page shows the case without
  * signing in, each test saying why: a guard (the page's cookie, Referer or token), Instagram's, Facebook's and
  * WhatsApp's signed-in layouts. Needs the emulator's internet.
@@ -424,7 +424,7 @@ class BrowseTest : Base() {
         waitUntil(60) { page.items.any { it.optString("url").endsWith("/framed.mp4") } }
         foundSheet()
         inCard("framed.mp4", "Download").performScrollTo().performClick()
-        // dunkelherzmann, 2026-12-03: a tiny bubble says it was added, over the sheet too.
+        // 2026-12-03: a tiny bubble says it was added, over the sheet too.
         // (After the app has checked the file with its server.)
         runCatching { waitUntil(30) { shown(hasText("Downloading “framed.mp4”", substring = true) and hasAnyAncestor(hasTestTag("added-bubble"))) } }
             .onFailure { throw AssertionError("no bubble over the sheet; the last one posted: ${model.addedBubble.value}", it) }
@@ -527,7 +527,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (dunkelherzmann: "same-quality as source transcoder to download video/audio sources as
+     * enhancements.md 2026-12-04 ("same-quality as source transcoder to download video/audio sources as
      * .mp3"): a YouTube video and a YouTube Music song saved as MP3 from Found on this page. YouTube sends AAC-LC; the
      * page streams only the sound and the app converts it on the phone at LAME V0 (Part I §15): an MP3 the phone
      * plays, as long as the song, at the bitrate ffmpeg's own LAME V0 gives the same YouTube AAC (V0's bitrate follows
@@ -603,7 +603,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-04 (dunkelherzmann's phone): YouTube Music didn't download. Its phone player is told to stream with plain
+     * bugs.md 2026-12-04 (my phone): YouTube Music didn't download. Its phone player is told to stream with plain
      * requests (`useServerDrivenAbr: false`), so youtube.js never saw a stream; youtube.js now turns the switch on. A
      * song played on music.youtube.com in Browse is listed and downloads from Found on this page. NCS's "Heroes Tonight"
      * (copyright free): YouTube Music refuses videos that aren't music. Needs the internet.
@@ -627,7 +627,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-02 (dunkelherzmann's phone): the helper's icon on a video showed a red "!". content.js asks the
+     * bugs.md 2026-12-02 (my phone): the helper's icon on a video showed a red "!". content.js asks the
      * background script "hello" before each tap and refuses unless it names the manifest's version (an old background
      * script still running); background.js said 1.38 under a 1.39 manifest, so every tap failed.
      */
@@ -843,7 +843,7 @@ class BrowseTest : Base() {
      * Taps `css` (a video's place in the page, CSS pixels) halfway down and `across` its width with a real tap, which Gecko turns into the
      * mouse move content.js shows its helper button at, then taps that button where content.js puts it on a touch
      * screen (right of the middle of what's on screen of the video, [helperAt]), which opens its pop-up, and taps its
-     * first choice there (a picture's Download, a video's MP4 video: dunkelherzmann, 2026-12-04), until the app has the
+     * first choice there (a picture's Download, a video's MP4 video: 2026-12-04), until the app has the
      * download (a tap made before the page's video was ready gets a red "!" and is tried again).
      */
     private fun tapTheHelper(across: Float = 0.5f, css: () -> android.graphics.RectF) {
@@ -909,7 +909,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-02 (dunkelherzmann's phone): the helper's button on a video, end to end on a real page over HTTPS
+     * bugs.md 2026-12-02 (my phone): the helper's button on a video, end to end on a real page over HTTPS
      * (MDN's video example): tapped, it downloads the video the page plays, whole.
      */
     @Test fun theHelpersButtonDownloadsARealPagesVideoWhole() {
@@ -946,7 +946,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-04 (dunkelherzmann's phone): on YouTube Music the helper saved a picture, not the song. The tap on a search
+     * bugs.md 2026-12-04 (my phone): on YouTube Music the helper saved a picture, not the song. The tap on a search
      * card's Play button lands on the card's picture, then the song's player opens over it, and the helper, tapped,
      * took the card's picture still under the player. What is under the button when it's tapped counts: the video.
      * On hd-mock (helper.html?opens-player): the same steps on a page of our own, with MDN's real clip and picture.
@@ -1038,7 +1038,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-03 (dunkelherzmann, Facebook's stories): no helper on a story's picture or video. Facebook makes them
+     * bugs.md 2026-12-03 (Facebook's stories): no helper on a story's picture or video. Facebook makes them
      * ignore the pointer under a layer that takes the taps, so the point found neither; a picture or video whose box
      * holds the point is taken all the same.
      * On hd-mock (helper.html?inert-picture, ?inert-video, with MDN's real clip and picture): Facebook's stories show
@@ -1059,7 +1059,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-03 (dunkelherzmann, WhatsApp's statuses): a picture the page shows from its own blob: comes whole.
+     * bugs.md 2026-12-03 (WhatsApp's statuses): a picture the page shows from its own blob: comes whole.
      * On hd-mock (helper.html?own-picture, MDN's real picture): WhatsApp's statuses show only signed in.
      */
     @Test fun theHelperHandsOverAPicturesPageCopy() {
@@ -1072,7 +1072,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-03 (dunkelherzmann, WhatsApp's statuses): a video at its own site's address that only the page's service
+     * bugs.md 2026-12-03 (WhatsApp's statuses): a video at its own site's address that only the page's service
      * worker answers (the network says 404) comes from the page's copy.
      * On hd-mock (helper.html?sw, MDN's real clip): WhatsApp's statuses show only signed in.
      */
@@ -1084,7 +1084,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (dunkelherzmann): a tap on the helper's button opens its pop-up (formats, Cancel, Hide)
+     * enhancements.md 2026-12-04: a tap on the helper's button opens its pop-up (formats, Cancel, Hide)
      * and downloads nothing by itself; Hide takes the button off that video until the page loads again: tapped
      * again, nothing.
      */
@@ -1106,7 +1106,7 @@ class BrowseTest : Base() {
         device.click(side[0], side[1])
         Thread.sleep(700)
         assertTrue("the button shows: ${helperStates()}", helperStates().any { it.startsWith("shown") })
-        // Tapped: the pop-up opens by the button, and nothing is downloaded yet (dunkelherzmann, 2026-12-04: the menu is what a
+        // Tapped: the pop-up opens by the button, and nothing is downloaded yet (2026-12-04: the menu is what a
         // tap opens). MDN's clip is one whole file: it offers MP4 and dims MP3, which, tapped, says why and adds
         // nothing.
         device.click(button[0], button[1])
@@ -1251,7 +1251,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-10 (dunkelherzmann): a found video's Format offers MP4 or MP3 only, as the extension's pop-up does on a
+     * bugs.md 2026-12-10: a found video's Format offers MP4 or MP3 only, as the extension's pop-up does on a
      * computer ("Simplify the extension download as MP4 and MP3 only", 2026-12-06). The Vimeo guide's stream: its sound
      * is AAC, and MP3 converts it (Part I §15), an .mp3 as long as the video, 3:24.
      */
@@ -1290,7 +1290,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (dunkelherzmann): the helper's pop-up on a streamed video offers its formats too, and its
+     * enhancements.md 2026-12-04: the helper's pop-up on a streamed video offers its formats too, and its
      * qualities when it has more than one (Highest first): MP4 and MP3 only (bugs.md 2026-12-10). MP4 downloads it,
      * picture and sound. The Vimeo guide's video, in Vimeo's player framed by the page.
      */
@@ -1344,7 +1344,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (dunkelherzmann): a whole video file (progressive MP4, not a stream) can be saved as its
+     * enhancements.md 2026-12-04: a whole video file (progressive MP4, not a stream) can be saved as its
      * sound from Found on this page, as a stream can: downloaded, then its AAC sound taken out and converted to MP3
      * (Part I §15), the MP4 removed. MP4 and MP3 only (bugs.md 2026-12-10). W3Schools' Big Buck Bunny clip, 10 s.
      */
@@ -1364,7 +1364,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-04 (dunkelherzmann): the helper's pop-up on a whole MP4 file offers MP3 too; MP3 takes its
+     * enhancements.md 2026-12-04: the helper's pop-up on a whole MP4 file offers MP3 too; MP3 takes its
      * AAC sound out and converts it on the phone (Part I §15). W3Schools' clip, in the page itself.
      */
     @Test fun theHelpersPopUpSavesAWholeMp4AsItsSound() {
@@ -1475,7 +1475,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * The helper's pop-up speaks the app's language (dunkelherzmann, 2026-12-04: a phone in Spanish showed it in English):
+     * The helper's pop-up speaks the app's language (2026-12-04: a phone in Spanish showed it in English):
      * with the app in Spanish, the Vimeo guide's pop-up reads "Descargar como", "Video MP4", "Cancelar". The extension
      * reads its words as the page loads, so the language is picked first. Pictured for the design check.
      */
@@ -1559,7 +1559,7 @@ class BrowseTest : Base() {
      * browser at a computer's width, its check shows while it's on, and downloads go with that User-Agent; again, off.
      */
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): Found's items with "thumbnail and filetype". Wikimedia Commons' page of
+     * enhancements.md 2026-12-03: Found's items with "thumbnail and filetype". Wikimedia Commons' page of
      * Example.jpg: the scan lists the page's own pictures (its donate.png, donate.gif on 2026-12-03, not the linked
      * full-size picture). The first picture's row shows the picture, fetched as the page would, and its type.
      */
@@ -1580,7 +1580,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): "a minimal or fullscreen mode on the browser mode to be able to access
+     * enhancements.md 2026-12-03: "a minimal or fullscreen mode on the browser mode to be able to access
      * webpage controls without having them obscured by HDM's own ui". ☰ ▸ Full Screen hides the address row, the button
      * row, Found on this page and Android's bars, and the page grows into their room; the small button brings them back,
      * and so does Back (without leaving the page).
@@ -1653,7 +1653,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * enhancements.md 2026-12-03 (dunkelherzmann): "I just don't want the app to use it's own password manager but the
+     * enhancements.md 2026-12-03: "I just don't want the app to use it's own password manager but the
      * system's". A real sign-in page (GitHub's): Gecko has no login store of the app's to fill from or save into, and
      * the page's user and password fields reach Android's autofill (the GeckoView's own delegate, which hands them to
      * the phone's password manager: Google, Bitwarden, Edge…).
@@ -1672,7 +1672,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * bugs.md 2026-12-03 (dunkelherzmann, hdm-signin): a Dailymotion video failed. Its master playlist
+     * bugs.md 2026-12-03 (hdm-signin): a Dailymotion video failed. Its master playlist
      * (cdndirector.dailymotion.com …m3u8?sec=…) answers anyone but its player 403, while its quality and sound playlists
      * don't: the extension reads it and hands its text to the app. A real video, played in the page, downloads whole
      * from Found on this page.
@@ -1703,9 +1703,9 @@ class BrowseTest : Base() {
         }.onFailure { throw AssertionError("no stream listed: ${page.items}", it) }
         val item = page.items.first { it.optString("kind") in streamed }
         android.util.Log.i("HDMTEST", "dailymotion item: $item")
-        // bugs.md 2026-12-03 (dunkelherzmann): with a quality chosen, a while after the page loaded, Download was refused. The
+        // bugs.md 2026-12-03: with a quality chosen, a while after the page loaded, Download was refused. The
         // master's token runs out: the copy the extension kept when it listed the video goes then. Two minutes, a
-        // lower quality, as he did.
+        // lower quality, as I did.
         Thread.sleep(120_000)
         foundSheet()
         rule.onNode(hasTestTag("Quality to download") and hasAnyAncestor(hasTestTag("played:${page.title}"))).performScrollTo().performClick()
@@ -1721,7 +1721,7 @@ class BrowseTest : Base() {
     }
 
     /**
-     * A streaming site whose player is embedded from another domain (dunkelherzmann's example: animeav1.com's episodes play in
+     * A streaming site whose player is embedded from another domain (my example: animeav1.com's episodes play in
      * player.zilla-networks.com's frame). On a real site's own page: the University of Oregon's Vimeo guide, whose
      * videos play in Vimeo's player (player.vimeo.com) framed by the page. Vimeo's player plays from a JSON playlist of
      * its own, so nothing was listed; its settings name the video's HLS playlist, which is. Found on this page lists the

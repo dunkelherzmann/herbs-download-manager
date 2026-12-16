@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs hd-core's tests on an Android device: on the Mac, dunkelherzmann's Pixel or, when it is busy or missing, the test
+# Runs hd-core's tests on an Android device: on the Mac, my Pixel or, when it is busy or missing, the test
 # emulator (slot.py's android-any, slot-lane.sh; HDM_DEVICE=emulator or phone picks one); elsewhere the emulator
 # on-worker.sh started. Builds them for the
 # machine's ABI (env.sh: arm64 on the Mac, x86_64 on Linux and Windows), copies them and the sample files they read into

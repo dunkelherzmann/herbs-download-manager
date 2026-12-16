@@ -223,7 +223,7 @@ object Gecko {
 
     /**
      * A download the browser added (the helper's button, Found on this page, a page's own download) says so: a bubble
-     * naming it, as the buttons' tooltips look, over the browser and the Found sheet (AddedBubble), and a tick of the phone (dunkelherzmann, 2026-12-03: "there's no visual
+     * naming it, as the buttons' tooltips look, over the browser and the Found sheet (AddedBubble), and a tick of the phone (2026-12-03: "there's no visual
      * or audible cue letting me know that the download has been added").
      */
     private fun added(model: AppModel, request: String, answer: String) {

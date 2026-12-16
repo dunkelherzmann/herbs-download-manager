@@ -563,7 +563,7 @@ test("the page's button asks to play it first when several streams and no length
   assert.equal(b.sent.filter((m) => m.command === "add").pop().urls[0], onAir.url);
 });
 
-// Download as: MP4, or the sound alone as MP3 (dunkelherzmann, 2026-12-06: "Simplify the extension download as MP4 and MP3
+// Download as: MP4, or the sound alone as MP3 (2026-12-06: "Simplify the extension download as MP4 and MP3
 // only"; 2026-12-10, the phone's helper still offered MKV and AAC).
 test("a streamed video can be saved as MP4 or its sound as an MP3, and nothing else", async () => {
   const aac = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\nlo.m3u8\n";
@@ -730,7 +730,7 @@ test("a file's preview in the list is asked for with the page's cookies and addr
   await b.ask({ type: "media-access", url: clip("a"), page: TIKTOK.url });
   const [rule] = b.rules.added;
   // The list's own fetch of the file's start too: the browser sends a <video>'s request in an extension page without
-  // the rule's Referer, and TikTok answers that 403 (dunkelherzmann, 2026-12-06: no thumbnails).
+  // the rule's Referer, and TikTok answers that 403 (2026-12-06: no thumbnails).
   assert.deepEqual(plain(rule.condition), { urlFilter: `|${clip("a")}|`, resourceTypes: ["media", "image", "xmlhttprequest"] });
   assert.deepEqual(plain(rule.action.requestHeaders).map((h) => [h.header, h.operation]), [["cookie", "set"], ["referer", "set"]]);
 });
@@ -1068,7 +1068,7 @@ test("the helper's texts come from the app in its language, English when it does
 });
 
 
-// The button's pop-up (dunkelherzmann, 2026-12-04): a stream's qualities offered beside its formats, the chosen one handed on.
+// The button's pop-up (2026-12-04): a stream's qualities offered beside its formats, the chosen one handed on.
 test("the page's button offers a stream's qualities and downloads the one chosen", async () => {
   const master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4200000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\nhi.m3u8\n"
     + "#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=\"avc1.4d401f,mp4a.40.2\"\nmid.m3u8\n";

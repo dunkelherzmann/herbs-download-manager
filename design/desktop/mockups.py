@@ -1127,12 +1127,12 @@ def titlebar_compare(c):
                    "Looks different from today's Mac, where the toolbar is in the title bar."],
              "B": ["Linux and Windows: the app draws the frame's top, the window buttons and moving the window",
                    "itself; Windows' snap menu over maximize is built by hand. The app's name is drawn by us.",
-                   "Linux and Windows: ☰ ends beside the window buttons, which his ☰ rule forbids (rejected in PTZ",
+                   "Linux and Windows: ☰ ends beside the window buttons, which my ☰ rule forbids (rejected in PTZ",
                    "Control), and the toolbar sits in a different place on each system."]}
     for opt in ("A", "B"):
         for i, ln in enumerate(costs[opt]):
             p.t(cols[opt], y + 18 + 18 * i, ln, 12.5, c["text"] if i == 0 else c["text"])
-    p.t(cols["A"], y + 106, "As in Herb's Contacts Optimizer (his choice, 2026-11-30).", 12, c["dim"])
+    p.t(cols["A"], y + 106, "As in Herb's Contacts Optimizer (my choice, 2026-11-30).", 12, c["dim"])
     p.t(cols["B"], y + 106, "As in Herb's Terminal (egui, shipped: titlebar.rs).", 12, c["dim"])
     return p
 

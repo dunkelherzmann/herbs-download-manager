@@ -84,8 +84,8 @@ if [ "$ZIP" = 1 ]; then
     printf 'Zipped dist/Herbs-Download-Manager-%s-macOS.zip\n' "$VERSION"
 fi
 if [ "$INSTALL" = 1 ]; then
-    # Never quits dunkelherzmann's running copy: it keeps working from the old build (macOS keeps the replaced files open)
-    # and picks up the new one the next time he opens it.
+    # Never quits my running copy: it keeps working from the old build (macOS keeps the replaced files open)
+    # and picks up the new one the next time I open it.
     rm -rf "/Applications/$NAME.app"
     ditto "$APP" "/Applications/$NAME.app"
     if pgrep -qf "/Applications/$NAME.app/Contents/MacOS/"; then

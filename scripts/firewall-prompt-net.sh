@@ -1,6 +1,6 @@
 #!/bin/sh
 # The net under scripts/test-firewall-guard.ps1: while the run with pid OWNER lives, presses Permitir on a Windows
-# firewall prompt ("Seguridad de Windows") on MACHINE, at once. dunkelherzmann's standing answer is Permitir ("you can click on
+# firewall prompt ("Seguridad de Windows") on MACHINE, at once. My standing answer is Permitir ("you can click on
 # 'permitir' for such requests, I allow it without you having to ask me", 2026-12-11). Master Control lists the prompt
 # by its title but its UI Automation can't reach the button, so the press goes to Permitir's place on the centred
 # dialog. Prints what it pressed and whether the prompt went.

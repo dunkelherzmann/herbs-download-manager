@@ -356,14 +356,14 @@ async fn a_file_already_in_the_folder_is_never_overwritten() {
     let details = engine.details(&Source::File(torrent_file()), Duration::from_secs(5)).await.unwrap();
     let into = details.folder_in(&folder);
     std::fs::create_dir_all(&into).unwrap();
-    std::fs::write(into.join("c.txt"), "TEST his own notes").unwrap();
+    std::fs::write(into.join("c.txt"), "TEST my own notes").unwrap();
     // Chosen or not: a file not chosen that is on the disk would be written in place.
     for chosen in [all(&details), vec![0]] {
         let added = engine.add(&details, &into, &chosen, Adding::New, false, None).await;
         let Err(problem) = added else { panic!("added over a file already there") };
         assert_eq!(details.in_use(&into), vec![into.join("c.txt")]);
         assert!(problem.contains("c.txt"), "{problem}");
-        assert_eq!(std::fs::read_to_string(into.join("c.txt")).unwrap(), "TEST his own notes");
+        assert_eq!(std::fs::read_to_string(into.join("c.txt")).unwrap(), "TEST my own notes");
     }
     engine.stop().await;
 }
@@ -636,8 +636,8 @@ fn a_finished_torrent_given_another_file_downloads_it() {
     rt.block_on(seed.stop());
 }
 
-/// A torrent added to share files he already has sends them to a peer; choosing its files again doesn't count what it
-/// sent twice, and Restart puts his files in the Trash rather than deleting them.
+/// A torrent added to share existing files sends them to a peer; choosing its files again doesn't count what it
+/// sent twice, and Restart puts the original files in the Trash rather than deleting them.
 #[test]
 fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_them() {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -694,12 +694,12 @@ fn a_torrent_sharing_his_own_files_counts_what_it_sent_once_and_restart_trashes_
     // A finished torrent out of the engine has every piece on the Download window's bar.
     assert_eq!(kept.piece_map, vec![true; 31], "the bar of a finished torrent not running");
     m.restart(&[id]);
-    assert!(trash.join("TEST torrent").join("a.bin").exists(), "his files didn't go to the Trash");
+    assert!(trash.join("TEST torrent").join("a.bin").exists(), "the original files didn't go to the Trash");
     assert!(m.quit(Duration::from_secs(5)));
     rt.block_on(leech.stop());
 }
 
-/// A list in a fresh folder that already holds the fixture's files, as his own, and its `.torrent` file.
+/// A list in a fresh folder that already holds the fixture's files, as my own, and its `.torrent` file.
 fn his_files(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let dir = scratch(name);
     let folder = dir.join("Downloads");
@@ -714,8 +714,8 @@ fn his_files(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     (dir, folder, trash)
 }
 
-/// bugs.md "Delete for Good erases files that were his before the torrent was added": a torrent added to share
-/// his files sends its files to the Trash, as on Restart; other torrents' files are still erased.
+/// bugs.md "Delete for Good erases files that existed before the torrent was added": a torrent added to share
+/// the original files sends its files to the Trash, as on Restart; other torrents' files are still erased.
 #[test]
 fn delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash() {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -727,10 +727,10 @@ fn delete_for_good_sends_files_he_had_before_the_torrent_to_the_trash() {
     let id = m.add_torrent(hd_core::manager::NewTorrent { details, folder: folder.clone(), chosen: None, start: false, existing: true });
     assert!(m.torrent(id).unwrap().piece_map.is_empty(), "an unfinished torrent out of the engine has no bar");
     m.resume(&[id]);
-    wait_row(&m, id, "the check of his files", |r| r.status == Status::Finished);
+    wait_row(&m, id, "the check of the original files", |r| r.status == Status::Finished);
     let kept = m.remove_for_good(&[id]);
     assert!(kept.is_empty(), "left behind: {kept:?}");
-    assert!(!folder.join("TEST torrent").exists(), "his files stayed in the folder");
+    assert!(!folder.join("TEST torrent").exists(), "the original files stayed in the folder");
     assert_file(&trash.join("TEST torrent"), "a.bin", 300_000, 7);
     assert!(m.quit(Duration::from_secs(5)));
 }

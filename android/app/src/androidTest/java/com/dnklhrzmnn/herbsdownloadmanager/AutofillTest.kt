@@ -24,8 +24,8 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * bugs.d/P1-android-password-managers.md (dunkelherzmann, 2026-12-10): "make sure HDM for android can call bitwarden and any
- * other password manager to fill in or save any login data"; where it failed for him: "Web page logins". The phone's
+ * bugs.d/P1-android-password-managers.md (2026-12-10): "make sure HDM for android can call bitwarden and any
+ * other password manager to fill in or save any login data"; where it failed for me: "Web page logins". The phone's
  * password manager is reached through Android's autofill framework, as Bitwarden's, Google's and 1Password's are: these
  * tests make [TestPasswordManager] the phone's autofill service while they run (the phone's own comes back after), and
  * check what it is asked and what it fills, on a real sign-in page (the-internet.herokuapp.com's, a public practice site

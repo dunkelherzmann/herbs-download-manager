@@ -123,7 +123,7 @@ data class Net(val isDefault: Boolean, val wifi: Boolean, val vpn: Boolean, val 
 
 /**
  * Whether downloads would go over Wi-Fi: the default network is a Wi-Fi (or Ethernet), with or without internet (a
- * home network with only a NAS: dunkelherzmann, "Allow LAN-only Wi-Fi"). A Wi-Fi without internet beside mobile data isn't:
+ * home network with only a NAS: "Allow LAN-only Wi-Fi"). A Wi-Fi without internet beside mobile data isn't:
  * Android makes mobile data the default and sends the traffic over it. Under a VPN the default is the VPN, so the
  * network beneath it counts: a Wi-Fi that reaches the internet (Android prefers it to mobile data), or a Wi-Fi with no
  * mobile data beside it.

@@ -1,11 +1,11 @@
 //! MP3 from a sound that isn't MP3 (SPECIFICATION.md §15.9): the one place the app re-encodes, and only when MP3 is
-//! chosen (dunkelherzmann, 2026-12-04: "same-quality as source transcoder to download video/audio sources as .mp3"). The
+//! chosen (2026-12-04: "same-quality as source transcoder to download video/audio sources as .mp3"). The
 //! saved sound (AAC in MP4 or ADTS: AAC-LC, as YouTube, YouTube Music and most streams send it, and HE-AAC v1 and v2,
 //! as Facebook's reels do) is read with Symphonia, decoded with Fraunhofer FDK AAC (its Rust version, built into the
 //! app from third-party/fdk-aac, 2026-12-05: "Yes, add it") and encoded with LAME, built into the app, at VBR V0 and
 //! the source's own sample rate: LAME's best VBR setting, about 1.8 times a 128 kb/s AAC source's bitrate. V0 follows
 //! the sound and spends little on a plain one, so no frame is given less than the source's own bitrate, rounded up to
-//! an MP3 rate (at most MP3's 320 kb/s; dunkelherzmann, 2026-12-06: "MP3 should keep the quality of the original source").
+//! an MP3 rate (at most MP3's 320 kb/s; 2026-12-06: "MP3 should keep the quality of the original source").
 //! HE-AAC is decoded at its full rate, the upper half SBR carries rebuilt. A sound that already is MP3 is kept as it came.
 //!
 //! Sounds it can't make as good as they came are refused with the reason, and the file stays as it was saved: more

@@ -208,7 +208,7 @@ fn alert_placed(
             });
             // An arrow while nothing in the alert has the keys puts them on its default button, and egui then moves
             // them from there along the row, the same arrow first (nothing had them when it opened, so the arrows did
-            // nothing: dunkelherzmann, 2026-12-06). A field of its own that has them (a note's) keeps its arrows.
+            // nothing: 2026-12-06). A field of its own that has them (a note's) keeps its arrows.
             let arrows = [egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowDown];
             if let Some(id) = default_id
                 && ui.input(|i| i.modifiers.is_none() && arrows.iter().any(|k| i.key_pressed(*k)))

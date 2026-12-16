@@ -68,7 +68,7 @@ fn a_test_copys_script_sends_a_made_up_address_through_its_proxy() {
     assert_eq!(resolve(&other), None, "DIRECT goes directly");
 }
 
-/// Linux asks the desktop's portal: with no proxy set in this session, an address goes directly. (His settings are
+/// Linux asks the desktop's portal: with no proxy set in this session, an address goes directly. (My settings are
 /// never changed for a test.)
 #[cfg(all(unix, not(target_os = "macos")))]
 #[test]

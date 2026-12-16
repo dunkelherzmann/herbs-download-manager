@@ -20,9 +20,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * dunkelherzmann's requests 1 and 3 of #278 (enhancements.md 2026-12-08): Remove (off the list, the file kept), Trash (the
+ * My requests 1 and 3 of #278 (enhancements.md 2026-12-08): Remove (off the list, the file kept), Trash (the
  * file to the app's Trash) and Delete (the file gone for good) are three commands wherever downloads are picked, each
- * asking first; and Select all is a word he can see in selection mode, not an icon alone.
+ * asking first; and Select all is a word I can see in selection mode, not an icon alone.
  */
 class SelectionTest : Base() {
     private fun threeFinished() {
@@ -133,7 +133,7 @@ class SelectionTest : Base() {
     }
 
     /**
-     * dunkelherzmann couldn't find Select all (an icon alone at the title row's end): it is a word on screen now, and Deselect
+     * I couldn't find Select all (an icon alone at the title row's end): it is a word on screen now, and Deselect
      * all once every download shown is picked.
      */
     @Test fun selectAllIsAWordOnScreen() {

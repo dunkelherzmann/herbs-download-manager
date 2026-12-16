@@ -1,11 +1,11 @@
 #!/bin/sh
 # Puts the browser extension in the installed app's "Browser Extension" folder, the one Edge loads unpacked, so a
-# Reload in Edge picks up the newest version (dunkelherzmann, 2026-12-07). The new copy is made in a folder beside it and
+# Reload in Edge picks up the newest version (2026-12-07). The new copy is made in a folder beside it and
 # swapped in at the same path (Edge points at it), so a copy that fails partway leaves the old one whole; a newer
 # version already there is left alone. Either way the "Herb's DM extension <version>" folders earlier installs left in
 # Downloads are deleted, and on the Mac the Edge Add-ons package of the version in the folder goes to ~/Downloads as
 # "Herb's DM extension <version> - Edge store.zip" and the older zips of that name are deleted, so only the newest is
-# there (dunkelherzmann, 2026-12-07). Run by macos/scripts/build-mac.sh and build-linux.sh when they install, and on the Mac and
+# there (2026-12-07). Run by macos/scripts/build-mac.sh and build-linux.sh when they install, and on the Mac and
 # Linux by scripts/extension-everywhere.sh.
 # Usage: extension-to-folder.sh [EXTENSION_DIR]   (default: this checkout's extension/)
 set -eu

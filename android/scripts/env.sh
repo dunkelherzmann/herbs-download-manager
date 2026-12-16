@@ -68,8 +68,8 @@ hdm_adb() {
 adb() { case " $* " in *" shell "*) hdm_adb 700 "$@" ;; *) hdm_adb 120 "$@" ;; esac; }
 # The device adb and Gradle use (ANDROID_SERIAL): the test emulator $HDM_AVD when it runs (hdm-play may run beside it
 # on the Mac), never another device by itself; HDM_DEVICE=phone takes the one phone attached by USB (or adb over Wi-Fi)
-# and HDM_DEVICE=SERIAL that device. With dunkelherzmann's Pixel plugged into the Mac, plain adb refused ("more than one
-# device") or, with the emulator stopped, would have run the tests on his phone (2026-12-08). Since trial T22 that
+# and HDM_DEVICE=SERIAL that device. With my Pixel plugged into the Mac, plain adb refused ("more than one
+# device") or, with the emulator stopped, would have run the tests on my phone (2026-12-08). Since trial T22 that
 # phone is the default lane, but only through slot.py's phone slot (slot-lane.sh): slot.py sets ANDROID_SERIAL to it
 # and SLOT_LANE=phone; HDM_DEVICE=emulator asks for the emulator. A script that is about to
 # use the device calls hdm_device, which stops the run, saying why, when there is none: env.sh is also sourced by

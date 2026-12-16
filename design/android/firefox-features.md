@@ -1,6 +1,6 @@
 # Firefox for Android's browser features, sorted for Browse (2026-12-03)
 
-dunkelherzmann's request: "add all browser features from the source browser" (Firefox for Android, whose engine,
+My request: "add all browser features from the source browser" (Firefox for Android, whose engine,
 GeckoView, Browse runs on). The list is from Firefox 161.0.1's own source (its menu, settings and long-press menus) and
 GeckoView's documentation; the research is in the session's notes. Each feature is in one of three groups.
 
@@ -51,7 +51,7 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
 **Settings ▸ Browser** (a new group)
 - Search engine (Google, DuckDuckGo, Bing, Startpage, Ecosia, Wikipedia)
 - Text size
-- Passwords: save and fill sign-ins, kept in Herb's DM's own store behind the Administrator Password (no Keychain, his
+- Passwords: save and fill sign-ins, kept in Herb's DM's own store behind the Administrator Password (no Keychain, my
   rule)
 - Site permissions: location, camera, microphone, notifications, asked per site and remembered (all refused today)
 - HTTPS-Only Mode
@@ -64,13 +64,13 @@ GeckoView's documentation; the research is in the session's notes. Each feature 
   outside services, or shut down
 - **Summarize Page (AI), IP Protection (Mozilla's VPN), Email masks (Firefox Relay), Report Broken Site:** Mozilla's
   online services; the VPN already has its own note in Herb's DM
-- **Set as default browser, Add to home screen, home-screen search widgets:** his rule is that Herb's DM doesn't
+- **Set as default browser, Add to home screen, home-screen search widgets:** my rule is that Herb's DM doesn't
   compete with the phone's browser
 - **Saved credit cards and addresses:** payment details in a download manager are a risk with no gain for downloads
 - **Installing other add-ons:** Browse runs uBlock Origin and Herb's DM's own extension only; other add-ons could
   read every page and download
 - **Tab groups, inactive tabs, closing tabs after a week, a choice of toolbar top or bottom (Edge's bottom one is the layout), a tab strip for tablets, shake
-  gesture:** options over simplicity (his rule); one layout
+  gesture:** options over simplicity (my rule); one layout
 - **DNS over HTTPS:** Android's own Private DNS (Settings ▸ Network) already covers every app, downloads included;
   Browse's would cover web pages only
 - **Firefox Labs, remote debugging, data collection, Gecko logs, language:** developer or Mozilla-only settings; the

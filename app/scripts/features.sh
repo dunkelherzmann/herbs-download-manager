@@ -1,6 +1,6 @@
 #!/bin/sh
 # Feature tests for the egui app: tests/features.scenario run by the built app (a test copy with its own data and
-# downloads folders, never dunkelherzmann's), every step through the window's own code. Prints one PASS or FAIL line per
+# downloads folders, never my), every step through the window's own code. Prints one PASS or FAIL line per
 # feature and exits 0 when all pass.
 #   app/scripts/features.sh            builds target/debug/herbs-download-manager first
 #   APP=/path/to/binary app/scripts/features.sh

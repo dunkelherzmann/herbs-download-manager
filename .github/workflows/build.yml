@@ -1,5 +1,5 @@
 # Every published release, at its tag, and by hand (`gh workflow run build.yml`), on GitHub's Mac, Linux and Windows
-# runners: clean machines, beside the full check on dunkelherzmann's own three that release.sh asks for before it publishes.
+# runners: clean machines, beside the full check on my own three that release.sh asks for before it publishes.
 # No run per change: those land on the Mac's local trunk (docs/agents/checking.md).
 name: Build
 on:
@@ -27,7 +27,7 @@ jobs:
         with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: macos/scripts/build-mac.sh
       # The runner's GPU anti-aliases a few edge pixels of the window pictures differently from a real Mac (12 in
-      # a menu, 2026-12-05). Only here may up to 24 pixels differ; on dunkelherzmann's machines (scripts/check.sh) none may.
+      # a menu, 2026-12-05). Only here may up to 24 pixels differ; on my machines (scripts/check.sh) none may.
       - run: printf '[mac]\nmax_failed_pixels = 24\n' > kittest.toml
       - run: scripts/test.sh
       # As check.sh's Mac run: clippy's ratchet fails on its deny-level lints and on a crate's count of a lint above
@@ -42,7 +42,7 @@ jobs:
             app/tests/snapshots/**/*.new.png
             app/tests/snapshots/**/*.diff.png
           if-no-files-found: ignore
-  # Linux and Windows: every test, then clippy, as check.sh's full tier runs them on dunkelherzmann's machines.
+  # Linux and Windows: every test, then clippy, as check.sh's full tier runs them on my machines.
   rust:
     strategy:
       fail-fast: false  # one system's failure doesn't cancel the other's run: both results are wanted

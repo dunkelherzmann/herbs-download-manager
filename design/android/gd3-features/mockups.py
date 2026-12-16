@@ -272,7 +272,7 @@ def zip_info(p, X, Y, state="packed"):
 
 def password(p, X, Y, wrong=False):
     """The archive's password, asked from Unpack: the approved dialog (../mdm-features, archive-password) with Cancel
-    in Skip's place, since he asked for it by hand."""
+    in Skip's place, since I asked for it by hand."""
     c = p.c
     ph.scrim(p, X, Y)
     ph.keyboard(p, X, Y)
@@ -410,7 +410,7 @@ CATS = [("Music", "Download/Music", "mp3 m4a aac flac ogg opus wav", ""),
         ("Archives", "Download/Archives", "zip 7z rar tar gz bz2 xz zst", ""),
         ("Lectures", "Download/Lectures", "", "lectures.example.edu")]
 COUNTS = {"All categories": 12, "Music": 1, "Videos": 1, "Pictures": 0, "Documents": 2, "Programs": 3,
-          "Archives": 4, "Lectures": 1, "Other": 0}   # the built-in six, then his own (A to Z), then Other
+          "Archives": 4, "Lectures": 1, "Other": 0}   # the built-in six, then my own (A to Z), then Other
 ARCH = {"TXZ", "ZIP", "7Z"}
 
 
@@ -479,7 +479,7 @@ def category_screen(p, X, Y, name, folder, types, sites, clash=None, own=False):
     y += wfield(p, x, y, w, "Websites", sites or "e.g. bandcamp.com", placeholder=not sites, bg=bg)
     y = hint(p, x + 14, y, "A file from these comes here, whatever its type: a website comes before a type",
              w - 28)
-    if own:   # only a category of his own can be deleted; the built-in six can be changed, not deleted
+    if own:   # only a category of my own can be deleted; the built-in six can be changed, not deleted
         ph.action_bottom(p, X, Y, [("emptytrash", "Delete category", False)])
     return fy
 

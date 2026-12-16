@@ -148,7 +148,7 @@ test('a phone run uses ports of its own (8580-8582, 8590), on both sides of adb 
 });
 
 // The release key (2026-12-09): a copy signed with another key refuses the build. An emulator's copy is a leftover
-// and goes; the phone's may be dunkelherzmann's own, with his downloads, and stays.
+// and goes; the phone's may be my own, with my downloads, and stays.
 const OTHER_KEY = 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match';
 
 test('a copy signed with another key is uninstalled on the emulator and the run tried again', () => {

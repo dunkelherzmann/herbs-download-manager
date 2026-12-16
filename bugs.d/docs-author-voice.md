@@ -1,0 +1,1 @@
+- [x] 2026-12-17 **The project notes described me in the third person.** I rewrote the trackers, specifications, design notes and comments in my own voice.

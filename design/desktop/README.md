@@ -6,4 +6,4 @@ Orange numbers point to the rows of `references.md` (where each idea comes from)
 parts, hover texts, the ☰ menu, the words per system, the ways back, and the coverage table of every current control.
 
 `sh render.sh` draws the SVGs from `mockups.py` and renders the PNGs (headless Edge, twice the size). Every picture
-comes light (`NAME.png`) and dark (`NAME-dark.png`). Not yet judged by the Designer nor approved by dunkelherzmann.
+comes light (`NAME.png`) and dark (`NAME-dark.png`). Not yet judged by the Designer nor approved by me.

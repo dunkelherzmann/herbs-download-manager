@@ -1,7 +1,7 @@
 //! Joining HLS pieces into MP4 (SPECIFICATION.md §15), on the streams in `tests/media` (made by `media/make.sh`).
 //! Where ffmpeg is installed (this Mac's Homebrew one; the app never uses it), each MP4 is held to ffmpeg's own join of
 //! the same stream (`-c copy`, no re-encoding): every decoded frame and sound block the same, at the same times. That proves nothing was
-//! lost or changed, the "as good as ffmpeg" bar dunkelherzmann set (enhancements.md).
+//! lost or changed, the "as good as ffmpeg" bar I set (enhancements.md).
 
 mod common;
 
@@ -228,7 +228,7 @@ fn aes_128_encrypted_pieces() {
     same_as_ffmpeg("aes", "index.m3u8");
 }
 
-/// Matroska (dunkelherzmann's format choice, 2026-12-04): the same samples as the MP4, in an `.mkv`, held to ffmpeg's own
+/// Matroska (my format choice, 2026-12-04): the same samples as the MP4, in an `.mkv`, held to ffmpeg's own
 /// `-c copy` into Matroska.
 fn mkv_same_as_ffmpeg(name: &str, playlist: &str) {
     let (_dir, joined) = join_mkv(&format!("{name}-mkv"), name, playlist);
@@ -455,7 +455,7 @@ fn subtitles_in(file: &str, expected: [&str; 4]) {
     assert_eq!(srt(&ffmpeg, &out, 0), "1\n00:00:01,000 --> 00:00:04,000\nHallo, Welt\n\n");
 }
 
-/// A whole video file (progressive MP4, its index first or last) as the format choice saves it (dunkelherzmann, 2026-12-04):
+/// A whole video file (progressive MP4, its index first or last) as the format choice saves it (2026-12-04):
 /// `Joiner::whole` reads its samples where they lie in the file, then writes them as Matroska or keeps the sound.
 fn whole_into(test: &str, file: &str, out: &str, sound_only: bool) -> (common::Scratch, PathBuf, Written) {
     let dir = scratch(test);

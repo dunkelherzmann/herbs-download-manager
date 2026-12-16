@@ -1,6 +1,6 @@
 # Android phone mockups, redrawn from phone apps (rough draft, 2026-12-06)
 
-dunkelherzmann, 2026-12-06: "mobile app designs should use what makes the most sense and is the most efficient, you can draw
+2026-12-06: "mobile app designs should use what makes the most sense and is the most efficient, you can draw
 inspiration from the best rated apps within the same niche or similar and adjust them based on my preferences rather
 than trying to port app design conventions from the desktop apps into the mobile apps, you can, where it makes sense
 but you don't have to force it"; asked whether to redraw the Android mockups: "Yes, redraw both".
@@ -33,16 +33,16 @@ or run). The evidence is in `.investigation/design-refs.cany` (findings fnd_1–
 | DuckDuckGo | 4.7 | 2.48M | 50M+ | Fire Button (tabs and data cleared in one tap) agrees with Close incognito tabs; nothing new taken |
 | Vivaldi | 4.7 | 125K | 5M+ | Its pictures added nothing to the screens drawn |
 | Files by Google | 4.5 | 9.15M | 5B+ | Pushed screens with ← and the title; chips under the bar; selection as a tinted top bar with the count and Select all; the words Trash, Restore, Delete permanently |
-| File Manager+ | 4.8 | 1.72M | 100M+ | dunkelherzmann's choice for the trash: ← top bar, and an item's commands at the foot as icons over words: the commands of every pushed screen and of selection mode |
+| File Manager+ | 4.8 | 1.72M | 100M+ | my choice for the trash: ← top bar, and an item's commands at the foot as icons over words: the commands of every pushed screen and of selection mode |
 
-**Search in the top app bar** (decided 2026-12-06 under his rule that departures be backed by surveyed apps): a 🔍
+**Search in the top app bar** (decided 2026-12-06 under my rule that departures be backed by surveyed apps): a 🔍
 in Downloads' top app bar, left of Stop/Start queue, as ADM, 1DM, FDM and Files by Google put it; tapping it turns the
 bar into the search field. The browsers' search field at the foot (Edge, Samsung Internet, Opera) is their address
 field, a different thing, so it backs nothing here. Downloads' bottom row keeps four equal slots.
 
 ## (b) Changes from the old mockups, screen by screen
 
-**This redraw reverses one of dunkelherzmann's requests.** On 2026-12-03 he asked (`enhancements.md`, line 378): "the
+**This redraw reverses one of my requests.** On 2026-12-03 I asked (`enhancements.md`, line 378): "the
 download manager side of the app and the browser side of the app, and any other full screen section of the app should
 be treated like tabs are treated in Edge for android". The old set did that: Downloads, Settings, Trash, History and
 the rest were tabs in Tabs. The redraw makes only web pages tabs and every other full screen a pushed screen with ←,
@@ -58,8 +58,8 @@ because the browsers themselves don't treat them as tabs:
   Hub), and row 104 says Edge keeps the tab page's commands at the foot (HubBottomToolbarView). Nothing in them says
   whether those screens are tabs.
 
-So the pushed-screen grammar rests on Chrome (phones) and Firefox, and on his rule of 2026-12-06 ("use what makes the most sense and is the most efficient … rather than trying to
-port app design conventions from the desktop apps") is the later word; the 2026-12-03 entry stays his to keep or drop.
+So the pushed-screen grammar rests on Chrome (phones) and Firefox, and on my rule of 2026-12-06 ("use what makes the most sense and is the most efficient … rather than trying to
+port app design conventions from the desktop apps") is the later word; the 2026-12-03 entry stays mine to keep or drop.
 
 The old grammar came from the desktop and Edge: every full screen a tab, the same five-slot row with ‹ › on every
 screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes:
@@ -90,7 +90,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 - **Empty trash** has its own glyph (Material's delete_sweep), apart from Delete permanently's bin with ✕.
 - **History** `history.png`: 🔍 Search history moves to History's top app bar, as on Downloads (Chrome's and
   Firefox's History keep their search there too); Clear history… stays alone at the foot.
-- **Notification** `notification.png`: the folded notification's bar is the accent blue, as he approved on 2026-12-02
+- **Notification** `notification.png`: the folded notification's bar is the accent blue, as I approved on 2026-12-02
   (`design/reviews.md`); the single download's bar keeps the bar of segments.
 - **Smaller fixes:** Exit's question is "Exit while downloads run?"; About shows "Version 0.2.N" with "core 0.2.N"
   under it, smaller and grey (as the app's AboutDialog); Full screen's ⤡ has its tooltip ("Leave full screen");
@@ -114,18 +114,18 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
   keeps them instead", Cancel the filled default; "2 deleted" with no Undo.
 - **Logins** (2026-12-08, bugs.md H35): no Site logins screen and no Administrator password. A server's login for a
   download is asked for in a box once per session, and every login field, a page's or that box's, is
-  filled and saved by Android's autofill, not by Herb's DM (his 2026-12-03 choice); the old "Save password for…?" panel
+  filled and saved by Android's autofill, not by Herb's DM (my 2026-12-03 choice); the old "Save password for…?" panel
   is gone (`prompts-more.png`).
 - **Words** (the Terms table below, aligned with `docs/terms.md`), in the pictures and in `layout.md`: Quit Herb's DM
   → **Exit**; Downloads at once → **Simultaneous downloads**; Note → **Description**; Sound language → **Audio
   language** (Spanish keeps Sonido); Remove only the entries → **Remove from list only**; Delete Forever →
   **Delete permanently**; Delete Browsing Data → **Clear browsing data**; Leave (incognito) → **Close all** in the strip and **Close incognito tabs** in Tabs; Browse → **Browser**.
-- **Android fit** (his rule of 2026-12-06: ideas from any system's apps must fit Android's conventions): each screen
+- **Android fit** (my rule of 2026-12-06: ideas from any system's apps must fit Android's conventions): each screen
   was checked against Material 3 and Android's own behaviour. They use the top app bar with ← ("Navigate up"),
   Android's Back with predictive back on pushed screens and sheets, bottom sheets for menus and short forms, popup
   menus for long press, filter chips, switches, dialogs for questions, snackbars for Undo, rich tooltips on long press,
   the Sharesheet, autofill for a page's logins, and immersive mode for Full screen (a swipe from an edge also brings
-  the bars back; fixed in `full-screen.png` and `layout.md`). No iOS idea was needed. Two departures are his choices
+  the bars back; fixed in `full-screen.png` and `layout.md`). No iOS idea was needed. Two departures are my choices
   and stay: Cancel drawn as the filled default in questions (Material 3 draws both as text buttons), and Exit in ☰
   (Android apps rarely have one; ADM and 1DM do, since downloads run on). Labels follow Android's sentence case (Decisions, below).
 - **Unchanged, redrawn for consistency**: New download, the notification, Share, About, the icon, the VPN note,
@@ -133,7 +133,7 @@ screen, Downloads as a row of Tabs, no top-bar buttons. What stays and what goes
 
 ## Terms
 
-dunkelherzmann's rule of 2026-12-06: words that fit the matching apps or the industry's standard.
+My rule of 2026-12-06: words that fit the matching apps or the industry's standard.
 
 Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the source and this table agrees with it.
 
@@ -148,7 +148,7 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | Remove only the entries | FDM: only remove from list | Remove from list only | `docs/terms.md` |
 | Browse | AB: Browser; 1DM, ADM: built-in browser | Browser | `docs/terms.md` |
 | Favorites | Edge: Favorites; Chrome, Firefox, AB, 1DM, ADM: Bookmarks | Favorites (kept) | `docs/terms.md`; Bookmarks is the other industry term |
-| Main menu | AB: Menu | Main menu (kept) | `docs/terms.md` (his name for ☰) |
+| Main menu | AB: Menu | Main menu (kept) | `docs/terms.md` (my name for ☰) |
 | Incognito, New tab, History, HTTPS-Only mode | 1DM, Chrome, AB, Firefox | kept | `docs/terms.md` |
 | Finished, Connections, Restart, Retry, Add to queue, Start queue, Stop all | AB, JD, IDM | kept | `docs/terms.md` |
 | Delete Forever | Files by Google: Delete permanently | Delete permanently | Files by Google (not in `docs/terms.md`) |
@@ -156,10 +156,10 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | Leave Incognito | Chrome: Close Incognito tabs; Firefox: Close private tabs | Close incognito tabs | Chrome, Firefox |
 | Trash, Restore, Empty trash | Files by Google | kept | Files by Google |
 | Select all | Files by Google: Select all | Select all (kept) | Files by Google |
-| Deselect all | Gmail (web), Files by Google's Trash: Deselect all | Deselect all | dunkelherzmann's words |
-| Remove | the desktop app's Remove; ADM, 1DM: Remove (from list); dunkelherzmann: "change clear to remove" | Remove, Remove… | dunkelherzmann |
+| Deselect all | Gmail (web), Files by Google's Trash: Deselect all | Deselect all | my words |
+| Remove | the desktop app's Remove; ADM, 1DM: Remove (from list); "change clear to remove" | Remove, Remove… | My choice |
 | Move to trash, Trash | Files by Google: Move to trash | Move to trash… (menus), Trash (command row) | Files by Google |
-| Delete permanently | Files by Google: Delete permanently | "Delete 2 downloads permanently?"; the button Delete | Files by Google, dunkelherzmann ("delete permanently") |
+| Delete permanently | Files by Google: Delete permanently | "Delete 2 downloads permanently?"; the button Delete | Files by Google, me ("delete permanently") |
 | Find in page, Desktop site, Reader view, Site permissions | Chrome, Firefox | kept | Chrome, Firefox |
 | ← tooltip | Android: Navigate up | Navigate up | Android |
 | address field | Chrome, Edge: address bar | address bar | Chrome, Edge |
@@ -181,12 +181,12 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 10 | Pushed screens: ← and the title, Back returns | Edge, Chrome, Files by Google, File Manager+ | Change: replaces "every screen a tab" |
 | 11 | A pushed screen's commands at its foot, icon over word | File Manager+ | Take |
 | 12 | Settings as one grouped list, Language first, Only on Wi-Fi, Show thumbnails | ADM settings; Android Settings | Take (as before) |
-| 13 | The app's own Trash, Restore, Delete permanently, Empty trash | File Manager+ (his choice) | Take, pushed |
-| 14 | Questions near the top, notes with Undo | Files by Google; Material snackbar | Take; Delete to his decision |
+| 13 | The app's own Trash, Restore, Delete permanently, Empty trash | File Manager+ (my choice) | Take, pushed |
+| 14 | Questions near the top, notes with Undo | Files by Google; Material snackbar | Take; Delete to my decision |
 | 15 | Notification with the bar of segments | Android | Leave as is |
 | 16 | Share into the app | Android Sharesheet | Leave as is |
 | 17 | About and the app icon | Android | Leave as is |
-| 18 | VPN note | a download app's banner, dunkelherzmann's ask | Leave as is |
+| 18 | VPN note | a download app's banner, my request | Leave as is |
 | 19 | Search: 🔍 in the top app bar, the bar becomes the field | ADM, 1DM, FDM, Files by Google | Change: from the row to the top bar |
 | 20 | A page's bars: address bar over ‹ › Downloads Tabs ☰ | Edge, Samsung Internet, Opera | Leave as is |
 | 21 | The shield: count and per-site switch | Brave Shields, Opera | Leave as is |
@@ -196,12 +196,12 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 25 | Incognito tint and strip with Close all | Firefox, Brave, Chrome | Leave as is |
 | 26 | History and Favorites | Chrome, Firefox, Edge | Change: pushed, not tabs |
 | 27 | Firefox's features (find, reader, translate, menus, prompts, settings) | Firefox | Leave as is |
-| 28 | Logins: a server's asked for once per session, every login field to Android's autofill, no store of the app's own | dunkelherzmann's decisions (2026-12-03, 2026-12-08) | Change: Site logins and the Administrator password removed |
-| 29 | Accessible label and long-press tooltip on every icon-only control | Android, his convention 9 | Take; Search, Browser and ← added |
+| 28 | Logins: a server's asked for once per session, every login field to Android's autofill, no store of the app's own | my decisions (2026-12-03, 2026-12-08) | Change: Site logins and the Administrator password removed |
+| 29 | Accessible label and long-press tooltip on every icon-only control | Android, my convention 9 | Take; Search, Browser and ← added |
 | 30 | Empty states | Files by Google, Chrome | Take (as before) |
-| 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which dunkelherzmann could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (his and Files by Google's), not Samsung's "All" |
-| 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | Asked by dunkelherzmann (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
-| 33 | Start / Stop queue as the Downloads bar's second slot: ▶ (Start queue) while the queue is stopped, ■ (Stop queue) while it runs; the bar becomes + New download · Start/Stop · Browser · Tabs · ☰, five plain equal slots like a page's bar | Asked by dunkelherzmann (2026-12-10); a page's bar as built [20]; ▶ and ■ as every media player's toggle, each showing what a tap does | Change (proposal, `downloads-bar.png`): + loses its accent pill and leaves the middle slot (Edge's place, `layout.md`) for slot 1; the globe takes the middle, so it swaps with Downloads on a page's bar; the outlined queue pill leaves the top app bar, so 🔍 stands alone there [1, 19] |
+| 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which I could not find (2026-12-08) | Change: the icon at the bar's end goes; the word stays Select all (my and Files by Google's), not Samsung's "All" |
+| 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | My request (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
+| 33 | Start / Stop queue as the Downloads bar's second slot: ▶ (Start queue) while the queue is stopped, ■ (Stop queue) while it runs; the bar becomes + New download · Start/Stop · Browser · Tabs · ☰, five plain equal slots like a page's bar | My request (2026-12-10); a page's bar as built [20]; ▶ and ■ as every media player's toggle, each showing what a tap does | Change (proposal, `downloads-bar.png`): + loses its accent pill and leaves the middle slot (Edge's place, `layout.md`) for slot 1; the globe takes the middle, so it swaps with Downloads on a page's bar; the outlined queue pill leaves the top app bar, so 🔍 stands alone there [1, 19] |
 
 ## What no app does well, so it stays ours
 
@@ -209,22 +209,22 @@ Mirrors, the bar of segments (list, screen, notification), Connections with − 
 ✕ and Delete all, the shield's per-site switch inside a download manager, and the two homes sharing one row so the
 page ↔ Downloads switch, the tab button and ☰ sit in the same places on both.
 
-## Decisions (2026-12-06, from his rules)
+## Decisions (2026-12-06, from my rules)
 
 - **Sentence case.** Android's own apps and Material 3 write labels, buttons, menu items, settings and titles in
-  sentence case, and his rule says ideas must fit Android's conventions: every label in the phone pictures and in
+  sentence case, and my rule says ideas must fit Android's conventions: every label in the phone pictures and in
   `layout.md` is in sentence case ("Select all", "Add to queue", "Clear browsing data", "Find in page", "Desktop
   site", "Reader view", "Close incognito tabs", "New tab", "Delete permanently", "Move to trash", "Empty trash").
   The app's name and proper nouns keep their capitals (Herb's Download Manager, Wi-Fi, HTTPS-Only, Nearby Share), and
   so do screen names used as names (Settings, History, Downloads). "The trash" is lower case in running text, as
   Files by Google writes it; "Trash" is the screen's and the menu item's name.
-- **Favorites** stays: dunkelherzmann's own word ("history (viewing/clearing), incognito mode and favorites") and Edge's.
+- **Favorites** stays: my own word ("history (viewing/clearing), incognito mode and favorites") and Edge's.
   Bookmarks is the other industry term (Chrome, Firefox, Samsung Internet).
 - **Search** is in the top app bar (section a).
 
 ## Downloads bar (2026-12-10, approved by the Overlord)
 
-dunkelherzmann, 2026-12-10: "make the new download and start/stop downloads buttons the same size as the others the
+2026-12-10: "make the new download and start/stop downloads buttons the same size as the others the
 start/stop button should alternate between play and stop depending on what state it is in they should all be aligned
 and in the same size as the ones from the browser tab". `downloads-bar.png` (and `-dark`), drawn by `downloads_bar()`
 in `mockups.py`, shows on a 360 dp strip: Downloads' top app bar with 🔍 alone at its end; its bottom bar with the

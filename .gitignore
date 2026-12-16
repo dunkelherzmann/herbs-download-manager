@@ -21,7 +21,7 @@ design/android/*.png
 !design/android/list-thumbnails-dark.png
 !design/android/readme-downloads.png
 !design/android/readme-downloads-dark.png
-# Pictures dunkelherzmann sends as inspiration hold other people's pages: never in git.
+# Pictures I send as inspiration hold other people's pages: never in git.
 design/android/inspiration/
 # The desktop mockups' PNGs are rendered from their SVGs (sh design/desktop/render.sh).
 design/desktop/*.png

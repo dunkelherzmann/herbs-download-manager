@@ -1,6 +1,6 @@
 # Android notes for agents
 
-- **Shared core, desktop-only, Android-only** (dunkelherzmann, 2026-12-04: the two apps share a core, not a spec). Behaviour
+- **Shared core, desktop-only, Android-only** (2026-12-04: the two apps share a core, not a spec). Behaviour
   both apps have goes into `SPECIFICATION.md` Part I and into `core/`, `ffi/` or `extension/`, built once; what only
   the phone does goes into Part III and `design/android/layout.md`; desktop-only rules are Part II. A shared feature
   that needs to work differently on the phone gets its Android caveat in Part III (and the code behind
@@ -27,14 +27,14 @@
   `tests/guard/emulator-stop.test.mjs`). The emulator keeps the DNS of
   the network it booted on: when internet tests fail with "didn't load: at about:blank", compare netsimd's
   `--host-dns` with `scutil --dns`, and after the Mac changes networks restart it while holding the emulator lock.
-- **The phone lane** (trial T22, 2026-12-08): dunkelherzmann's Pixel 10 (Android 17, arm64) on the Mac's USB is the
+- **The phone lane** (trial T22, 2026-12-08): my Pixel 10 (Android 17, arm64) on the Mac's USB is the
   default test device, and the Mac's emulator `hdm-test` is the fallback. `test-app.sh`, `test-core.sh` and `shots.sh`
   wait in slot.py's `android-any` (`android/scripts/slot-lane.sh`): the phone slot first, and the emulator slot when the
   phone is busy, off USB or hot (slot.py's `phone` command shows its state; its serial is in agent-queue's `phone.json`,
   never in this repo). slot.py sets `SLOT_LANE` and `ANDROID_SERIAL` for the lane it gives. `HDM_DEVICE=emulator` or
   `HDM_DEVICE=phone` asks for one lane. After a run that fell back to the emulator, `slot-lane.sh run` stops it
-  when no other run waits for it (a run that asked for the emulator leaves it up). It's a test phone (dunkelherzmann, 2026-12-08): runs reinstall HDM there and wipe its
-  data. He set it up for the tests: animations off, no screen lock, stay awake on power, charging limited to 80%
+  when no other run waits for it (a run that asked for the emulator leaves it up). It's a test phone (2026-12-08): runs reinstall HDM there and wipe its
+  data. I set it up for the tests: animations off, no screen lock, stay awake on power, charging limited to 80%
   (`settings get secure charge_optimization_mode` is 1, and `dumpsys battery` says `Charging policy: 2`). Change
   nothing else on it, and keep it on USB (Wi-Fi adb drops after reboots and network changes).
 - **Main's Android tests after a merge** (trial T47, 2026-12-11): check.sh has no Android phase, and four tests stayed
@@ -208,7 +208,7 @@
   (through its package-private `getEventDispatcher`): `about:crashcontent` loaded in the tab reads as another page, and
   in a session of its own it crashed another content process. Finding it: a probe in background.js recording `tabs.onUpdated`, `tabs.onRemoved` and
   each `setItems`, carried in the `state` reply and printed by the failing test.
-- **Passwords on pages** (2026-12-03, dunkelherzmann's choice): no `autocompleteStorageDelegate` and no login prompts of the
+- **Passwords on pages** (2026-12-03, my choice): no `autocompleteStorageDelegate` and no login prompts of the
   app's; the GeckoView sets its own `Autofill.Delegate` on the session and hands sign-in fields to Android's autofill
   service (the phone's password manager). Never set `session.autofillDelegate` ourselves: it would take them away.
   `BrowseTest.signInFieldsGoToThePhonesPasswordManagerNotTheApps` reads the fields' hints on GitHub's sign-in page.
@@ -220,7 +220,7 @@
 - **Touch in GeckoView**: `(pointer: coarse)` can answer false on the phone (W3Schools, MDN's frame, 2026-12-03) while
   `(hover: none)` is true with touch points: content.js takes either as a touch screen. A failed helper test prints the
   button's box, its touch state and what is under the tap (`hdm-probe` `helper`, `tap`).
-- **Browser tests** (`BrowseTest`) open real sites' own pages with their real files (dunkelherzmann, 2026-12-03, "use real
+- **Browser tests** (`BrowseTest`) open real sites' own pages with their real files (2026-12-03, "use real
   sites and not pseudo sites you serve": a page we served around a real player passed while the real site failed),
   so they need the emulator's internet: the University of Oregon's Vimeo and YouTube guides (players framed from
   another site), GNU Hello's release list, MDN (a frame of mdnplay.dev inside web components), Svelte's "Media
@@ -284,8 +284,8 @@
 - **Tapping a notification in a test**: use `Base.sendAndWaitResumed(pendingIntent)`, not `send()` then a Compose
   query. MainActivity is singleTask, so the tap pauses and resumes it, and a query while it's paused throws "No compose
   hierarchies found" or crashes the app in `measureAndLayout` (2026-12-02; catching the exception alone wasn't enough).
-- **Check a fix on the release build** (2026-12-04): dunkelherzmann's phone runs the release APK (not debuggable; not minified, R8 was never on), and four fixes
-  that passed the debug tests on the emulator failed on his phone (the crash in Found on this page, Vimeo, YouTube,
+- **Check a fix on the release build** (2026-12-04): my phone runs the release APK (not debuggable; not minified, R8 was never on), and four fixes
+  that passed the debug tests on the emulator failed on my phone (the crash in Found on this page, Vimeo, YouTube,
   YouTube Music). Before calling an Android fix done, install the release APK on the emulator and try it on the real
   site the fix is for, not on a stand-in page.
 - **Compose test traps**: `assertIsDisplayed` passes for a button with only a few pixels left in view (15 of 140 in a
@@ -310,11 +310,11 @@
 - **The published APK and its key** (2026-12-09): `scripts/release.sh` builds `assembleRelease` on the Mac and
   publishes `Herbs-Download-Manager-<version>-Android.apk` only if it carries the certificate in
   `android/release-cert.sha256`. The key is `~/.config/herbs-download-manager/android-release.jks` (password in
-  `android-release.password` beside it), on dunkelherzmann's Mac only; he keeps its backup. Never copy either into the
+  `android-release.password` beside it), on my Mac only; I keep its backup. Never copy either into the
   repository, a log, a message or a worker. A phone takes an update only from the key its copy was installed with, so
   a lost key means every phone must uninstall first. Where the key file is missing (the workers, GitHub) a release
   build takes the debug key: fine for a test, never for a phone that has the published app. On the Mac debug builds
-  (the tests) carry the release key too, so a run on his phone installs over his copy and keeps its data. A copy
+  (the tests) carry the release key too, so a run on my phone installs over my copy and keeps its data. A copy
   signed with another key refuses the install (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): on an emulator `test-app.sh`
   uninstalls it and tries once more; on the phone it stops and says so, and nothing is uninstalled. A branch from
   before this change builds with the debug key and is refused the same way: rebase it on main.

@@ -7,7 +7,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
 Run the narrowest check that covers each changed path while you work (each test under `timeout 300`, testing.md);
 then land with the setup's `land.sh`, which runs `scripts/check.sh` through `check-log.py run`. From the LibreGet study, item 6.
 
-Two gate tiers (dunkelherzmann, 2026-12-12). **Per change:** check.sh's `change` tier (the default) runs security and, on the
+Two gate tiers (2026-12-12). **Per change:** check.sh's `change` tier (the default) runs security and, on the
 Mac, only what the diff touches (the table's Rust and Node rows), plus ONE review pass: the `reviewer` agent with the
 description "adversary: review PIECE", given the plan and the claims, which reviews the code and checks the claims in
 one run (both gates count it). Docs and trackers alone run nothing on the Mac. **Nightly and before a release:**
@@ -28,8 +28,8 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
   publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The Android APK
   is built on the Mac and needs the release key there (`docs/agents/android.md`, "The published APK and its key").
-  After publishing, `scripts/nas-apk.sh` copies the APK to dunkelherzmann's NAS (`/Volumes/NAS/Downloads/`, as
-  `herbs-download-manager-<version>.apk`, his rule), checks the copy's SHA-256 and then removes the older
+  After publishing, `scripts/nas-apk.sh` copies the APK to my NAS (`/Volumes/NAS/Downloads/`, as
+  `herbs-download-manager-<version>.apk`, my rule), checks the copy's SHA-256 and then removes the older
   `herbs-download-manager-*.apk` there, nothing else. If the share isn't mounted, or the copy fails, the release still
   stands and the run prints "the NAS copy is owed" with the command to run once it is mounted. `HDM_NAS_DIR` names
   another folder (its test, `tests/release/release-nas.test.mjs`, never touches the share). The two Windows
@@ -69,7 +69,7 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   was counted with. GitHub's jobs install that Rust first, so a rise there always fails; on a machine with another
   clippy (a new Rust brings new lints) a rise is printed but doesn't fail, and the baseline is counted again with
   `--update`, then the new `toolchain` reaches the runners with it. First counted on 2026-12-13 with clippy 0.1.99 (LibreGet study, item 1).
-  **Code moves between the machines over the local network, never through GitHub** (dunkelherzmann, 2026-12-13; GitHub gets
+  **Code moves between the machines over the local network, never through GitHub** (2026-12-13; GitHub gets
   nothing until a release). The route, for every script that needs a commit on a worker: `scripts/send-commit.sh
   MACHINE SHA REF [--windows]` asks the worker's clone (`~/Projects/herbs-download-manager`) which commits it holds,
   bundles the commit without those (`git bundle`, a few MB), copies it with `mc-exec --put` and fetches it there into
@@ -133,9 +133,9 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   On Windows, check.sh and each mutants chunk first run `scripts/test-firewall-guard.ps1 -Ensure -Run NAME`, and
   `-Stop -Run NAME` when the run ends; the guard runs while any run holds it. It lists the test programs' deps folders
   (`hdm-check-*` targets, each `hdm-mutants-*` copy) every second and at once when an .exe appears, and gives each new
-  test program an inbound Block rule about 30 ms after it is linked, so Windows' firewall never asks dunkelherzmann about it.
+  test program an inbound Block rule about 30 ms after it is linked, so Windows' firewall never asks me about it.
   The tests use loopback only, which the firewall doesn't filter. The guard also removes the rules whose program is
-  gone. A prompt it misses is pressed Permitir from the Mac (`scripts/firewall-prompt-net.sh`, dunkelherzmann's standing
+  gone. A prompt it misses is pressed Permitir from the Mac (`scripts/firewall-prompt-net.sh`, my standing
   answer). Its log is `%USERPROFILE%\.cache\hdm-firewall-guard\guard.log`. A test must listen on loopback alone, but
   every librqbit session also opens a UDP tracker socket on [::]:0 that no setting turns off, so the guard is needed
   even then; a test that turns the DHT on is ignored on Windows.
@@ -167,7 +167,7 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   and a commit between the build and the tests failed `said_version` on the Mac (N 9 against 10, 2026-12-04).
   Land only on its exit status 0 and a `passed` line for every machine: never judge it through `| tail`, which
   returns tail's status (#89 merged with Linux and Windows failing, 2026-11-10). The one exception is a machine marked
-  down (`slot.py down MACHINE`, from the agent queue's `crew-slots.json`): dunkelherzmann's rule is to reroute and not hold
+  down (`slot.py down MACHINE`, from the agent queue's `crew-slots.json`): my rule is to reroute and not hold
   work for a machine that stops answering, so check.sh skips it with "MACHINE: skipped (down), owed", adds the branch
   and commit to the queue's `owed-checks.md` (`slot.py owe`), and passes if the machines that ran pass. Run the owed
   check once the machine answers. A branch that changed only
@@ -192,4 +192,4 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   `pkill -f` inside `ssh host '…'` or `mc-exec machine '…'` are blocked by the global guard
   (`~/.agents/library/self-improvement/scripts/guard-bash.py`), in every folder and with no `GUARD_OK` waiver. `scripts/check.sh` also fails a branch that
   changed `extension/` without raising the manifest's version, and one that raised it with nothing else in
-  `extension/` changed (a new version only for a real difference, his rule, 2026-11-26).
+  `extension/` changed (a new version only for a real difference, my rule, 2026-11-26).

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks a pushed branch on dunkelherzmann's three machines before it lands on the local trunk (the setup's land.sh runs it).
+# Checks a pushed branch on my three machines before it lands on the local trunk (the setup's land.sh runs it).
 # Land only on this script's exit status 0 and a "passed" line per machine, never judged through `| tail` (#89).
 #
 #   scripts/check.sh [--tier change|gui|full] [--only MACHINE[,MACHINE]] [--linux-lane linux|linux-vm] [BRANCH]
@@ -43,11 +43,11 @@
 #   fails on clippy's deny-level lints (real bugs) and on any crate's count of a lint above that system's baseline
 #   (scripts/clippy-baseline/<os>.json): the warnings there today pass, a new one fails (LibreGet study, item 1).
 # - First, without running anything: if the branch changed extension/, it must raise "version" in
-#   extension/manifest.json too (docs/agents/extension.md), or the install steps never copy the new extension to his Downloads.
+#   extension/manifest.json too (docs/agents/extension.md), or the install steps never copy the new extension to my Downloads.
 # - Then, on the Mac only and before the machines: security. `gitleaks detect` scans the whole git history for secrets
 #   and fails on any finding (a false positive goes in .gitleaksignore, with a comment); `cargo audit` checks Cargo.lock
 #   against the RustSec advisories and fails on a vulnerability (warnings such as unmaintained crates are only printed).
-# - A machine marked down (`slot.py down`, from the agent queue's crew-slots.json: dunkelherzmann's rule, when a machine stops
+# - A machine marked down (`slot.py down`, from the agent queue's crew-slots.json: my rule, when a machine stops
 #   answering, reroute and don't hold work for it) isn't run: its line reads "<machine>: skipped (down), owed", and
 #   `slot.py owe` adds this branch and commit to the queue's owed-checks.md, to run once it answers.
 # Prints one line for security and one per machine and exits non-zero if any that ran failed. Logs go to
@@ -166,7 +166,7 @@ if ! git -C "$ROOT" diff --quiet "$BASE" HEAD -- extension/; then
         exit 1
     fi
     # A new version only for a real change: with the version left out (the manifest's and SCRIPT_VERSION in
-    # background.js), the extension must differ from main's, or the new version would be an empty update (dunkelherzmann, 2026-11-26).
+    # background.js), the extension must differ from main's, or the new version would be an empty update (2026-11-26).
     unversioned() {
         git -C "$ROOT" ls-tree -r "$1" extension | grep -v -E '	extension/(manifest\.json|background\.js)$'
         git -C "$ROOT" show "${1}:extension/manifest.json" | grep -v -E '^ *"version" *:'
@@ -177,7 +177,7 @@ if ! git -C "$ROOT" diff --quiet "$BASE" HEAD -- extension/; then
         exit 1
     fi
 fi
-# Heavy runs take their machine's slot first (slot.py in dunkelherzmann's setup): one at a time per machine, first come first
+# Heavy runs take their machine's slot first (slot.py in my setup): one at a time per machine, first come first
 # served, so parallel sessions queue here and not on messages. Without slot.py, runs go straight ahead.
 SLOT="$HOME/.agents/library/owner-preferences/scripts/slot.py"
 in_slot() {
@@ -288,7 +288,7 @@ fi
 # How the workers get the commit under test: the Mac sends it over the local network into their clone as
 # refs/checks/run/<commit>-<pid>, through Master Control (scripts/send-commit.sh, a git bundle of what the clone lacks),
 # inside the machine's slot, and the run's clean step deletes it. Their origin is GitHub, which gets nothing until a
-# release (dunkelherzmann, 2026-12-13): fetching it tested an older tree there, and pushing each run there broke the hold.
+# release (2026-12-13): fetching it tested an older tree there, and pushing each run there broke the hold.
 # The pid keeps two runs of one commit apart.
 RUN_REF="refs/checks/run/$SHA-$$"
 

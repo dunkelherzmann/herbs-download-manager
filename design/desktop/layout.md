@@ -35,7 +35,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
   three lights), on Linux its own top of the frame with GNOME's round buttons where GNOME's layout puts them and
   moving and resizing by hand, on Windows its own caption row with Windows' 46-wide buttons over Windows' frame.
   A costs one row (about 40 points) and looks different from today; B costs that hand-drawn frame top and buttons on
-  Linux and Windows, Windows' snap menu over maximize built by hand, and the app's name drawn by us. He chose A
+  Linux and Windows, Windows' snap menu over maximize built by hand, and the app's name drawn by us. I chose A
   (2026-12-04).
 - **No native menus** [4, 12]: ☰ and the context menus are egui popups. They can't leave the window: a submenu that
   would cross the right edge opens to the left, and a long menu in a small window scrolls. The smallest window
@@ -62,7 +62,7 @@ Mac, Linux and Windows. Only the title bar and its window buttons differ per sys
 
 Top to bottom:
 
-1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only (option A, his choice of 2026-12-04).
+1. **Title bar** [1]: the system's own, smallest, "Herb's Download Manager" only (option A, my choice of 2026-12-04).
 2. **Header row** [2]: New Download │ Resume, Pause │ Start Queue, Stop Queue │ Stop All │ Delete │ Settings; at the
    right end **Search** [9], **Keep on Top** [3], **☰** [4]. Framed icon buttons, dimmed when they don't apply.
 3. **Sidebar** [5] at the left, from under the header row to the footer, resizable by its edge (190–360 wide):
@@ -221,7 +221,7 @@ Settings: one window, each change applied at once, no OK. Groups under small hea
 Every control keeps today's hover text (`SettingsWindowController.swift`), for example "Monitor the clipboard: links
 copied in other apps open Add Links (what was copied before this was on is left alone)".
 
-No Site Logins window on the Mac, Linux and Windows: nothing is saved (his decision of 2026-12-04, §9.1). A server that
+No Site Logins window on the Mac, Linux and Windows: nothing is saved (my decision of 2026-12-04, §9.1). A server that
 wants a login is asked for one in an alert, and it is kept until the app quits. The `sign-ins` mockup stays for Android.
 
 ## Alerts and sheets (`dialogs`) [21, 22]
@@ -232,7 +232,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 
 | Alert | Buttons, left to right (default *in italics*) |
 |---|---|
-| Delete “x”? / Delete N downloads? | Cancel · *Remove* · Trash · Delete (red, last; erased, can't be put back; his choice of 2026-12-04, one word each with a hover bubble saying what each does since 2026-12-06). Missing files: Cancel · *Remove* |
+| Delete “x”? / Delete N downloads? | Cancel · *Remove* · Trash · Delete (red, last; erased, can't be put back; my choice of 2026-12-04, one word each with a hover bubble saying what each does since 2026-12-06). Missing files: Cancel · *Remove* |
 | A different “x” is already in … (§5.6) | Skip · Replace (red) · *Keep Both*; "Do the same for the rest" when more follow |
 | This download can't be resumed and will start over. Pause anyway? | *Cancel* · Pause |
 | Restart “x”? | *Cancel* · Restart (red) |
@@ -281,7 +281,7 @@ references.md 4).
 
 ## Back up and restore [30]: not wanted
 
-Left out at his word (2026-12-04): "download managers dont need to backup restore their data". The downloads
+Left out at my request (2026-12-04): "download managers dont need to backup restore their data". The downloads
 list rebuilds itself from the files and links; nothing here is hard to make again.
 
 ## Words per system
@@ -309,7 +309,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 |---|---|
 | Remove | **Undo** in the footer and Edit ▸ Undo ⌘Z [13] (new) |
 | Trash | the files are in the Trash / Recycle Bin, put back from there; Undo brings the entries back (new) |
-| Delete (the alert's) | none, on purpose: the alert says so (his choice, 2026-12-04) |
+| Delete (the alert's) | none, on purpose: the alert says so (my choice, 2026-12-04) |
 | Replace (name in use) | the old file is in the Trash |
 | Rename…, Move To… | Rename or Move To again; Edit ▸ Undo (new) |
 | Description… | Description… again, or Edit ▸ Undo (new) |
@@ -342,7 +342,7 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 | Window title "Herb's Download Manager" | title bar [1] |
 | Toolbar T1 New Download … T8 Settings, separators | header row [2], same order |
 | T10 Search, T11 Keep on Top, T9 ☰ | header row's right end: Search, 📌, ☰ (📌 and Search swap) |
-| Toolbar in the title bar (unified) | a row under the system's title bar (option A, his choice of 2026-12-04) [1] |
+| Toolbar in the title bar (unified) | a row under the system's title bar (option A, my choice of 2026-12-04) [1] |
 | Sidebar: 5 filters, 7 groups each, counts, resize 190–360, collapse | sidebar [5], same |
 | List: 11 columns, sort, hide/show (header menu, View ▸ Columns), widths remembered | list [6], same |
 | List: drag a column to another place (AppKit) | same: our own header draws an accent line at the drop place and a lifted chip |
@@ -387,4 +387,4 @@ list rebuilds itself from the files and links; nothing here is hard to make agai
 - **Stream options per link** (`hdm add --quality --sound --subtitles --from --to`): no place in the window today
   either, only Settings' defaults and the extension. Not dropped by this move; a gap `design.md` asks to name.
 - **Type-to-select** in the list (AppKit selects the row whose name you start typing): egui has none; to build.
-- **Backup and restore** of the app's data: not wanted in a download manager (his word, 2026-12-04) [30].
+- **Backup and restore** of the app's data: not wanted in a download manager (my word, 2026-12-04) [30].

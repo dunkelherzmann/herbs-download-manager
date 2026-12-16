@@ -80,7 +80,7 @@ reinstall your build (theirs may have replaced it) and run again.
   a `.ps1`, run cargo as `cmd /c "cargo … 2>&1"`: with `$ErrorActionPreference = 'Stop'` its progress on stderr ends
   the script.
 - A core test that removes downloads with their files must give its Manager a Trash folder of its own
-  (`use_trash_folder`), or their files go to dunkelherzmann's real Trash (one test's empty pieces folder did, #87).
+  (`use_trash_folder`), or their files go to my real Trash (one test's empty pieces folder did, #87).
 - **A feature test (the app's window) that fails only on a loaded Mac:** burners at background priority beside a
   background test copy only slow it; 14 burners at normal priority beside a test copy at background priority reproduce
   it (frames take seconds). Start `hd-mock --features` once outside the loop (its debug build takes minutes to make its
@@ -108,7 +108,7 @@ reinstall your build (theirs may have replaced it) and run again.
   check.sh keeps running. Wait on `.build/check/*.status` (Monitor, with `pgrep check.sh` as the end), not on the
   task's notice.
 - **A fix for one site covers its family**: when a fix is about how a site serves its media (Dailymotion's player,
-  its streams), apply and test it on every compatible site built the same way, not only the one reported (dunkelherzmann:
+  its streams), apply and test it on every compatible site built the same way, not only the one reported (
   "all compatible sites were it applies").
 - **ffmpeg differs by version on MP4 edit lists**: Linux's 8.1 drops a sound's end padding when writing MKV and doesn't
   cut it when reading MP4; the Mac's 9.1 does both. Compare a remux with ffmpeg's reading of the original, and allow

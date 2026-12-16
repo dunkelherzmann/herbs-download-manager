@@ -1,27 +1,27 @@
 # Android phone layout, redrawn from phone apps (rough draft, 2026-12-06)
 
-dunkelherzmann's rule of 2026-12-06 (`owner-preferences/references/design.md`, "Phone design comes from phone apps"):
-each phone screen takes what the best-rated phone apps in its niche do most efficiently, adjusted to his preferences,
+My rule of 2026-12-06 (`owner-preferences/references/design.md`, "Phone design comes from phone apps"):
+each phone screen takes what the best-rated phone apps in its niche do most efficiently, adjusted to my preferences,
 not the desktop's or Edge's grammar. `README.md` here has the survey and what changed screen by screen; this file lists
 each screen's parts, the ☰ menu, the ways back and the sizes. Numbers in brackets are rows of the Elements table in
 `README.md` (the orange numbers in the pictures).
 
 What this draft does **not** change: every behaviour, wording and per-element decision of `../layout.md` (the
 approved one) not named below. Where a screen here says "as before", that file's section holds. Where the two differ,
-this file is the proposal. `SPECIFICATION.md` Part III and `../layout.md` are untouched until dunkelherzmann approves it.
+this file is the proposal. `SPECIFICATION.md` Part III and `../layout.md` are untouched until I approve it.
 
 `sh render.sh` draws the SVGs (`mockups.py`) and renders the PNGs (headless Edge, twice the size). Every picture comes
 light (`NAME.png`) and dark (`NAME-dark.png`; Downloads: `main-light.png`, `main-dark.png`). Greys stand in for the
-colours of Android's own Files app (his decision 4, taken from the phone when built); glyphs stand in for Material
+colours of Android's own Files app (my decision 4, taken from the phone when built); glyphs stand in for Material
 Symbols, one colour.
 
 ## The grammar: two homes, pushed screens, sheets
 
 1. **Two home screens, each with a bottom row** [4, 20]: **Downloads** and **a web page** (a tab of the browser).
-   48 dp, 24 dp Material Symbols with ~20 dp glyphs (Facebook's top-bar size, his words of 2026-12-03), no frames,
+   48 dp, 24 dp Material Symbols with ~20 dp glyphs (Facebook's top-bar size, my request of 2026-12-03), no frames,
    equal slots, the tab button next to last and ☰ last:
    - Downloads, five slots: **+ New download · Start or Stop queue (▶ or ■) · Browser (the globe) · the tab button ·
-     ☰**, every slot plain (dunkelherzmann, 2026-12-10; `downloads-bar.png`). Search is a 🔍 in the top app bar, as ADM,
+     ☰**, every slot plain (2026-12-10; `downloads-bar.png`). Search is a 🔍 in the top app bar, as ADM,
      1DM, FDM and Files by Google have it.
    - A page, five slots: **‹ Back · › Forward · Downloads · the tab button · ☰** (as approved; Edge, Samsung
      Internet, Opera).
@@ -43,7 +43,7 @@ Symbols, one colour.
 
 | Part | Size |
 |---|---|
-| Bottom row (homes only) | 48 dp; five equal slots on both (72 dp on a 360 dp phone, 82 on dunkelherzmann's 412 dp one); 24 dp icons, ~20 dp glyphs; the whole slot is the touch target |
+| Bottom row (homes only) | 48 dp; five equal slots on both (72 dp on a 360 dp phone, 82 on my 412 dp one); 24 dp icons, ~20 dp glyphs; the whole slot is the touch target |
 | + New download | a plain slot like the others (the filled pill went on 2026-12-10) |
 | Tab button | 22 dp rounded square, the count in 12 sp bold (10.5 sp for two digits, ∞ past 99) |
 | Top app bar | 52 dp, more at large text; ← 24 dp at 16 dp from the edge; title 20 sp bold, or 17 sp bold over 12.5 sp |
@@ -53,7 +53,7 @@ Symbols, one colour.
 | Notes | 48 dp, 8 dp over the bottom row or the commands; Found on this page and Tabs' circles ride above them |
 | List rows | downloads 76 dp, taller when a long name wraps; pages and tabs 64 dp; 15 sp over 12.5 sp |
 
-**Spanish and large text** (his rule; nothing cut off, nothing drawn over anything): titles and rows wrap to more lines
+**Spanish and large text** (my rule; nothing cut off, nothing drawn over anything): titles and rows wrap to more lines
 rather than cut (a long file name breaks after - . _); the top app bar and the command rows grow, a title that won't
 fit beside its command takes the line under it; the bottom row has no words to cut (labels are tooltips).
 "Descargas" and "Papelera" fit the title at 20 sp; "Eliminar definitivamente" (Delete permanently) wraps to two
@@ -105,19 +105,19 @@ The result line keeps the theme's secondary text colour (onSurfaceVariant); the 
 
 ### Selection mode (`selection.png`) [5, 31, 32]
 - **Top app bar** in the tint: ✕ (Close selection) and "2 selected". Back or ✕ leaves.
-- **Select all row** [31] (2026-12-08, dunkelherzmann could not find the icon at the bar's end): a 48 dp row between the
+- **Select all row** [31] (2026-12-08, I could not find the icon at the bar's end): a 48 dp row between the
   chips and the list, its round box in the rows' own box column, then the word **Select all** (bold). The box is empty
   when nothing is picked, shows a dash when some are, and is ticked when all are, the word then reading **Deselect
   all**. The whole row is the touch target. It acts on the downloads the chip shows (as before).
 - **The bottom row gives way** to the commands, icons over words, six slots (60 dp on a 360 dp phone): **Resume ·
   Pause · Remove · Trash · Delete · More** [32]: Remove (the list with ✕), Trash (the plain bin) and Delete (the bin
-  with ✕) side by side, mildest first (his decision of 2026-12-08). One that doesn't apply is dimmed. A long press
+  with ✕) side by side, mildest first (my decision of 2026-12-08). One that doesn't apply is dimmed. A long press
   reaches it with the row's menu open (`row-menu.png`).
 - **More** opens the sheet with the rest of the context menu, **Share** now among it (second, after Open): Open ·
   Share · Rename… · Move to… · Description… | Add mirror… · Connections ▸ (while it runs) · Restart | Copy link · Properties.
 
 ### Remove, Trash and Delete (`delete.png`, `delete-done.png`) [14, 32]
-Three commands (dunkelherzmann, 2026-12-08), each asking first. A question names the count ("1 download" for one); its
+Three commands (2026-12-08), each asking first. A question names the count ("1 download" for one); its
 buttons are **Cancel** (filled, the default, on the left) and the action as a text button on the right:
 
 | Command | Title | Body | Action | Then the note |
@@ -175,7 +175,7 @@ A **pushed screen**: ← "Settings", one scrolling list in groups, as `settings.
 Language (`language.png`: Follow the phone chosen, as the Settings row says) and Site permissions push
 their own pages (← back to Settings).
 - **Passwords** (Browser group): "Filled and saved by the phone's password manager"; it opens Android's "Passwords,
-  passkeys & autofill" page (his choice, 2026-12-03).
+  passkeys & autofill" page (my choice, 2026-12-03).
 - **Servers** group: Server limits. No Site logins and no Administrator password (bugs.md H35): a server's login for a
   download is asked for in a box [28] once per session and kept in memory until the app quits (`server-login.png`:
   normal, refused, and at the largest text in Spanish, where the heading and text scroll with a scroll bar above fields
@@ -188,7 +188,7 @@ their own pages (← back to Settings).
   Herb's DM."), Cancel the default.
 
 ## Trash (`trash.png`) [13]
-A **pushed screen** (was a tab), as File Manager+'s recycle bin (his decision 2): ← "Trash" over "3 files · 4.1 GB",
+A **pushed screen** (was a tab), as File Manager+'s recycle bin (my decision 2): ← "Trash" over "3 files · 4.1 GB",
 then the **Select all row** [31] under the title and over the files, as Downloads' selection (box empty, dash or
 ticked; **Select all**, **Deselect all** once every file is picked; no icon in the title row, 2026-12-08); rows with the size, the folder it came from and when; tap to pick; at the foot **Restore · Delete permanently · Empty
 trash**; Empty trash and Delete permanently ask, Cancel (filled, the default) left of the action. Glyphs: Restore the bin with an arrow up

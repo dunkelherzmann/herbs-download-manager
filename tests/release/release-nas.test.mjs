@@ -1,6 +1,6 @@
-// scripts/nas-apk.sh puts a published APK on dunkelherzmann's NAS as herbs-download-manager-<version>.apk, checks the copy's
+// scripts/nas-apk.sh puts a published APK on my NAS as herbs-download-manager-<version>.apk, checks the copy's
 // SHA-256 against the release's file and only then removes the older copies there; scripts/release.sh runs it after
-// publishing. His rule (2026-12-04): each new APK from main goes there and only the newest stays. 0.2.1379 was
+// publishing. My rule (2026-12-04): each new APK from main goes there and only the newest stays. 0.2.1379 was
 // published without it (2026-12-09). The folder here is a temp one (HDM_NAS_DIR): the test never touches the share.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +30,7 @@ function nas(run, { mounted = true, stubs = {} } = {}) {
             fs.writeFileSync(path.join(share, "herbs-download-manager-0.2.7.apk"), "older");
             fs.writeFileSync(path.join(share, "herbs-download-manager-0.2.8.apk"), "old");
             fs.writeFileSync(path.join(share, "herbs-cash-flow-0.1.3.apk"), "another app");
-            fs.writeFileSync(path.join(share, "herbs-download-manager-notes.txt"), "his notes");
+            fs.writeFileSync(path.join(share, "herbs-download-manager-notes.txt"), "my notes");
             fs.writeFileSync(path.join(share, "film.mkv"), "a download");
         }
         fs.mkdirSync(path.join(dir, "bin"));

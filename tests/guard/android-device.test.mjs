@@ -1,6 +1,6 @@
 // The Android scripts test on the test emulator (env.sh's HDM_AVD) and on no other device unless HDM_DEVICE names it.
-// On 2026-12-08 dunkelherzmann plugged his Pixel into the Mac: plain adb refuses when two devices are attached, and with the
-// emulator stopped it would have run the tests on his phone. A stand-in adb lists the devices: no emulator or phone
+// On 2026-12-08 I plugged my Pixel into the Mac: plain adb refuses when two devices are attached, and with the
+// emulator stopped it would have run the tests on my phone. A stand-in adb lists the devices: no emulator or phone
 // is needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -97,7 +97,7 @@ test('emulator.sh never takes a phone for its emulator, whatever HDM_DEVICE or A
   assert.ok(unset > 0 && unset < src.indexOf('. android/scripts/env.sh'), 'emulator.sh must unset both before sourcing env.sh');
 });
 
-// Trial T22 (2026-12-08): dunkelherzmann's Pixel on the Mac's USB is the default lane, through slot.py's phone slot, and the
+// Trial T22 (2026-12-08): my Pixel on the Mac's USB is the default lane, through slot.py's phone slot, and the
 // Mac's emulator the fallback (android-any). HDM_DEVICE=emulator or phone picks one.
 const lane = (system, device) => {
   const dir = mkdtempSync(join(tmpdir(), 'slot-lane-'));

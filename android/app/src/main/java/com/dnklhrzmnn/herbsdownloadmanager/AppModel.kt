@@ -493,7 +493,7 @@ class AppModel(val ctx: Context, val dataDir: File, val downloadsDir: File) {
     }
 
     /**
-     * Delete (enhancements.md 2026-12-03, dunkelherzmann: "delete deletes it permanently"): the entries and their files are
+     * Delete (enhancements.md 2026-12-03: "delete deletes it permanently"): the entries and their files are
      * gone for good, not kept in the Trash. The core puts them in the Trash as it removes them; what it put there now is
      * erased at once, and a file it couldn't move is deleted where it is.
      */

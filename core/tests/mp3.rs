@@ -132,7 +132,7 @@ fn frame_rates(mp3: &[u8]) -> Vec<u32> {
     rates
 }
 
-/// dunkelherzmann, 2026-12-06: "MP3 should keep the quality of the original source". LAME's V0 follows the sound, so on a
+/// 2026-12-06: "MP3 should keep the quality of the original source". LAME's V0 follows the sound, so on a
 /// plain tone it spends about 80 kb/s whatever the source spent; no frame may fall below the source's own bitrate
 /// (this AAC's 225 kb/s, rounded up to MP3's 256), while music keeps V0's higher rates (the YouTube song above).
 #[test]
