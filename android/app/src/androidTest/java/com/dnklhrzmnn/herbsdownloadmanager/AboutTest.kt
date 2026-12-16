@@ -48,7 +48,7 @@ class AboutTest {
         rule.onNodeWithText("The author is not responsible for any unlawful use.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("The MIT licence").assertIsDisplayed()
         // LICENSE word for word, its 80-column lines joined: the first paragraph and the warranty's start.
-        rule.onNodeWithText("MIT License\n\nCopyright (c) 2026 my old name\n\nPermission is hereby granted", substring = true).assertExists()
+        rule.onNodeWithText("MIT License\n\nCopyright (c) 2026 dunkelherzmann\n\nPermission is hereby granted", substring = true).assertExists()
         rule.onNodeWithText("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,", substring = true)
             .inSight().assertIsDisplayed()
         // OK goes back to About, whose OK closes it.

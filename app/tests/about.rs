@@ -70,7 +70,7 @@ fn about_is_pictured_in_light_and_dark_and_ok_closes_it() {
         }
         h.get_by_label_contains(&text("about.licence.notice"));
         h.get_by_label_contains(&text("about.licence.mit"));
-        h.get_by_label_contains("Copyright (c) 2026 my old name");
+        h.get_by_label_contains("Copyright (c) 2026 dunkelherzmann");
         assert!(h.query_by_label(t::ABOUT_NAME()).is_none(), "Licence replaces About's content");
         h.get_by_role_and_label(Role::Button, t::OK()).click();
         h.run_steps(2);

@@ -54,7 +54,7 @@ fn main() {
         let mut resource = winresource::WindowsResource::new();
         resource.set("ProductName", "Herb\u{2019}s Download Manager");
         resource.set("FileDescription", "Herb\u{2019}s Download Manager command line");
-        resource.set("LegalCopyright", "my old name");
+        resource.set("LegalCopyright", "dunkelherzmann");
         resource.set("OriginalFilename", "hdm.exe");
         resource.set("ProductVersion", &version);
         resource.set("FileVersion", &version);

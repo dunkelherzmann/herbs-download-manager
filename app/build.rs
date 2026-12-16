@@ -26,7 +26,7 @@ fn main() {
         resource.set_icon("assets/icon.ico");
         resource.set("ProductName", "Herb\u{2019}s Download Manager");
         resource.set("FileDescription", "Herb\u{2019}s Download Manager");
-        resource.set("LegalCopyright", "my old name");
+        resource.set("LegalCopyright", "dunkelherzmann");
         let number: String = version.chars().take_while(|c| *c != '+').collect();
         resource.set("ProductVersion", &version);
         resource.set("FileVersion", &version);

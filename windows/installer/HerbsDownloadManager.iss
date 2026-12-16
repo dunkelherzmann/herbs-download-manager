@@ -42,7 +42,7 @@ AppPublisher=dunkelherzmann
 AppPublisherURL={#Repo}
 AppSupportURL={#Repo}
 AppUpdatesURL={#Repo}/releases
-AppCopyright=Copyright (c) 2026 my old name
+AppCopyright=Copyright (c) 2026 dunkelherzmann
 VersionInfoVersion={#NumVersion}
 ; The product name and version are the app's, the same as in its programs' file details.
 VersionInfoTextVersion={#AppVersion}
