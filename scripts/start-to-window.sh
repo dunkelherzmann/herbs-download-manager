@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts the built app up to its window and quits it: the window must draw frames and answer a step in one, so startup
 # past `--self-check` (data folder, settings, the list, the window and its graphics) is proved, not only the core.
-# A test copy: its own data and downloads folders in a scratch folder, never my. The app runs a one-feature
+# A test copy: its own data and downloads folders in a scratch folder, never mine. The app runs a one-feature
 # scenario through `--features` (app/src/features.rs): each step waits for the window's next frame to do it, then the
 # app quits itself as Quit does and exits 0. A window that never draws hangs the step, so a time limit fails it.
 # Linux needs a display: build.yml runs this under xvfb-run. Windows: scripts/start-to-window.ps1.

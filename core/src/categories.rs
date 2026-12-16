@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::format::FileKind;
 use crate::language::text;
 
-/// The six categories every list starts with, in the sidebar's order (my).
+/// The six categories every list starts with, in the order I chose for the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Builtin {

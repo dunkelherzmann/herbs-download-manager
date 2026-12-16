@@ -70,8 +70,8 @@ can make every SHA-256 match but can't make the signature.
 - **The secret keys** are on my Mac only, in `~/.config/herbs-download-manager/` beside the Android release
   key, readable by me alone (mode 600): `update-signing-1.key` signs the releases, `update-signing-2.key` is the
   spare. They are never in git, on GitHub (no workflow signs), in a log or in a message, and nothing prints them.
-  They have no password, as nobody is there to type one when a release is made. Their backup is my, with the
-  Android key's: without it, a lost Mac loses both. The spare is worth most kept apart from the Mac (a USB stick, a
+  They have no password, as nobody is there to type one when a release is made. I need to back them up along with the
+  Android key. Otherwise losing the Mac means losing both. The spare is worth most kept apart from the Mac (a USB stick, a
   password manager), where whatever takes key 1 doesn't take it too.
 - **The public keys** are built into the app: `app/src/update/keys/hdm-update-1.pub` and `hdm-update-2.pub`
   (`app/src/update/signature.rs`). They are meant to be public.

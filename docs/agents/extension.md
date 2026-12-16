@@ -18,7 +18,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Extension Folder writes the same files there, unless the folder already holds a newer version.
   Only a real change raises it: a branch whose `extension/` differs from main's in nothing but the version (the
   manifest's and `SCRIPT_VERSION`) fails `scripts/check.sh` (my rule, 2026-11-26: an identical new version is cosmetic).
-- To see the extension in a real browser without touching my: start Edge headless with a scratch profile
+- To see the extension in a real browser without touching my profile: start Edge headless with a scratch profile
   (`--headless=new --user-data-dir=<scratch> --remote-debugging-port=9333 --load-extension=<ext>
   --disable-extensions-except=<ext> --disable-features=DisableLoadExtensionCommandLineSwitch`), save its PID, and
   drive the worker and pages over the DevTools protocol (Node's `WebSocket`). Its native-messaging host is still the
@@ -35,7 +35,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   folder inside that user-data-dir whose manifest points at the build under test. On Linux the same profile folder
   works (Edge on the desktop's `DISPLAY`, its host a script running `flatpak run --env=HD_DATA_DIR=… --command=hdm`).
   Edge on Windows reads hosts only from the registry, never the profile: there the test Edge reaches whatever
-  My registration names (the installed `C:\Program Files\Herb's Download Manager\hdm.exe`, not a build in `dist\`), and `HD_DATA_DIR` in its
+  my registration names (the installed `C:\Program Files\Herb's Download Manager\hdm.exe`, not a build in `dist\`), and `HD_DATA_DIR` in its
   environment steers it to the test copy; start it in the desktop session (Master Control's `exec`, or an `/IT` scheduled task), not
   session 0. Drive the tab whose URL is `about:blank`: Edge on Windows lists a hidden built-in page first, and a video
   opened there is no tab, so the extension can't see it. Edge keeps an extension's service worker script cached by
@@ -67,7 +67,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   (an rsync excluding `*Cache*`) never starts the extension's worker ("Receiving end does not exist"). Point the
   copy's unpacked extension at a test folder by editing `extensions.settings.<id>.path` in its `Preferences`, and its
   host through a `NativeMessagingHosts` folder in the copy. On the Mac a copied profile is signed out: Edge drops every cookie it can't decrypt
-  (a copy of `Profile 3` kept 78 of 1,885, none of TikTok's), so a signed-in test there needs (2026-12-06). Edge kept running a stale cached `background.js` in my
+  (a copy of `Profile 3` kept 78 of 1,885, none of TikTok's), so a signed-in test there requires me to sign in (2026-12-06). Edge kept running a stale cached `background.js` in my
   profile after an update (bugs.md, 2026-11-16): in the worker, `typeof SCRIPT_VERSION` tells which script runs.
 - Embedded content needs its own cases (bugs.md, 2026-11-16): a frame a page writes itself (`srcdoc`, `about:blank`)
   gets content scripts only with `match_about_blank`/`match_origin_as_fallback`, and the page's `document.open` there
