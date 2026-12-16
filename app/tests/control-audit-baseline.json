@@ -1,0 +1,104 @@
+{
+  "about": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 2
+  },
+  "add_links": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 4
+  },
+  "batch": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 0
+  },
+  "download/connections": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 0
+  },
+  "download/info": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 0
+  },
+  "download/mirrors": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 3
+  },
+  "download/options": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 1
+  },
+  "main": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 5
+  },
+  "new_download": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 1
+  },
+  "settings/browser": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 0
+  },
+  "settings/categories": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 1
+  },
+  "settings/connections": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 2
+  },
+  "settings/downloads": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 3
+  },
+  "settings/general": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 5
+  },
+  "settings/queue": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 10
+  },
+  "settings/streams": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 0
+  },
+  "settings/torrents": {
+    "banned": 0,
+    "no_hover": 0,
+    "no_label": 0,
+    "small": 1
+  }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The themed icon (Android 13 and later): the drive and arrow in one colour, with the arrow and the drive's light cut
+     out (a band 20 units wide around them; the clip's hole winds the other way). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="54" android:translateY="54">
+  <group android:scaleX="0.086667" android:scaleY="0.086667">
+  <group android:translateX="-512" android:translateY="-496">
+    <group>
+      <clip-path android:pathData="M0,0 L1024,0 L1024,1024 L0,1024 Z M440,176 L440,430 L316,430 L512,626 L708,430 L584,430 L584,176 Z M680,710 A30,30 0 1 0 680,770 A30,30 0 1 0 680,710 Z" />
+      <path android:pathData="M302,600 L722,600 A56,56 0 0 1 778,656 L778,740 A56,56 0 0 1 722,796 L302,796 A56,56 0 0 1 246,740 L246,656 A56,56 0 0 1 302,600 Z" android:fillColor="#FF000000" />
+      <path android:pathData="M362,318 L662,318 Q712,318 720,368 L778,640 Q786,684 740,684 L284,684 Q238,684 246,640 L304,368 Q312,318 362,318 Z" android:fillColor="#FF000000" />
+    </group>
+    <path android:pathData="M460,196 L564,196 L564,450 L660,450 L512,598 L364,450 L460,450 Z" android:fillColor="#FF000000" />
+  </group></group></group>
+</vector>

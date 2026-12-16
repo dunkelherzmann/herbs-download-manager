@@ -1,0 +1,8 @@
+[
+{"role": "Label", "label": "Herb’s DM 0.2.31 is the newest version", "x": 84.8, "y": 76.0, "w": 250.3, "h": 17.0},
+{"role": "TextRun", "label": "Herb’s DM 0.2.31 is the newest version", "x": 85.0, "y": 76.0, "w": 250.3, "h": 17.0},
+{"role": "Label", "label": "Checked just now on GitHub.", "x": 128.6, "y": 99.0, "w": 162.9, "h": 16.0},
+{"role": "TextRun", "label": "Checked just now on GitHub.", "x": 128.5, "y": 99.0, "w": 162.9, "h": 16.0},
+{"role": "Label", "label": "OK: close this window (Return)", "x": 175.0, "y": 102.0, "w": 172.2, "h": 16.0},
+{"role": "Button", "label": "OK", "x": 168.0, "y": 129.0, "w": 84.0, "h": 28.0}
+]

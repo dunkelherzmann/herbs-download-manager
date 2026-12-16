@@ -1,0 +1,108 @@
+use std::io::{Error, Result};
+use std::sync::mpsc::Sender;
+
+use sctk::reexports::calloop::channel::Channel;
+use sctk::reexports::calloop::{EventLoop, channel};
+use sctk::reexports::calloop_wayland_source::WaylandSource;
+use sctk::reexports::client::Connection;
+use sctk::reexports::client::globals::registry_queue_init;
+
+use crate::state::{SelectionTarget, State};
+
+/// Spawn a clipboard worker, which dispatches its own `EventQueue` and handles
+/// clipboard requests.
+pub fn spawn(
+    name: String,
+    display: Connection,
+    rx_chan: Channel<Command>,
+    worker_replier: Sender<(u64, Result<String>)>,
+) -> Option<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name(name)
+        .spawn(move || {
+            worker_impl(display, rx_chan, worker_replier);
+        })
+        .ok()
+}
+
+/// Clipboard worker thread command.
+#[derive(Eq, PartialEq)]
+pub enum Command {
+    /// Store data to a clipboard.
+    Store(String),
+    /// Store data to a primary selection.
+    StorePrimary(String),
+    /// Load data from a clipboard; each load carries the number its reply goes back with (HDM).
+    Load(u64),
+    /// Load primary selection.
+    LoadPrimary(u64),
+    /// Load the clipboard's data of one kind (HDM).
+    LoadKind(u64, String),
+    /// Shutdown the worker.
+    Exit,
+}
+
+/// Handle clipboard requests.
+fn worker_impl(
+    connection: Connection,
+    rx_chan: Channel<Command>,
+    reply_tx: Sender<(u64, Result<String>)>,
+) {
+    let (globals, event_queue) = match registry_queue_init(&connection) {
+        Ok(data) => data,
+        Err(_) => return,
+    };
+
+    let mut event_loop = EventLoop::<State>::try_new().unwrap();
+    let loop_handle = event_loop.handle();
+
+    let mut state = match State::new(&globals, &event_queue.handle(), loop_handle.clone(), reply_tx)
+    {
+        Some(state) => state,
+        None => return,
+    };
+
+    loop_handle
+        .insert_source(rx_chan, |event, _, state| {
+            if let channel::Event::Msg(event) = event {
+                match event {
+                    Command::StorePrimary(contents) => {
+                        state.store_selection(SelectionTarget::Primary, contents);
+                    },
+                    Command::Store(contents) => {
+                        state.store_selection(SelectionTarget::Clipboard, contents);
+                    },
+                    Command::Load(id) if state.data_device_manager_state.is_some() => {
+                        if let Err(err) = state.load_selection(id, SelectionTarget::Clipboard, None) {
+                            let _ = state.reply_tx.send((id, Err(err)));
+                        }
+                    },
+                    Command::LoadPrimary(id) if state.data_device_manager_state.is_some() => {
+                        if let Err(err) = state.load_selection(id, SelectionTarget::Primary, None) {
+                            let _ = state.reply_tx.send((id, Err(err)));
+                        }
+                    },
+                    Command::LoadKind(id, kind) if state.data_device_manager_state.is_some() => {
+                        if let Err(err) = state.load_selection(id, SelectionTarget::Clipboard, Some(kind)) {
+                            let _ = state.reply_tx.send((id, Err(err)));
+                        }
+                    },
+                    Command::Exit => state.exit = true,
+                    Command::Load(id) | Command::LoadPrimary(id) | Command::LoadKind(id, _) => {
+                        let _ = state
+                            .reply_tx
+                            .send((id, Err(Error::other("requested selection is not supported"))));
+                    },
+                }
+            }
+        })
+        .unwrap();
+
+    WaylandSource::new(connection, event_queue).insert(loop_handle).unwrap();
+
+    loop {
+        if event_loop.dispatch(None, &mut state).is_err() || state.exit {
+            break;
+        }
+    }
+}

@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/guard-bash.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "mcp__visualize",
+      "Workflow",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c",
+      "mcp__Claude_Browser",
+      "mcp__claude-artifacts",
+      "mcp__terminal"
+    ]
+  }
+}

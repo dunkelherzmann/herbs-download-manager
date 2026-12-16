@@ -1,0 +1,44 @@
+{
+  "clippy": "clippy 0.1.99 (58cf8f9c35 2026-10-13)",
+  "toolchain": "1.99.1",
+  "warnings": {
+    "aac": {
+      "dead_code": 1
+    },
+    "hd-core": {
+      "clippy::bool_assert_comparison": 1,
+      "clippy::chunks_exact_to_as_chunks": 3,
+      "clippy::cloned_ref_to_slice_refs": 1,
+      "clippy::collapsible_if": 7,
+      "clippy::items_after_test_module": 2,
+      "clippy::let_and_return": 2,
+      "clippy::manual_checked_ops": 1,
+      "clippy::manual_is_multiple_of": 1,
+      "clippy::manual_range_contains": 1,
+      "clippy::map_entry": 1,
+      "clippy::map_identity": 1,
+      "clippy::needless_borrow": 3,
+      "clippy::redundant_closure": 1,
+      "clippy::result_large_err": 3,
+      "clippy::too_many_arguments": 1,
+      "clippy::type_complexity": 7,
+      "clippy::unnecessary_cast": 1,
+      "clippy::unnecessary_sort_by": 1,
+      "clippy::unnecessary_unwrap": 1,
+      "deprecated": 2
+    },
+    "hdm-app": {
+      "clippy::chunks_exact_to_as_chunks": 6,
+      "clippy::cloned_ref_to_slice_refs": 2,
+      "clippy::cmp_owned": 1,
+      "clippy::manual_is_multiple_of": 1,
+      "clippy::needless_borrows_for_generic_args": 33,
+      "clippy::needless_range_loop": 1,
+      "clippy::question_mark": 1,
+      "clippy::redundant_closure": 1,
+      "clippy::type_complexity": 1,
+      "clippy::unnecessary_cast": 2,
+      "deprecated": 1
+    }
+  }
+}

@@ -1,0 +1,205 @@
+# Feature tests: the same features on the Mac, Linux and Windows, each app doing every step through its own command
+# code (core/src/scenario.rs has the language). Files come from `hd-mock --features`: $L is the link server, $M1 and
+# $M2 its mirrors; $F its FTP server; $DL is a private downloads folder; $SMALL_SHA256 is small.bin's checksum.
+
+feature Download a file
+# Finished files stay where they were saved, so each feature finds them there; Categories turns the move on.
+setting move-finished off
+add f1 start $L/small.bin
+wait f1/small.bin finished 30
+expect f1/small.bin file-size 4194304
+
+feature Links to the same file become one download with mirrors
+add f2 start $L/slow.bin $M1/slow.bin $M2/slow.bin
+expect f2/slow.bin sources 3
+wait f2/slow.bin finished 60
+expect f2/slow.bin file-size 16777216
+
+feature Treat as mirrors of one file
+add-as-mirrors f3 $L/small.bin $M1/small.bin $M2/small.bin
+expect f3/small.bin sources 3
+wait f3/small.bin finished 30
+expect f3/small.bin file-size 4194304
+
+feature Pause and resume
+# At most 2 MiB/s: 32 connections fetch slow.bin in about a second, which on a fast machine ended it before the pause.
+setting speed-limit 2097152
+add f4 start $L/slow.bin
+wait f4/slow.bin running 10
+sleep 1
+do pause f4/slow.bin
+wait f4/slow.bin paused 10
+do resume f4/slow.bin
+wait f4/slow.bin finished 90
+expect f4/slow.bin file-size 16777216
+setting speed-limit 0
+
+feature Add a mirror while downloading
+# At most 2 MiB/s, so the download is still running when the mirror is added (as in Pause and resume).
+setting speed-limit 2097152
+add f5 start $L/slow.bin
+wait f5/slow.bin running 10
+do add-mirror f5/slow.bin $M1/slow.bin $M2/slow.bin
+expect f5/slow.bin sources 3
+wait f5/slow.bin finished 90
+expect f5/slow.bin file-size 16777216
+setting speed-limit 0
+
+feature The queue starts waiting downloads
+setting downloads-at-once 1
+add q queue $L/small.bin
+add q queue $L/sum.bin
+wait q/small.bin waiting 5
+wait q/sum.bin waiting 5
+do start-queue
+wait q/small.bin finished 30
+wait q/sum.bin finished 30
+do stop-queue
+setting downloads-at-once 3
+
+feature Resume with nothing selected starts the waiting downloads, oldest first
+setting downloads-at-once 1
+add r queue $L/slow.bin
+add r queue $L/small.bin
+wait r/slow.bin waiting 5
+wait r/small.bin waiting 5
+do resume
+wait r/slow.bin running 10
+expect r/small.bin status-contains Waiting
+wait r/small.bin finished 120
+wait r/slow.bin finished 1
+do stop-queue
+setting downloads-at-once 3
+
+feature A checksum file next to the link
+add f6 start $L/sum.bin
+wait f6/sum.bin finished 30
+expect f6/sum.bin verified-contains SHA-256 matches (sum.bin.sha256)
+
+feature A wrong checksum file fails the download
+add f7 start $L/bad.bin
+wait f7/bad.bin failed 30
+expect f7/bad.bin status-contains checksum doesn't match
+
+feature A checksum set by hand
+add f8 queue $L/small.bin
+do set-checksum f8/small.bin sha256 $SMALL_SHA256
+do resume f8/small.bin
+wait f8/small.bin finished 30
+expect f8/small.bin verified-contains SHA-256 matches
+
+feature A name in use: keep both
+setting when-file-exists keep-both
+add f9 start $L/small.bin
+wait f9/small.bin finished 30
+add f9 start $M1/small.bin
+wait "f9/small 2.bin" finished 30
+expect-file f9/small.bin exists
+expect-file "f9/small 2.bin" exists
+setting when-file-exists ask
+
+feature Delete moves the file to the trash
+add f10 start $L/small.bin
+wait f10/small.bin finished 30
+do delete-files f10/small.bin
+expect f10/small.bin gone
+expect-file f10/small.bin absent
+
+feature Speed limit for all downloads
+setting speed-limit 1048576
+add f11 start $L/small.bin
+sleep 2
+expect f11/small.bin status-contains Downloading
+wait f11/small.bin finished 30
+setting speed-limit 0
+
+feature A link that needs a login
+add f12 start $L/login.bin
+wait f12/login.bin failed 30
+expect f12/login.bin status-contains user name and password
+sign-in 127.0.0.1 herb test-password
+do resume f12/login.bin
+wait f12/login.bin finished 30
+expect f12/login.bin file-size 2097152
+
+feature Rename and move a finished file, with the server's date
+setting keep-server-date on
+add f13 start $L/dated.bin
+wait f13/dated.bin finished 30
+expect f13/dated.bin file-date 784111777
+do rename f13/dated.bin renamed.bin
+expect-file f13/renamed.bin exists
+expect-file f13/dated.bin absent
+do move f13/renamed.bin f13-moved
+expect-file f13-moved/renamed.bin exists
+expect-file f13/renamed.bin absent
+setting keep-server-date off
+
+feature A note on a download, found by the search
+add f14 start $L/small.bin
+wait f14/small.bin finished 30
+do note f14/small.bin "for the old laptop"
+expect f14/small.bin note for the old laptop
+expect f14/small.bin matches Laptop
+expect f14/small.bin not-matches desktop
+do note f14/small.bin ""
+expect f14/small.bin not-matches laptop
+
+feature The scheduler starts the queue, then the app offers to sleep
+do stop-queue
+setting when-done sleep
+add f15 queue $L/small.bin
+expect f15/small.bin status-contains Waiting
+setting schedule-start +2
+clock +180
+wait f15/small.bin finished 30
+do cancel-when-done sleep
+setting schedule-start off
+setting when-done nothing
+
+feature A streamed video becomes one MP4
+add f16 start $L/clip/index.m3u8
+wait f16/clip.mp4 finished 30
+expect f16/clip.mp4 file-size 78728
+expect-file f16/clip.mp4.hdparts absent
+
+feature A DASH video and its sound become one MP4
+add f17 start $L/reel/manifest.mpd
+wait f17/reel.mp4 finished 30
+expect f17/reel.mp4 file-size 78583
+expect-file f17/reel.mp4.hdparts absent
+
+feature A stream downloads the quality chosen in Settings
+setting stream-quality 360
+add f18 start $L/show/master.m3u8
+wait f18/show.mp4 finished 30
+expect f18/show.mp4 file-size 78728
+setting stream-quality highest
+
+feature Audio only: the audio of a streamed video is saved
+add-sound-only f19 $L/clip/index.m3u8
+wait f19/clip.aac finished 30
+expect f19/clip.aac file-size 26325
+
+feature A stream keeps the subtitles chosen in Settings
+setting subtitles en
+add f20 start $L/subs/master.m3u8
+wait f20/subs.mp4 finished 30
+expect f20/subs.mp4 file-size 79326
+setting subtitles none
+
+feature An FTP download, with the server's date
+setting keep-server-date on
+add f21 start $F/small.bin
+wait f21/small.bin finished 30
+expect f21/small.bin file-size 4194304
+expect f21/small.bin file-date 784111777
+setting keep-server-date off
+
+feature Categories: a finished video is sorted into Videos
+setting move-finished on
+add f22 start $L/clip/index.m3u8
+wait f22/Videos/clip.mp4 finished 30
+expect f22/Videos/clip.mp4 file-size 78728
+expect-file f22/clip.mp4 absent
+setting move-finished off

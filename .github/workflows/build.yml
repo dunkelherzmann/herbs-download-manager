@@ -1,0 +1,115 @@
+# Every published release, at its tag, and by hand (`gh workflow run build.yml`), on GitHub's Mac, Linux and Windows
+# runners: clean machines, beside the full check on dunkelherzmann's own three that release.sh asks for before it publishes.
+# No run per change: those land on the Mac's local trunk (docs/agents/checking.md).
+name: Build
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # The Rust the clippy baseline was counted with ("toolchain" there): the runner's own may be newer, and a newer
+      # clippy's new lints would make scripts/clippy-baseline.py only report a rise, not fail it.
+      - shell: bash
+        run: rustup default "$(sed -n 's/.*"toolchain":[^"]*"\([^"]*\)".*/\1/p' scripts/clippy-baseline/mac.json)" && rustup component add clippy && rustc --version
+      - run: rustup target add aarch64-apple-darwin
+      # Cargo's downloads and build folder, kept between runs (keyed by Cargo.lock), so a run rebuilds only what changed.
+      # Saved from runs on main only: a tag's cache is seen by that tag alone, and GitHub keeps 10 GB.
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - run: macos/scripts/build-mac.sh
+      # The runner's GPU anti-aliases a few edge pixels of the window pictures differently from a real Mac (12 in
+      # a menu, 2026-12-05). Only here may up to 24 pixels differ; on dunkelherzmann's machines (scripts/check.sh) none may.
+      - run: printf '[mac]\nmax_failed_pixels = 24\n' > kittest.toml
+      - run: scripts/test.sh
+      # As check.sh's Mac run: clippy's ratchet fails on its deny-level lints and on a crate's count of a lint above
+      # scripts/clippy-baseline/mac.json; under another clippy version than the baseline's a rise is only reported.
+      - run: python3 scripts/clippy-baseline.py --workspace --all-targets
+      # As in the rust jobs below: a picture that differs only on this runner can then be looked at.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-macos
+          path: |
+            app/tests/snapshots/**/*.new.png
+            app/tests/snapshots/**/*.diff.png
+          if-no-files-found: ignore
+  # Linux and Windows: every test, then clippy, as check.sh's full tier runs them on dunkelherzmann's machines.
+  rust:
+    strategy:
+      fail-fast: false  # one system's failure doesn't cancel the other's run: both results are wanted
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    # Line tables only (panics still name file and line), as check.sh builds on Windows: a smaller build to cache.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v4
+      # The Rust the clippy baselines were counted with, as in the macos job.
+      - shell: bash
+        run: rustup default "$(sed -n 's/.*"toolchain":[^"]*"\([^"]*\)".*/\1/p' scripts/clippy-baseline/${{ runner.os == 'Windows' && 'windows' || 'linux' }}.json)" && rustup component add clippy && rustc --version
+      # The app's window tests draw pictures through wgpu: the Linux runner has no GPU, so Mesa's software Vulkan.
+      # The image's own third-party sources (packages.microsoft.com) sometimes answer 403 and make apt-get update exit
+      # 100, though Ubuntu's lists, which hold Mesa, came through: a failed update only warns, the install gets three
+      # tries 20 s apart for a short network fault, and the step fails only if Mesa still isn't installed.
+      - if: runner.os == 'Linux'
+        run: |
+          for try in 1 2 3; do
+            sudo apt-get update -q || echo "::warning::apt-get update failed (try $try); installing from the lists it got"
+            sudo apt-get install -y -q mesa-vulkan-drivers && break
+            [ "$try" = 3 ] || sleep 20
+          done
+          [ "$(dpkg-query -W -f='${Status}' mesa-vulkan-drivers)" = 'install ok installed' ]
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - if: runner.os != 'Windows'
+        run: cargo test --workspace
+      # Windows runs the app's window and picture tests one at a time, the rest in parallel, as check.sh does: several
+      # wgpu harnesses at once crashed a test binary there (0xc0000005; bugs.d/fix-quarantine-about-windows.md).
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          gui="" unit=""
+          for f in app/tests/*.rs; do
+            if grep -q -E 'Harness|kittest|snapshot' "$f"; then gui="$gui --test $(basename "$f" .rs)"
+            else unit="$unit --test $(basename "$f" .rs)"; fi
+          done
+          cargo test --workspace --exclude hdm-app
+          cargo test -p hdm-app --lib --bins $unit
+          cargo test -p hdm-app --doc
+          cargo test -p hdm-app $gui -- --test-threads 1
+      # The built app started up to its window and quit (scripts/start-to-window.sh): startup past --self-check is
+      # proved there too. The Mac job's scripts/test.sh does it in its feature tests. Linux draws on a virtual
+      # display (xvfb-run, with the X keyboard library winit loads) and Mesa's software Vulkan, installed above.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q xvfb libxkbcommon-x11-0 || sudo apt-get install -y -q xvfb libxkbcommon-x11-0
+          cargo build -p hdm-app --bin herbs-download-manager
+          xvfb-run -a sh scripts/start-to-window.sh target/debug/herbs-download-manager
+      - if: runner.os == 'Windows'
+        run: |
+          cargo build -p hdm-app --bin herbs-download-manager
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-to-window.ps1 -App target\debug\herbs-download-manager.exe
+      # Clippy's ratchet, as in check.sh: fails on its deny-level lints (real bugs) and on a crate's count of a lint
+      # above scripts/clippy-baseline/<os>.json (linux, windows); the warnings there today pass.
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/clippy-baseline.py --workspace --all-targets
+      # A window picture that differs leaves its new picture and the difference beside the kept one: keep them, so a
+      # failure only this runner shows can be looked at.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.os }}
+          path: |
+            app/tests/snapshots/**/*.new.png
+            app/tests/snapshots/**/*.diff.png
+          if-no-files-found: ignore

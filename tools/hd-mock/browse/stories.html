@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herb's story</title>
+<!-- A story as Instagram shows one (Android BrowseTest, the helper's button), at /browse/stories/herb/31415926/: its
+     video plays from a MediaSource, no link names it, and only its address holds its id. Of the manifests in the
+     site's data reply (posts.json) only that story's leads to a file. -->
+<style>body { margin: 0; font-family: sans-serif; } video { display: block; width: 100%; height: 60vh; background: #000; }</style>
+</head><body>
+<video id="story" muted playsinline></video>
+<script>
+document.getElementById("story").src = URL.createObjectURL(new MediaSource());
+fetch("/browse/posts.json").then((r) => r.text());
+</script>
+</body></html>

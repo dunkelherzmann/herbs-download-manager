@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reels</title>
+<!-- A feed's reel as Instagram plays it (Android BrowseTest, the helper's button): the video plays from a MediaSource
+     (a blob: address no one can read), its manifest came in the feed's data reply (posts.json, four posts), and the
+     link beside the video names its post (/reel/Cfeed001/). Only that post's manifest leads to a file: the first and
+     last point where nothing is, so the helper downloads the reel only when it matched the link. -->
+<style>body { margin: 0; font-family: sans-serif; } video { display: block; width: 100%; height: 60vh; background: #000; }</style>
+</head><body>
+<article><video id="reel" muted playsinline></video><p><a href="/reel/Cfeed001/">Cfeed001</a></p></article>
+<script>
+document.getElementById("reel").src = URL.createObjectURL(new MediaSource());
+fetch("/browse/posts.json").then((r) => r.text());
+</script>
+</body></html>

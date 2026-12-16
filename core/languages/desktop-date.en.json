@@ -1,0 +1,17 @@
+{
+  "desktop.date.todayAt": "Today at {time}",
+  "desktop.date.yesterdayAt": "Yesterday at {time}",
+  "desktop.date.dateAt": "{day} {month} {year} at {time}",
+  "desktop.date.jan": "Jan",
+  "desktop.date.feb": "Feb",
+  "desktop.date.mar": "Mar",
+  "desktop.date.apr": "Apr",
+  "desktop.date.may": "May",
+  "desktop.date.jun": "Jun",
+  "desktop.date.jul": "Jul",
+  "desktop.date.aug": "Aug",
+  "desktop.date.sep": "Sep",
+  "desktop.date.oct": "Oct",
+  "desktop.date.nov": "Nov",
+  "desktop.date.dec": "Dec"
+}

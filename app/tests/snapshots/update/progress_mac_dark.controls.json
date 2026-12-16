@@ -1,0 +1,15 @@
+[
+{"role": "Label", "label": "Updating Herb’s DM to 0.2.40", "x": 84.0, "y": 16.0, "w": 193.4, "h": 17.0},
+{"role": "TextRun", "label": "Updating Herb’s DM to 0.2.40", "x": 84.0, "y": 16.0, "w": 193.4, "h": 17.0},
+{"role": "Label", "label": "12.4 of 38.0 MB", "x": 84.0, "y": 39.0, "w": 90.6, "h": 16.0},
+{"role": "TextRun", "label": "12.4 of 38.0 MB", "x": 84.0, "y": 39.0, "w": 90.6, "h": 16.0},
+{"role": "Label", "label": "Downloading", "x": 106.0, "y": 86.0, "w": 80.6, "h": 16.0},
+{"role": "TextRun", "label": "Downloading", "x": 106.0, "y": 86.0, "w": 80.6, "h": 16.0},
+{"role": "Label", "label": "Checking SHA-256", "x": 106.0, "y": 118.0, "w": 112.3, "h": 16.0},
+{"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.0, "w": 112.3, "h": 16.0},
+{"role": "Label", "label": "Replacing", "x": 106.0, "y": 150.0, "w": 56.0, "h": 16.0},
+{"role": "TextRun", "label": "Replacing", "x": 106.0, "y": 150.0, "w": 56.0, "h": 16.0},
+{"role": "Label", "label": "Restarting", "x": 106.0, "y": 182.0, "w": 57.8, "h": 16.0},
+{"role": "TextRun", "label": "Restarting", "x": 106.0, "y": 182.0, "w": 57.8, "h": 16.0},
+{"role": "Button", "label": "Cancel", "x": 336.0, "y": 212.5, "w": 84.0, "h": 28.0}
+]

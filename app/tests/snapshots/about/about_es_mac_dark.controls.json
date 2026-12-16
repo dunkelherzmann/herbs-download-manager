@@ -1,0 +1,18 @@
+[
+{"role": "Label", "label": "Herb's Download Manager", "x": 124.1, "y": 102.0, "w": 191.8, "h": 19.0},
+{"role": "TextRun", "label": "Herb's Download Manager", "x": 124.0, "y": 102.0, "w": 191.8, "h": 19.0},
+{"role": "Label", "label": "Versión 0.1.42 (núcleo 0.1.42)", "x": 137.1, "y": 127.0, "w": 165.8, "h": 16.0},
+{"role": "TextRun", "label": "Versión 0.1.42 (núcleo 0.1.42)", "x": 137.0, "y": 127.0, "w": 165.8, "h": 16.0},
+{"role": "Label", "label": "Un gestor de descargas · Muchas conexiones · Espejos · Transmisiones", "x": 21.9, "y": 155.0, "w": 396.3, "h": 16.0},
+{"role": "TextRun", "label": "Un gestor de descargas · Muchas conexiones · Espejos · Transmisiones", "x": 22.0, "y": 155.0, "w": 396.3, "h": 16.0},
+{"role": "Label", "label": "De dunkelherzmann", "x": 163.7, "y": 183.0, "w": 112.6, "h": 16.0},
+{"role": "TextRun", "label": "De dunkelherzmann", "x": 163.5, "y": 183.0, "w": 112.6, "h": 16.0},
+{"role": "Link", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 63.2, "y": 205.0, "w": 313.7, "h": 16.0},
+{"role": "TextRun", "label": "github.com/dunkelherzmann/herbs-download-manager", "x": 63.0, "y": 205.0, "w": 313.7, "h": 16.0},
+{"role": "Label", "label": "Se ofrece tal cual, sin garantía. Tú eres responsable de lo que descargas y de usarlo legalmente; el autor no es responsable del mal uso.", "x": 32.1, "y": 233.0, "w": 375.8, "h": 26.0},
+{"role": "TextRun", "label": "Se ofrece tal cual, sin garantía. Tú eres responsable de lo que descargas y de usarlo ", "x": 32.0, "y": 233.0, "w": 375.8, "h": 13.0},
+{"role": "TextRun", "label": "legalmente; el autor no es responsable del mal uso.", "x": 105.0, "y": 246.0, "w": 230.4, "h": 13.0},
+{"role": "Link", "label": "Licencia", "x": 196.6, "y": 265.0, "w": 46.8, "h": 16.0},
+{"role": "TextRun", "label": "Licencia", "x": 196.5, "y": 265.0, "w": 46.8, "h": 16.0},
+{"role": "Button", "label": "Aceptar", "x": 178.0, "y": 293.0, "w": 84.0, "h": 28.0}
+]

@@ -1,0 +1,4 @@
+# The Kotlin bindings for the Android app (android/scripts/build-core.sh).
+[bindings.kotlin]
+package_name = "com.dnklhrzmnn.herbsdownloadmanager.core"
+cdylib_name = "hd_ffi"

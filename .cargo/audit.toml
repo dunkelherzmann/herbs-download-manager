@@ -1,0 +1,9 @@
+# cargo audit (scripts/check.sh's security step) reads this file.
+[advisories]
+ignore = [
+    # ringbuf 0.4.8: a double free when an element's Drop panics in Consumer::skip or clear. Only librqbit-utp uses
+    # it, and its buffers hold u8, which has no Drop; the torrent engine also runs TCP only, never uTP
+    # (core/src/torrent/mod.rs). The fix is ringbuf 0.5.2, which librqbit-utp 0.7 can't take. Remove this entry when
+    # librqbit moves to it.
+    "RUSTSEC-2026-0293",
+]

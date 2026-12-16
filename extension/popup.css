@@ -1,0 +1,178 @@
+/* The list's look follows Herb's Download Manager on the Mac: system blue, gray surfaces, monochrome line icons.
+   Its layout follows Video DownloadHelper's: one rounded card a found item, a footer bar of tools. */
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f4; --card: #ffffff; --line: #dcdce0; --shadow: rgba(60, 60, 67, 0.12);
+  --fg: #1d1d1f; --dim: #6e6e73; --control: #f5f5f7; --control-hover: #e8e8ed;
+  --accent: #007aff; --on-accent: #ffffff; --bad: #d70015; --ok: #248a3d;
+  --s: 3px; --m: 6px; --l: 12px; --thumb-h: 72px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #232325; --card: #1c1c1e; --line: #38383a; --shadow: rgba(0, 0, 0, 0.3);
+    --fg: #f5f5f7; --dim: #98989d; --control: #2c2c2e; --control-hover: #3a3a3c;
+    --accent: #0a84ff; --bad: #ff453a; --ok: #30d158;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  width: 440px; display: flex; flex-direction: column; max-height: 580px;
+  font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg);
+}
+body.panel { width: auto; max-height: none; height: 100vh; }
+button, select, input { font: inherit; color: inherit; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The title line: the app's name and whether it takes the browser's downloads. */
+header { display: flex; align-items: center; gap: var(--m); padding: var(--m) var(--l); border-bottom: 1px solid var(--line); }
+header h1 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
+.switch { display: flex; align-items: center; gap: var(--m); color: var(--dim); font-size: 12px; cursor: pointer; }
+.switch input { appearance: none; width: 28px; height: 16px; margin: 0; border-radius: 8px; background: var(--control-hover); position: relative; cursor: pointer; transition: background 0.15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: left 0.15s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 14px; }
+.switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+main { flex: 1; overflow-y: auto; padding: var(--m) var(--m) var(--l); }
+h2 { margin: var(--l) var(--s) var(--m); font-size: 12px; font-weight: 600; color: var(--dim); }
+
+/* One card a found item. */
+ul.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--m); }
+.card {
+  position: relative; display: flex; gap: var(--m); padding: var(--m);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--m); box-shadow: 0 1px 2px var(--shadow);
+}
+.card .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s); min-height: var(--thumb-h); }
+.card .title { display: block; margin-right: 20px; font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.badge { display: inline-block; margin-right: var(--s); padding: 0 4px; border: 1px solid var(--accent); border-radius: 3px;
+  color: var(--accent); font-size: 9.5px; font-weight: 700; line-height: 13px; letter-spacing: 0.02em; vertical-align: 1px; }
+.detail { color: var(--dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail.ok { color: var(--ok); }
+.detail.bad { color: var(--bad); white-space: normal; }
+.card .remove { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%;
+  background: transparent; color: var(--dim); cursor: pointer; display: grid; place-items: center; }
+.card .remove svg { width: 10px; height: 10px; stroke-width: 1.8; }
+.card .remove:hover { background: var(--control-hover); color: var(--fg); }
+
+/* The picture: its length, and a play mark, over it. */
+.thumb { position: relative; flex: none; height: var(--thumb-h); aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: var(--control); }
+.thumb video, .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .overlay { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; gap: 4px; padding: 1px 6px 1px 2px;
+  border-radius: 10px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.thumb .play { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+.thumb .play svg { width: 8px; height: 8px; fill: #fff; stroke: none; }
+.thumb .time:empty { display: none; }
+.thumb .overlay:has(.time:empty) { padding: 1px; }
+.thumb.mark { display: grid; place-items: center; color: var(--dim); }
+.thumb.mark > svg { width: 26px; height: 26px; }
+.thumb.mark .overlay:has(.time:empty) { display: none; }
+
+/* Its checkbox, over the picture's top left corner. */
+.card .pick { position: absolute; top: calc(var(--m) + 4px); left: calc(var(--m) + 4px); z-index: 1; width: 18px; height: 18px;
+  border-radius: 4px; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; cursor: pointer; }
+.card .pick input { width: 13px; height: 13px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.card:has(.pick input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* What's selected, above the tools bar: how many, Add to Queue and Download. */
+.selection { display: flex; align-items: center; gap: var(--s); padding: var(--m) var(--l); border-top: 1px solid var(--line);
+  background: var(--card); font-size: 12px; color: var(--dim); }
+.selection .spacer { flex: 1; }
+.text-button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.text-button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.text-button:disabled { opacity: 0.5; cursor: default; }
+
+/* The files found on the page: their heading, and the smallest size shown. */
+.heading { display: flex; align-items: center; gap: var(--m); margin: var(--l) var(--s) var(--m); }
+.heading h2 { flex: 1; margin: 0; }
+.min-size { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--dim); }
+.min-size select.chip { height: 22px; color: var(--fg); }
+
+/* Its controls, at the bottom right. */
+.tools { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s); }
+.chip, .tool { height: 24px; padding: 0 var(--m); border: 1px solid var(--line); border-radius: var(--m); background: var(--control);
+  cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+.chip:hover, .tool:hover { background: var(--control-hover); }
+.chip:focus-visible, .tool:focus-visible, .split button:focus-visible, .icon:focus-visible, .text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chip.static { cursor: default; background: transparent; }
+.chip .format { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+select.chip { max-width: 150px; appearance: none; padding-right: 18px; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+  background-position: right 9px top 10px, right 5px top 10px; background-size: 4px 4px; background-repeat: no-repeat; }
+.tool { width: 26px; padding: 0; justify-content: center; }
+
+/* Download, with ▾ for the other ways. */
+.split { display: inline-flex; position: relative; }
+.split button { height: 24px; border: none; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 12px; cursor: pointer; }
+.split .main { padding: 0 10px 0 7px; border-radius: 12px 0 0 12px; display: inline-flex; align-items: center; gap: 5px; }
+.split .main svg { width: 14px; height: 14px; }
+.split .more { width: 22px; padding: 0; border-radius: 0 12px 12px 0; border-left: 1px solid rgba(255, 255, 255, 0.35); display: grid; place-items: center; }
+.split .more svg { width: 10px; height: 10px; stroke-width: 1.8; }
+.split button:hover:not(:disabled) { filter: brightness(1.1); }
+.split button:disabled, .tool:disabled, .chip:disabled { opacity: 0.5; cursor: default; }
+.menu { position: absolute; right: 0; top: 28px; z-index: 2; min-width: 170px; padding: 4px; border: 1px solid var(--line); border-radius: var(--m);
+  background: var(--card); box-shadow: 0 6px 20px var(--shadow); display: flex; flex-direction: column; }
+.menu button { all: unset; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12.5px; }
+.menu button:hover, .menu button:focus-visible { background: var(--accent); color: var(--on-accent); }
+
+/* Naming before adding. */
+.naming { display: flex; gap: var(--s); }
+.naming input { flex: 1; min-width: 0; height: 24px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 5px; background: var(--card); font-size: 12px; }
+.naming button { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--control); font-size: 12px; cursor: pointer; }
+.naming button[type="submit"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.section { flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.time-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--dim); }
+.time-field { width: 62px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--fg);
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.time-field:focus { border-color: var(--accent); outline: none; }
+
+.empty, .note { margin: var(--l) var(--s) var(--s); color: var(--dim); }
+.empty p { margin: 0 0 var(--m); }
+.note.bad { color: var(--bad); }
+.text-button { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--m); background: var(--control); cursor: pointer; font-size: 12px; white-space: nowrap; }
+.text-button:hover:not(:disabled) { background: var(--control-hover); }
+.text-button.open { background: var(--accent); border-color: var(--accent); color: var(--on-accent); margin-top: var(--m); }
+
+/* The tools bar. */
+footer { display: flex; align-items: center; gap: var(--s); padding: var(--m) var(--m); border-top: 1px solid var(--line); background: var(--bg); }
+footer .spacer { flex: 1; }
+/* The extension's version, in the same type as the footer's text buttons. */
+.version { padding: 0 var(--s); font-size: 12px; color: var(--fg); white-space: nowrap; }
+.icon { position: relative; width: 28px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--m); background: var(--control);
+  color: var(--fg); cursor: pointer; display: grid; place-items: center; }
+.icon:hover { background: var(--control-hover); }
+.icon:disabled { opacity: 0.5; cursor: default; }
+.icon.busy svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.icon.order select, .icon.toggle input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+.icon.toggle:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.icon:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* This Page · Downloads (§13.2): a segmented row under the title line. */
+.segments { display: flex; align-self: center; margin: var(--m) 0 0; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.segments button { width: 110px; height: 22px; border: 1px solid transparent; border-radius: 5px; background: transparent; cursor: pointer; font-size: 12px; }
+.segments button[aria-selected="true"] { background: var(--card); border-color: var(--line); box-shadow: 0 1px 2px var(--shadow); font-weight: 600; }
+.segments button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* One card a download of the app's: its file's icon, name, a thin bar while unfinished, its state, its buttons. */
+.download { align-items: center; cursor: pointer; }
+.download:hover { border-color: var(--control-hover); }
+.download .tile { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--control); color: var(--dim); display: grid; place-items: center; }
+.download .tile svg { width: 20px; height: 20px; }
+.download .body { min-height: 0; gap: 2px; }
+.download .name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.download .bar span { display: block; height: 100%; background: var(--accent); }
+.download .detail.bad { white-space: nowrap; }
+.download .buttons { flex: none; display: flex; gap: 4px; }
+/* Downloads' bar spaces its buttons as the mockup does (popup-downloads.svg). */
+#downloads-bar { gap: var(--m); }
+.download .buttons button { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: var(--m); background: var(--control); color: var(--fg); cursor: pointer; display: grid; place-items: center; }
+.download .buttons button:hover { background: var(--control-hover); }
+.download .buttons button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.empty.state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--m); min-height: 160px; margin: 0; text-align: center; }
+.empty.state svg { width: 28px; height: 28px; }
+#downloads-empty p { font-size: 14px; font-weight: 600; }
+#app-closed p { color: var(--fg); font-size: 13.5px; }

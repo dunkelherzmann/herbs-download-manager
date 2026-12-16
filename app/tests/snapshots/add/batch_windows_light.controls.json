@@ -1,0 +1,18 @@
+[
+{"role": "Label", "label": "Put a range where the number or letters change: ^(###1-100) pads to 3 digits, ^(0-ffH) counts in hexadecimal, ^(a-z) or ^(AA-BZ) in letters. Separate several ranges with commas.", "x": 20.0, "y": 16.0, "w": 552.3, "h": 49.5},
+{"role": "TextRun", "label": "Put a range where the number or letters change: ^(###1-100) pads to 3 digits, ^(0-ffH) ", "x": 20.0, "y": 16.0, "w": 552.3, "h": 16.5},
+{"role": "TextRun", "label": "counts in hexadecimal, ^(a-z) or ^(AA-BZ) in letters. Separate several ranges with ", "x": 20.0, "y": 32.5, "w": 521.8, "h": 16.5},
+{"role": "TextRun", "label": "commas.", "x": 20.0, "y": 49.0, "w": 58.4, "h": 16.5},
+{"role": "TextInput", "label": "Batch link", "x": 20.0, "y": 75.5, "w": 560.0, "h": 26.0},
+{"role": "TextRun", "label": "https://example.com/img^(###1-100).jpg", "x": 26.0, "y": 80.5, "w": 297.4, "h": 15.0},
+{"role": "Label", "label": "https://example.com/img001.jpg", "x": 20.0, "y": 107.5, "w": 234.8, "h": 15.0},
+{"role": "TextRun", "label": "https://example.com/img001.jpg", "x": 20.0, "y": 107.5, "w": 234.8, "h": 15.0},
+{"role": "Label", "label": "…", "x": 20.0, "y": 124.5, "w": 7.8, "h": 15.0},
+{"role": "TextRun", "label": "…", "x": 20.0, "y": 124.5, "w": 7.8, "h": 15.0},
+{"role": "Label", "label": "https://example.com/img100.jpg", "x": 20.0, "y": 141.5, "w": 234.8, "h": 15.0},
+{"role": "TextRun", "label": "https://example.com/img100.jpg", "x": 20.0, "y": 141.5, "w": 234.8, "h": 15.0},
+{"role": "Label", "label": "100 links", "x": 20.0, "y": 158.5, "w": 55.4, "h": 16.5},
+{"role": "TextRun", "label": "100 links", "x": 20.0, "y": 158.5, "w": 55.4, "h": 16.5},
+{"role": "Button", "label": "Cancel", "x": 398.9, "y": 183.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Continue…", "x": 490.9, "y": 183.0, "w": 89.1, "h": 28.0}
+]

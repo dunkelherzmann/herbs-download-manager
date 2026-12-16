@@ -1,0 +1,13 @@
+[
+{"role": "TextInput", "label": "Enlace", "x": 120.0, "y": 16.0, "w": 460.0, "h": 26.5},
+{"role": "TextRun", "label": "http://127.0.0.1:28321/slow/photos-2026.zip", "x": 126.0, "y": 21.0, "w": 277.0, "h": 16.5},
+{"role": "Label", "label": "Enlace:", "x": 65.5, "y": 22.8, "w": 46.5, "h": 16.5},
+{"role": "TextRun", "label": "Enlace:", "x": 65.5, "y": 22.8, "w": 46.4, "h": 16.5},
+{"role": "Label", "label": "Leyendo la lista de archivos del zip…", "x": 232.9, "y": 199.0, "w": 234.2, "h": 16.5},
+{"role": "TextRun", "label": "Leyendo la lista de archivos del zip…", "x": 233.0, "y": 199.0, "w": 234.2, "h": 16.5},
+{"role": "Label", "label": "Solo se descarga el final del zip para ello", "x": 219.7, "y": 221.5, "w": 260.6, "h": 16.5},
+{"role": "TextRun", "label": "Solo se descarga el final del zip para ello", "x": 219.5, "y": 221.5, "w": 260.6, "h": 16.5},
+{"role": "Button", "label": "Cancelar", "x": 310.0, "y": 376.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Añadir", "x": 402.0, "y": 376.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Descargar", "x": 494.0, "y": 376.0, "w": 86.0, "h": 28.0}
+]

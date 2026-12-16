@@ -1,0 +1,99 @@
+{
+  "manifest_version": 3,
+  "name": "Herb's Download Manager",
+  "short_name": "Herb's DM",
+  "version": "1.62",
+  "description": "Hands the browser's downloads to Herb's Download Manager and lists the videos and sounds a page plays, ready to download.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyqtImNXMJIRd1ALV8sc7HOOvXHIW3WUSLJjt2YXWixFq7oSa8QskxbjBg/eGthy6wM/33mU29I5lxsjO7uIEybNOIOrpOxwW6Z8lIWk3gS7UQj5k9HxOqVnFHcdYwyrjBWnoc4ri30w0QrzgYbfMEXX2M6nX4TPbuK1XmXb0n6VsqFg0vP7ApU5OPm91nQIwmXejttvF3TLMCShAWOW0GrbQt20leyFW+MTwDVOhaH3xwlWSc66jJyFWxD+mkwJi2/FzjnHYPRZa4PFU1xfi0++sN3p6nDr+P5QXexiZdrD/BdkySJsvzdL9WamR+beOBr4jS3iLfqsvFOjt1P3UqwIDAQAB",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "hdm@herbsdownloadmanager.org",
+      "strict_min_version": "128.0"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "naming.js",
+      "background.js"
+    ]
+  },
+  "permissions": [
+    "downloads",
+    "downloads.ui",
+    "cookies",
+    "nativeMessaging",
+    "contextMenus",
+    "storage",
+    "webRequest",
+    "scripting",
+    "sidePanel",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content-main.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*", "*://music.youtube.com/*", "*://www.youtube-nocookie.com/*"],
+      "js": ["youtube.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon-32.png", "restart.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "action": {
+    "default_title": "Herb's Download Manager",
+    "default_icon": {
+      "16": "icons/toolbar-16.png",
+      "24": "icons/toolbar-24.png",
+      "32": "icons/toolbar-32.png"
+    },
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "side_panel": {
+    "default_path": "popup.html?panel=1"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+H",
+        "mac": "MacCtrl+Shift+H"
+      },
+      "description": "Open Herb's Download Manager's list"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

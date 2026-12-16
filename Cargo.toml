@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["core", "ffi", "app", "tools/hd-mock", "tools/uniffi-bindgen"]
+# FDK AAC is copied unchanged from upstream: its own warnings and tests are not ours.
+# hdm-pages links WebKitGTK: built only by the Linux packages, in the GNOME SDK (app/pages/Cargo.toml).
+exclude = ["third-party/fdk-aac", "app/pages"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+# Super reaches egui outside the Mac (Ctrl+Super+S and Ctrl+Super+T on Linux): vendor/egui-winit/PATCH.md.
+# One Wayland data device for the whole app, which takes drops too: vendor/smithay-clipboard/PATCH.md.
+[patch.crates-io]
+egui-winit = { path = "vendor/egui-winit" }
+egui = { path = "vendor/egui" }
+smithay-clipboard = { path = "vendor/smithay-clipboard" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# The MP3 converter's decoder and encoder are optimised in test and debug builds too: unoptimised, LAME takes
+# seconds per minute of sound and the tests (on the Android emulator above all) slow to a crawl.
+[profile.dev.package.mp3lame-sys]
+opt-level = 3
+[profile.dev.package.aac]
+opt-level = 3

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Open and Share hand to other apps: downloaded files, wherever they were saved. -->
+<paths>
+    <root-path name="root" path="." />
+</paths>

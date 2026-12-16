@@ -1,0 +1,117 @@
+# The Windows release files, built on GitHub's own Windows runner. scripts/release.sh starts it for the commit it
+# releases, waits, and takes its files; the Mac, Linux and extension files still come from release.sh.
+#   Herbs-Download-Manager-<version>-Windows-Setup.exe   the installer (Inno Setup), not code-signed
+#   install-windows.ps1                                  installs it as administrator without SmartScreen's warning
+# It only builds: nothing here publishes. A release's files go to GitHub from the Mac alone, each with its
+# signature (release.sh; the key is on the Mac only), and the app takes no update without one, so a file attached
+# from here would make a release the app refuses (tests/release/release-publish-signed.test.mjs).
+name: Windows release
+run-name: Windows release ${{ inputs.request || github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to build (the default is the branch's tip)
+        required: false
+      request:
+        description: A name for the run, which release.sh uses to find it
+        required: false
+# Read-only: the build runs third-party code (cargo build scripts, Inno Setup), and no job writes anything.
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # All history and origin/main, for the version number (scripts/version.sh, windows/scripts/package-windows.ps1).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Inno Setup at one known version. The runner's own copy is used when it is that version; otherwise Chocolatey's
+      # package of it (the installer is inside the package) is downloaded, checked against its SHA-512 and installed.
+      # To move to a new version: its Version and PackageHash from
+      # https://community.chocolatey.org/api/v2/FindPackagesById()?id='innosetup'
+      - name: Inno Setup, pinned
+        env:
+          INNO_VERSION: 6.7.1
+          INNO_SHA512: QxqfCo1A2V+KBMjZhhfS9uiKwItloBvh8nLWl4w/cmrhGPnX3ATCtSpCnd7D1JE1ihyL8vd97uCr2oYGqXXrYQ==
+        run: |
+          # The order windows\scripts\package-windows.ps1 looks for ISCC.exe in.
+          function Find-Iscc {
+            @((Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
+              "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          }
+          # ISCC.exe carries no version of its own (0.0.0.0), so the version is the one its installation registered
+          # (Uninstall\Inno Setup 6_is1, DisplayVersion) for the folder it is in. Chocolatey puts a shim named
+          # ISCC.exe on the PATH: the folder is that of the ISCC.exe it runs.
+          function Iscc-Version($path) {
+            if (-not $path) { return }
+            if ("$((Get-Item $path).VersionInfo.ProductVersion)" -match 'Chocolatey Shim') {
+              $line = & $path --shimgen-noop 2>&1 | Where-Object { "$_" -match 'path to executable:' } | Select-Object -First 1
+              if ("$line" -notmatch 'path to executable:\s*(.+)$') { return 'an unreadable Chocolatey shim' }
+              $path = $Matches[1].Trim()
+            }
+            $dir = (Split-Path (Resolve-Path $path)).TrimEnd('\')
+            $keys = 'HKLM:\SOFTWARE\WOW6432Node', 'HKLM:\SOFTWARE', 'HKCU:\SOFTWARE' |
+              ForEach-Object { "$_\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" }
+            $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+              Where-Object { "$($_.InstallLocation)".TrimEnd('\') -eq $dir } | Select-Object -First 1
+            if ($entry) { "$($entry.DisplayVersion)".Trim() } else { "unregistered ($dir)" }
+          }
+          $iscc = Find-Iscc
+          if ((Iscc-Version $iscc) -ne $env:INNO_VERSION) {
+            Write-Host "Found: $iscc $(Iscc-Version $iscc); installing Inno Setup $env:INNO_VERSION"
+            $dir = Join-Path $env:RUNNER_TEMP inno
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            $pkg = Join-Path $dir "innosetup.$env:INNO_VERSION.nupkg"
+            Invoke-WebRequest "https://community.chocolatey.org/api/v2/package/innosetup/$env:INNO_VERSION" -OutFile $pkg
+            $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($pkg)))
+            if ($sha -ne $env:INNO_SHA512) { throw "innosetup $env:INNO_VERSION package hash $sha, expected $env:INNO_SHA512" }
+            choco install innosetup --version $env:INNO_VERSION --source $dir --allow-downgrade --force --no-progress -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = Find-Iscc
+          }
+          if ((Iscc-Version $iscc) -ne $env:INNO_VERSION) { throw "ISCC.exe is $(Iscc-Version $iscc) ($iscc), not $env:INNO_VERSION" }
+          Write-Host "Inno Setup: $iscc $(Iscc-Version $iscc)"
+      # The app, hdm.exe and the installer, in dist\.
+      - name: Build the app, hdm.exe and the installer
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File windows\scripts\package-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content version.txt -Raw).Trim()
+          "VERSION=$version" >> $env:GITHUB_ENV
+      # The installer and its script, with the programs it installs checked first.
+      - name: Check the installer and the programs in it
+        run: |
+          $setup = "Herbs-Download-Manager-$env:VERSION-Windows-Setup.exe"
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item dist\$setup, windows\install-windows.ps1 release\
+          $errors = $null
+          [void][Management.Automation.Language.Parser]::ParseFile("$PWD\release\install-windows.ps1", [ref]$null, [ref]$errors)
+          if ($errors) { throw "install-windows.ps1 doesn't parse: $errors" }
+          & dist\HerbsDownloadManager.exe --self-check | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($f in "release\$setup", 'dist\HerbsDownloadManager.exe', 'dist\hdm.exe') {
+            # Inno Setup pads its installer's text fields with spaces.
+            $info = (Get-Item $f).VersionInfo
+            $name = "$($info.ProductName)".Trim()
+            $version = "$($info.ProductVersion)".Trim()
+            Write-Host "$f : $name $version"
+            if ($name -notin @("Herb's Download Manager", "Herb$([char]0x2019)s Download Manager") -or $version -ne $env:VERSION) {
+              throw "$f says $name $version, not Herb's Download Manager $env:VERSION"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: release/
+          if-no-files-found: error

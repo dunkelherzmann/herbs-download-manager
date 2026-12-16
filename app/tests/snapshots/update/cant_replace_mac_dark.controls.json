@@ -1,0 +1,17 @@
+[
+{"role": "Label", "label": "Downloading Herb’s DM 0.2.40", "x": 84.0, "y": 16.0, "w": 203.1, "h": 17.0},
+{"role": "TextRun", "label": "Downloading Herb’s DM 0.2.40", "x": 84.0, "y": 16.0, "w": 203.1, "h": 17.0},
+{"role": "Label", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.0, "w": 92.9, "h": 16.0},
+{"role": "TextRun", "label": "38.0 of 38.0 MB", "x": 84.0, "y": 39.0, "w": 92.9, "h": 16.0},
+{"role": "Label", "label": "Downloading", "x": 106.0, "y": 86.0, "w": 74.6, "h": 16.0},
+{"role": "TextRun", "label": "Downloading", "x": 106.0, "y": 86.0, "w": 74.6, "h": 16.0},
+{"role": "Label", "label": "Herb’s DM 0.2.40 was downloaded and checked", "x": 63.2, "y": 87.0, "w": 313.6, "h": 17.0},
+{"role": "TextRun", "label": "Herb’s DM 0.2.40 was downloaded and checked", "x": 63.0, "y": 87.0, "w": 313.6, "h": 17.0},
+{"role": "Label", "label": "Move the checked 0.2.40 from Downloads to Applications, in place of this copy, and open it.", "x": 49.9, "y": 112.0, "w": 340.1, "h": 32.0},
+{"role": "TextRun", "label": "Move the checked 0.2.40 from Downloads to Applications, in ", "x": 50.0, "y": 112.0, "w": 340.1, "h": 16.0},
+{"role": "Label", "label": "Checking SHA-256", "x": 106.0, "y": 118.0, "w": 112.3, "h": 16.0},
+{"role": "TextRun", "label": "Checking SHA-256", "x": 106.0, "y": 118.0, "w": 112.3, "h": 16.0},
+{"role": "TextRun", "label": "place of this copy, and open it.", "x": 136.5, "y": 128.0, "w": 167.4, "h": 16.0},
+{"role": "Button", "label": "OK", "x": 122.4, "y": 166.0, "w": 84.0, "h": 28.0},
+{"role": "Button", "label": "Show in Finder", "x": 214.4, "y": 166.0, "w": 103.1, "h": 28.0}
+]

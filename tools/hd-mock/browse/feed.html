@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feed</title></head><body>
+<h1>Feed</h1>
+<!-- A feed that receives its reels' DASH manifests in a data reply (as Instagram's GraphQL does), its < escaped. -->
+<script>fetch("/browse/feed.json").then((r) => r.text());</script>
+<p><a id="next" href="/browse/story.html">Next story</a></p>
+</body></html>

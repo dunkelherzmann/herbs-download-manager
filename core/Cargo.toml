@@ -1,0 +1,83 @@
+[package]
+name = "hd-core"
+description = "Herb's Download Manager engine: sources, segments, connections, mirrors, resume state and queue, with no UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The version details in hdm.exe (build.rs).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+# The tests decode the MP3s made, to check their length and sound.
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4", "mp3"] }
+hd-mock = { path = "../tools/hd-mock" }
+# test-util: the limit tests run on a paused clock (core/tests/limit_wake.rs).
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "test-util", "net", "io-util"] }
+# The unpacking tests write 7z archives no archiver makes: locked ones, and names that leave the folder.
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "aes256"] }
+
+[dependencies]
+aes = "0.8.4"
+cbc = { version = "0.1.2", features = ["alloc"] }
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+md-5 = "0.11.0"
+roxmltree = "0.20"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "system-proxy", "socks", "http2"] }
+ring = "0.17.14"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+# Two spellings of one accented name are one place (names::same_place); already built in for reqwest's URLs.
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+# Import Links reads .docx and .odt (zip, deflate only) and .webloc and web archives (plists), §5.7.
+plist = { version = "1.10.4", default-features = false }
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "aes-crypto", "bzip2", "lzma", "xz", "ppmd"] }
+# MP3 when it's chosen and the sound isn't MP3 (§15.9): Symphonia reads the MP4 or ADTS file (pure Rust, MPL-2.0),
+# Fraunhofer FDK AAC decodes every kind of AAC, HE-AAC v1 and v2 too (its Rust version in third-party/fdk-aac, as
+# upstream has it; FDK AAC licence), and LAME encodes, built from the source bundled in mp3lame-sys (LGPL).
+# THIRD-PARTY-NOTICES.md has their licences.
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "isomp4"] }
+fdk-aac = { package = "aac", path = "../third-party/fdk-aac" }
+mp3lame-encoder = "0.3.0"
+# Unpacking archives (core/src/unpack, SPECIFICATION.md §20): pure-Rust readers only (docs/torrents-and-archives.md).
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["aes256", "bzip2", "ppmd", "deflate"] }
+tar = { version = "0.4.46", default-features = false }
+flate2 = "1.1.11"
+bzip2 = "0.6.1"
+ruzstd = "0.9.1"
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["xz", "std"] }
+
+# FTP downloads (core/src/ftp.rs, §8.1): suppaftp's client on tokio, plain FTP only (MIT or Apache-2.0).
+suppaftp = { version = "13.1.0", default-features = false, features = ["tokio"] }
+
+# Torrents (Part I §19): librqbit, pinned because its API changes between versions (Apache-2.0,
+# THIRD-PARTY-NOTICES.md). None of its TLS features: reqwest's rustls comes from above, with our ring provider.
+# Its pieces' SHA-1 comes from aws-lc-rs ("sha1-ring" in its helper crates; the other choice is OpenSSL).
+librqbit = { version = "=9.1.0", default-features = false }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+librqbit-sha1-wrapper = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+# The errors of librqbit's storage trait, which core/src/torrent/storage.rs implements.
+anyhow = "1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# Android has no system Trash for files: the app keeps its own Trash folder (core/src/trash.rs).
+trash = "5.3.0"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Win32_System_IO, Win32_System_Ioctl: sparse part files (core/src/transfer.rs).
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl"] }
+# The assembly aws-lc-sys (the torrents' SHA-1) ships already built, so a Windows build needs no NASM.
+aws-lc-sys = { version = "0.47", features = ["prebuilt-nasm"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", features = ["NSURL", "NSString", "NSDictionary", "NSValue", "NSArray", "NSError"] }
