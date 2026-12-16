@@ -1149,8 +1149,8 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
 - **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux
   binary's archive, and the Windows installed folder.
-- **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 apps tried before it
-  were removed on 2026-12-05 ("the egui version of the app should be the only version"). Every line of
+- **Herb's DM is the egui app**, the one desktop app and the original: the Swift, GTK and Win32 trials
+  ended on 2026-12-05 ("the egui version of the app should be the only version"). Every line of
   Part II is to be checked again on it (enhancements.md, 2026-12-05).
 
 ### 1.1 Opening at login

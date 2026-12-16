@@ -6,8 +6,7 @@ is the product, `enhancements.md` and `bugs.md` the record of requests.
 ## The desktop app
 
 Herb's DM on the Mac, Linux and Windows is the egui app in `app/`: the one desktop app, the original, and the only
-one maintained. The Swift, GTK and Win32 apps it replaced were a trial and were removed on 2026-12-05 (my request:
-"the egui version of the app should be the only version"); git history keeps them. Never call it a rewrite, port or
+one maintained. The Swift, GTK and Win32 trials ended on 2026-12-05. Their code lives in git history. Never call it a rewrite, port or
 branch in text, versions or names; its builds number 0.2.N (`VERSION` 0.2). Build it with `macos/scripts/build-mac.sh
 [--install] [--zip]` on the Mac, `linux/scripts/build-linux.sh --install` on Linux and `windows\scripts\package-windows.ps1`
 on Windows; its packaging files (icons, the Flatpak manifest, the installer) are in `macos/`, `linux/` and `windows/`.

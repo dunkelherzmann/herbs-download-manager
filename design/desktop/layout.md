@@ -232,7 +232,7 @@ Tab and the arrows move between buttons; a text field keeps Tab and arrows.
 
 | Alert | Buttons, left to right (default *in italics*) |
 |---|---|
-| Delete “x”? / Delete N downloads? | Cancel · *Remove* · Trash · Delete (red, last; erased, can't be put back; my choice of 2026-12-04, one word each with a hover bubble saying what each does since 2026-12-06). Missing files: Cancel · *Remove* |
+| `Delete “x”?` / Delete N downloads? | Cancel · *Remove* · Trash · Delete (red, last; erased, can't be put back; my choice of 2026-12-04, one word each with a hover bubble saying what each does since 2026-12-06). Missing files: Cancel · *Remove* |
 | A different “x” is already in … (§5.6) | Skip · Replace (red) · *Keep Both*; "Do the same for the rest" when more follow |
 | This download can't be resumed and will start over. Pause anyway? | *Cancel* · Pause |
 | Restart “x”? | *Cancel* · Restart (red) |
@@ -281,7 +281,7 @@ references.md 4).
 
 ## Back up and restore [30]: not wanted
 
-Left out at my request (2026-12-04): "download managers dont need to backup restore their data". The downloads
+Left out at my request (2026-12-04): "download managers dont need to backup restore their data". The downloads <!-- humanize: ok -->
 list rebuilds itself from the files and links; nothing here is hard to make again.
 
 ## Words per system
