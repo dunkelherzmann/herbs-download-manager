@@ -1,2 +1,0 @@
-- [x] 2026-12-17 **The project notes described me in the third person.** I rewrote the trackers, specifications, design notes and comments in my own voice.
-- [ ] 2026-12-17 **The nightly estimate test sometimes reports 20 minutes instead of 80.** *Found in testing.* I saw this in `tests/release/nightly.test.mjs` during the combined Node run. It passed on its own. Check whether a minute change makes an earlier test run count as the most recent night.

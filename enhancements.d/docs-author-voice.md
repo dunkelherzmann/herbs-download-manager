@@ -1,1 +1,0 @@
-- [x] 2026-12-17 **Use my handle for attribution.** Use `dunkelherzmann` in the licence, copyright notices and review log.

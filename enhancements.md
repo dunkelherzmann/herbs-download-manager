@@ -859,3 +859,4 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] 2026-12-16 (Mac, Android): **Use com.dnklhrzmnn for app IDs that contained my name.** Check screenshots and update the documentation, package paths, bindings and tests.
   - [x] Mac bundle
   - [x] Android application and tests
+- [x] 2026-12-17 **Use my handle for attribution.** Use `dunkelherzmann` in the licence, copyright notices and review log.
