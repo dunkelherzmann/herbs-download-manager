@@ -1390,3 +1390,7 @@ No bugs reported yet.
   - [ ] Windows
 - [x] 2026-12-17 (Android): **The APK's signing certificate named me.** *Found in testing* (checking v0.2.2419's files before retiring the old releases). The release key of 2026-12-09 read `O=my old name`, so every APK signed with it carried my name. A new release key (`O=dunkelherzmann`, its certificate in `android/release-cert.sha256`) signs the APK from v0.2.2419 on, re-signed in that release. The package changed with the new app ID, so no earlier copy updates to it in any case. The old key is kept, not used.
   - [x] Android
+- [ ] 2026-12-17 (Windows): **Updating can interrupt downloads even if the checksum fails** (found in testing).
+  `windows/install-windows.ps1` force-stops installed copies before checking the installer. Check first, let the app
+  save its list through Quit, and reopen it only if it was running.
+  - [ ] Windows

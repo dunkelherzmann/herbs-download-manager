@@ -865,3 +865,7 @@ A box is ticked once the change has shipped. A request that covers several platf
 
 - [ ] 2026-12-17 (Android) **Android: update itself from GitHub.** "make immich2 capable of checking for updates on my github profile and to update itself using the latest newest release available on my github", then "in fact, this request applies to all of our apps". Immich² first. The desktop's Check for Updates already downloads, checks and installs a release in place (Part II §18); the Android app still has none: check the newest release, offer it with its notes, check the APK's package and signing certificate, and install it through Android's installer.
 - [ ] 2026-12-17 **Flatpak ID to `com.dnklhrzmnn.herbsdownloadmanager`** with a `~/.var/app` data move. The Flatpak is still `org.herbsdownloadmanager.app` (no name in it); moving it needs the user's data moved too.
+- [x] 2026-12-17 (Mac, Linux, Windows): **Install from the latest release with one command.** dunkelherzmann: "Along with providing the installation files themselves as releases, can you add the following approach for all windows apps? irm https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-windows.ps1 | iex. Also, can you create a macos and linux equivalent single-liner installer that gets the binary from our github repo and installs a local copy just like the irm / iex windows approach does?"
+  - [x] Mac
+  - [x] Linux
+  - [x] Windows
