@@ -210,10 +210,11 @@ curl -fsSL https://github.com/dunkelherzmann/herbs-download-manager/releases/lat
 curl -fsSL https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-linux.sh | sh
 ```
 
-These commands run a script from the latest release. Each checks the package against the release’s
+These commands run a script from the latest release. Each checks the package against the release's
 `SHA256SUMS.txt` and keeps your downloads, history and settings. Run the same command to update.
 On macOS the app goes in `/Applications` if writable, otherwise in `~/Applications`. Linux installs the
-Flatpak for your account. Both reopen the app if it was running. Windows opens it after every install.
+Flatpak for your account. If the Linux app is running, choose **Quit** when prompted so it can save
+which downloads to resume. Both scripts reopen the app if it was running. Windows opens it after every install.
 
 For a specific release, save the script and run it with the version you want, for example
 `sh install-linux.sh --version 0.2.123`, `sh install-macos.sh --version 0.2.123` or

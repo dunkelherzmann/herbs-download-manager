@@ -1147,9 +1147,10 @@ a slim border at 64 px and up and none below, like Edge's and Explorer's.
 | Linux (x86_64) | Herb's DM (`app/`, Rust, egui) over the shared core: the Flatpak `org.herbsdownloadmanager.app`, or the portable binary's archive (`herbs-download-manager` with `hdm` and `hdm-pages` beside it, needing only glibc 2.39 or later; pages out of sight, Part II §15, also need the system's WebKitGTK 6.0; `linux/scripts/build-linux.sh --portable`) | Built on Linux |
 
 - **One-command install.** Each release includes `install-macos.sh`, `install-linux.sh` and `install-windows.ps1`
-  alongside the packages. Each checks the latest or requested package against that release’s `SHA256SUMS.txt`
-  and keeps the user’s data. The Mac script replaces the bundle in `/Applications` or, without write access,
-  `~/Applications`. Linux installs the Flatpak per user. Both reopen a running copy. Windows installs for
+  alongside the packages. Each checks the latest or requested package against that release's `SHA256SUMS.txt`
+  and keeps the user's data. The Mac script replaces the bundle in `/Applications` or, without write access,
+  `~/Applications`. Linux waits for the user to choose Quit before replacing a running Flatpak, so active
+  downloads can resume. It installs per user. Both reopen a running copy. Windows installs for
   all users and opens the app.
 - **Licences travel with every package:** `LICENSE` and `THIRD-PARTY-NOTICES.md` (the third-party code built in, with
   FDK AAC's licence in full) are in the Mac `.app` (`Contents/Resources`), the Flatpak (`share/licenses`), the Linux

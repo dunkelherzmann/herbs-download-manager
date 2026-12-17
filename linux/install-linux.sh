@@ -49,12 +49,10 @@ instances() {
 }
 running=$(instances)
 if [ -n "$running" ]; then
-    echo "Asking $id to stop"
-    for pid in $running; do
-        case "$pid" in *[!0-9]*|0|1) fail "Invalid Flatpak process ID" ;; esac
-        kill -TERM "$pid"
-    done
-    tries=30
+    # This app saves which downloads to resume only on Quit. Its control
+    # interface has no quit request, and TERM would skip that save.
+    echo "Choose Quit in Herb's DM to finish updating. Waiting up to two minutes..."
+    tries=120
     remaining=$(instances)
     while [ -n "$remaining" ]; do
         [ "$tries" -gt 0 ] || fail "Quit $id and try again"
