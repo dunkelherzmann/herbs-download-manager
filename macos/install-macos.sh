@@ -23,7 +23,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
 # The manifest names the package, even when latest moves during the download.
-curl -fsSL "$base/SHA256SUMS.txt" -o "$work/sums"
+curl -fsSL --connect-timeout 15 --speed-limit 1 --speed-time 15 --max-time 1800 "$base/SHA256SUMS.txt" -o "$work/sums"
 package=$(awk '$2 ~ /^Herbs-Download-Manager-[0-9]+(\.[0-9]+)+-macOS\.zip$/ {print $2}' "$work/sums")
 [ -n "$package" ] || fail "No macOS zip in SHA256SUMS.txt"
 case "$package" in *[[:space:]]*) fail "Ambiguous package list" ;; esac
@@ -31,7 +31,7 @@ found=${package#Herbs-Download-Manager-}
 found=${found%-macOS.zip}
 [ -z "$version" ] || [ "$version" = "$found" ] || fail "Expected $version, found $found"
 echo "Downloading $package"
-curl -fsSL "$releases/download/v$found/$package" -o "$work/$package"
+curl -fsSL --connect-timeout 15 --speed-limit 1 --speed-time 15 --max-time 1800 "$releases/download/v$found/$package" -o "$work/$package"
 expected=$(awk -v file="$package" '$2 == file {print $1}' "$work/sums")
 actual=$(shasum -a 256 "$work/$package")
 [ "${actual%% *}" = "$expected" ] || fail "Checksum mismatch for $package"
