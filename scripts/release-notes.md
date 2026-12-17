@@ -2,14 +2,14 @@ A download manager for macOS, Linux and Windows, and for Android phones. It down
 
 This is a testing app in early development (0.x), shared as is: no support is promised or given. What's reported and what's done is tracked in [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md) and [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md).
 
-## What's new since 0.1.221
+## What's new since 0.2.1488
 
-- **The Android app's first release.** `Herbs-Download-Manager-VERSION-Android.apk` is the phone app: the same
-  engine as the desktop app, a browser of its own with uBlock Origin, downloads that go on in the background, and its
-  own Trash. How to install it is below.
-- **The desktop app is now 0.2,** the app pictured in the
-  [README](https://github.com/dunkelherzmann/herbs-download-manager#readme), the same window on macOS, Linux and
-  Windows. Everything done since 0.1.221 is in
+- **New app IDs.** The app is `com.dnklhrzmnn.HerbsDownloadManager` on macOS and
+  `com.dnklhrzmnn.herbsdownloadmanager` on Android. Android installs this APK next to an earlier one instead of over
+  it: keep the earlier copy until you no longer need its queue or settings. Earlier releases were retired
+  ([docs/releases-retired.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/docs/releases-retired.md)).
+- **Signed files.** Every file here has a minisign signature, and the app checks it before it updates itself.
+- Everything else done since 0.2.1488 is in
   [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md) and
   [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md).
 
