@@ -860,3 +860,5 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac bundle
   - [x] Android application and tests
 - [x] 2026-12-17 **Use my handle for attribution.** Use `dunkelherzmann` in the licence, copyright notices and review log.
+- [ ] 2026-12-17 **Republish the GitHub release with the new app ID.** v0.2.1488, the Latest release, still carries the old ID `com.oldname.*`. Waits on my word to republish.
+  - [ ] Android
