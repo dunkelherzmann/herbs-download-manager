@@ -1394,3 +1394,6 @@ No bugs reported yet.
   `windows/install-windows.ps1` force-stops installed copies before checking the installer. Check first, let the app
   save its list through Quit, and reopen it only if it was running.
   - [ ] Windows
+- [ ] 2026-12-18 (Mac): **The release copies the APK to the wrong NAS folder** (found releasing 0.2.2428).
+  `scripts/nas-apk.sh` defaults to `/Volumes/NAS/Downloads`, which isn't an allowed NAS place; only
+  `/Volumes/NAS/Software/Android` is. Default to that folder and keep only the newest copy there.
