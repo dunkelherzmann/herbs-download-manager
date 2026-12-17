@@ -74,10 +74,12 @@ LIN="Herbs-Download-Manager-$VERSION-Linux.flatpak"
 LINPORT="Herbs-Download-Manager-$VERSION-Linux-x86_64.tar.gz"
 SETUP="Herbs-Download-Manager-$VERSION-Windows-Setup.exe"
 PS1="install-windows.ps1"
+MACSH="install-macos.sh"
+LINSH="install-linux.sh"
 APK="Herbs-Download-Manager-$VERSION-Android.apk"
 EXTZIP="Herbs-DM-extension-$EXT.zip"
 # Every file the release publishes, each with its line in SHA256SUMS.txt.
-ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 install-macos.sh install-linux.sh $APK $EXTZIP"
+ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $MACSH $LINSH $APK $EXTZIP"
 echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 
 # Linux and Windows build at the same time as the Mac.
@@ -165,7 +167,7 @@ git -C "$ROOT" archive --format=zip --prefix="Herbs-DM-extension-$EXT/" -o "$OUT
 echo "extension: $EXTZIP"
 sed -e "s/VERSION/$VERSION/g" -e "s/EXTENSION/$EXT/g" "$WT/scripts/release-notes.md" >"$OUT/notes.md"
 [ "$failed" = 0 ] || exit 1
-cp "$WT/macos/install-macos.sh" "$WT/linux/install-linux.sh" "$OUT/"
+cp "$WT/macos/$MACSH" "$WT/linux/$LINSH" "$OUT/"
 (cd "$OUT" && shasum -a 256 $ASSETS >SHA256SUMS.txt)
 # Each file's signature, read back with the app's public key; a file that can't be signed stops the release.
 sh "$WT/scripts/release-sign.sh" "$KEYS" "$OUT" $ASSETS SHA256SUMS.txt || exit 1
