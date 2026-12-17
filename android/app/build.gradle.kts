@@ -89,7 +89,7 @@ android {
         // the app on a path of its own (version.txt, compiled into the Rust library), so the two can disagree.
         testInstrumentationRunnerArguments["expectedVersion"] = appVersion
     }
-    // The published APK's key (2026-12-09) is on my Mac only, never in git: android-release.jks with its
+    // The published APK's key (since 2026-12-17) is on my Mac only, never in git: android-release.jks with its
     // password in android-release.password beside it (HDM_ANDROID_KEYSTORE names another .jks). Every update must
     // carry this key, or phones refuse it. Without the file (the workers, GitHub) a build takes the debug key and
     // is for trying only; scripts/release.sh checks the APK's certificate before it publishes one. Where the file

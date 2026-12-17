@@ -120,7 +120,7 @@ run_tests() {
 run_tests "$@"
 status=$?
 [ $status != 124 ] || echo "test-app: Gradle didn't finish in ${HDM_GRADLE_LIMIT:-10800} s: stopped" >&2
-# A copy signed with another key (a run from a branch older than the release key, 2026-12-09, or the other way round)
+# A copy signed with another key (a run from a branch older than the release key, 2026-12-17, or the other way round)
 # refuses this build. On an emulator that copy is a leftover: uninstalled, and the run tried once more. On the phone
 # it may be my own copy with my downloads, so nothing is uninstalled and the run fails below.
 # A serial set by hand counts as the phone too unless it is an emulator's.

@@ -307,7 +307,8 @@
 - **Driving the emulator by hand**: hold `~/Library/Application Support/hdm-android/hdm-test-emulator.lock` (env.sh's `HDM_CACHE`; not `~/Library/Caches`, which a cleaner app empties) the way `test-app.sh` does (mkdir,
   and the pid of a `sleep` that holds it), and tap buttons by their label (`uiautomator dump`, its bounds), never by
   fixed coordinates.
-- **The published APK and its key** (2026-12-09): `scripts/release.sh` builds `assembleRelease` on the Mac and
+- **The published APK and its key** (2026-12-17; the key of 2026-12-09 named me in its certificate and was replaced
+  with the new app ID, which no old copy updates to anyway): `scripts/release.sh` builds `assembleRelease` on the Mac and
   publishes `Herbs-Download-Manager-<version>-Android.apk` only if it carries the certificate in
   `android/release-cert.sha256`. The key is `~/.config/herbs-download-manager/android-release.jks` (password in
   `android-release.password` beside it), on my Mac only; I keep its backup. Never copy either into the
