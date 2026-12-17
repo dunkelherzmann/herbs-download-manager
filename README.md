@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="#downloads"><b>Download Herb's DM</b></a> ·
+  <a href="#install"><b>Download Herb's DM</b></a> ·
   <a href="https://github.com/dunkelherzmann/herbs-download-manager/releases">Releases</a> ·
   <a href="HELP.md">Help</a> ·
   <a href="https://github.com/dunkelherzmann">All of Herb's apps</a>
@@ -47,7 +47,7 @@
   <a href="#browser-extension">Browser extension</a> ·
   <a href="#command-line-and-mcp-server">Command line</a> ·
   <a href="#on-android">Android</a> ·
-  <a href="#downloads">Downloads</a> ·
+  <a href="#install">Install</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#status">Status</a>
 </p>
@@ -190,6 +190,35 @@ key keep your data.
 
 <br clear="right">
 
+## Install
+
+**Windows** · Open PowerShell as administrator.
+
+```powershell
+irm https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-windows.ps1 | iex
+```
+
+**macOS** · Open Terminal.
+
+```sh
+curl -fsSL https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-macos.sh | sh
+```
+
+**Linux** · Open a terminal with Flatpak installed.
+
+```sh
+curl -fsSL https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-linux.sh | sh
+```
+
+These commands run a script from the latest release. Each checks the package against the release’s
+`SHA256SUMS.txt` and keeps your downloads, history and settings. Run the same command to update.
+On macOS the app goes in `/Applications` if writable, otherwise in `~/Applications`. Linux installs the
+Flatpak for your account. Both reopen the app if it was running. Windows opens it after every install.
+
+For a specific release, save the script and run it with the version you want, for example
+`sh install-linux.sh --version 0.2.123`, `sh install-macos.sh --version 0.2.123` or
+`powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Version 0.2.123`.
+
 ## Downloads
 
 Prebuilt files are on the [Releases](https://github.com/dunkelherzmann/herbs-download-manager/releases/latest)
@@ -227,14 +256,7 @@ pages' players out of sight (it needs WebKitGTK 6.0).
 
 ### Windows
 
-The Windows files aren't code-signed, so the simplest way to install is the install script. Open PowerShell as
-administrator (right-click Start ▸ **Terminal (Admin)**) and paste:
-
-```powershell
-irm https://github.com/dunkelherzmann/herbs-download-manager/releases/latest/download/install-windows.ps1 | iex
-```
-
-It downloads the latest installer, checks it against the release's `SHA256SUMS.txt` and installs the app for all users
+The PowerShell command above downloads the latest installer, checks it against the release's `SHA256SUMS.txt` and installs the app for all users
 in Program Files, then opens it. Windows SmartScreen doesn't step in, because it only checks files a browser marked as
 downloaded from the internet, and the script removes that mark. It changes no security setting. Run it again to
 update. If you'd rather run a saved copy, download `install-windows.ps1` from the Releases page and run

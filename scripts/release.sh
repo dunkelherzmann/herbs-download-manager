@@ -8,7 +8,7 @@
 # Files: Herbs-Download-Manager-<version>-macOS.zip (the .app, ad-hoc signed, not notarized),
 # …-Linux.flatpak (a bundle that installs the GNOME runtime from Flathub), …-Linux-x86_64.tar.gz (the portable binary:
 # the app, hdm and hdm-pages, needing only glibc), …-Windows-Setup.exe (the installer, not
-# code-signed), install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
+# code-signed), install-macos.sh, install-linux.sh, install-windows.ps1 (installs it as administrator without SmartScreen's warning; its name never changes,
 # so releases/latest/download/install-windows.ps1 always finds the newest; Windows has no portable copy),
 # …-Android.apk (the phone app for arm64, Android 8 or later, built here and signed with the release key in
 # ~/.config/herbs-download-manager/android-release.jks, which is on this Mac only and never in git; the APK must carry
@@ -77,7 +77,7 @@ PS1="install-windows.ps1"
 APK="Herbs-Download-Manager-$VERSION-Android.apk"
 EXTZIP="Herbs-DM-extension-$EXT.zip"
 # Every file the release publishes, each with its line in SHA256SUMS.txt.
-ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 $APK $EXTZIP"
+ASSETS="$MAC $LIN $LINPORT $SETUP $PS1 install-macos.sh install-linux.sh $APK $EXTZIP"
 echo "Release $VERSION from $(git -C "$ROOT" log -1 --format='%h %s' "$COMMIT")"
 
 # Linux and Windows build at the same time as the Mac.
@@ -165,6 +165,7 @@ git -C "$ROOT" archive --format=zip --prefix="Herbs-DM-extension-$EXT/" -o "$OUT
 echo "extension: $EXTZIP"
 sed -e "s/VERSION/$VERSION/g" -e "s/EXTENSION/$EXT/g" "$WT/scripts/release-notes.md" >"$OUT/notes.md"
 [ "$failed" = 0 ] || exit 1
+cp "$WT/macos/install-macos.sh" "$WT/linux/install-linux.sh" "$OUT/"
 (cd "$OUT" && shasum -a 256 $ASSETS >SHA256SUMS.txt)
 # Each file's signature, read back with the app's public key; a file that can't be signed stops the release.
 sh "$WT/scripts/release-sign.sh" "$KEYS" "$OUT" $ASSETS SHA256SUMS.txt || exit 1
