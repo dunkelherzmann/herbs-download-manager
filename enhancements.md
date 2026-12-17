@@ -862,3 +862,5 @@ A box is ticked once the change has shipped. A request that covers several platf
 - [x] 2026-12-17 **Use my handle for attribution.** Use `dunkelherzmann` in the licence, copyright notices and review log.
 - [ ] 2026-12-17 **Republish the GitHub release with the new app ID.** v0.2.1488, the Latest release, still carries the old ID `com.oldname.*`. Waits on my word to republish.
   - [ ] Android
+
+- [ ] 2026-12-17 (Android) **Android: update itself from GitHub.** "make immich2 capable of checking for updates on my github profile and to update itself using the latest newest release available on my github", then "in fact, this request applies to all of our apps". Immich² first. The desktop's Check for Updates already downloads, checks and installs a release in place (Part II §18); the Android app still has none: check the newest release, offer it with its notes, check the APK's package and signing certificate, and install it through Android's installer.
