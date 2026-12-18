@@ -1068,7 +1068,7 @@ class ShotsTest : Base() {
         val noteAt = rule.onNode(androidx.compose.ui.test.hasText("TEST note", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("the bubble $bubble is drawn over the note $noteAt", bubble.bottom <= noteAt.top + 1)
         rule.runOnIdle { model.clearNote(model.note.value ?: return@runOnIdle) }
-        // Past 99 found the badge reads 99+ (kernel.org's Linux 2.0 folder links to some 300 files; GNU's IPv4 was down).
+        // Past 99 found the badge reads 99+ (kernel.org's Linux 2.0 folder links to some 300 files).
         rule.runOnUiThread { page.go("https://cdn.kernel.org/pub/linux/kernel/v2.0/") }
         runCatching { waitUntil(240) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) > 99 && !page.scanning && !page.loading } }.onFailure { throw AssertionError("found ${com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page)} of ${page.files.size}", it) }
         shot("found-circle-many", wait = 1000)

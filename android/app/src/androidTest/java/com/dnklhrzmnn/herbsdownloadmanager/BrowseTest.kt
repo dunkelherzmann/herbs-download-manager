@@ -269,8 +269,11 @@ class BrowseTest : Base() {
     /** Wikimedia Commons' Example.jpg page: a real page that links its picture in several sizes. */
     private val commonsFile = "https://commons.wikimedia.org/wiki/File:Example.jpg"
 
-    /** GNU Hello's releases, a real server's own list of real files. */
-    private val gnuHello = "https://ftp.gnu.org/gnu/hello/"
+    /**
+     * kernel.org's Linux 1.0 folder, a real server's own list of some 50 real files (the GNU Hello list it replaced, on GNU's
+     * FTP server, timed out over IPv4 from the test network on 2026-12-18).
+     */
+    private val kernelOne = "https://cdn.kernel.org/pub/linux/kernel/v1.0/"
 
     /** MDN's video example: its CC0 flower clip (interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4). */
     private val mdnVideo = "https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html"
@@ -372,34 +375,34 @@ class BrowseTest : Base() {
     }
 
     /**
-     * Found on this page lists the files a page links to, with the At least filter and the selection bar: GNU Hello's
-     * releases, a real server's own list of its files, two of them downloaded whole.
+     * Found on this page lists the files a page links to, with the At least filter and the selection bar: kernel.org's
+     * Linux 1.0 folder, a real server's own list of its files, two of them downloaded whole.
      */
     @Test fun foundOnThisPageListsARealPagesFilesAndDownloadsTheSelected() {
         browse()
-        open(gnuHello)
-        // The scan asks each linked file's server for its size (up to 120 s; GNU's server is far away and sometimes slow).
-        runCatching { waitUntil(150) { page.files.any { it.name == "hello-2.10.tar.gz" } && page.files.any { it.name == "hello-2.12.1.tar.gz" } } }
+        open(kernelOne)
+        // The scan asks each linked file's server for its size (up to 120 s).
+        runCatching { waitUntil(150) { page.files.any { it.name == "linux-1.0.tar.gz" } && page.files.any { it.name == "linux-1.0.patch.pl15.gz" } } }
             .onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
-        rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo()
+        rule.onNodeWithTag("file:linux-1.0.tar.gz").performScrollTo()
         // Each file shows its type (enhancements.md 2026-12-03): GZ for a .tar.gz, and an archive's icon, no picture.
-        rule.onNode(hasTestTag("file-type") and hasText("GZ") and hasAnyAncestor(hasTestTag("file:hello-2.10.tar.gz")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag("file-type") and hasText("GZ") and hasAnyAncestor(hasTestTag("file:linux-1.0.tar.gz")), useUnmergedTree = true).assertExists()
         // (Its list is long: the picker at its top is scrolled back to.)
         rule.onNodeWithTag("Smallest file to show").performScrollTo().performClick()
         rule.onNodeWithText("10 MB").performClick()
         // Both are smaller: they leave the list (files of unknown size stay).
-        waitUntil { !rule.exists("hello-2.12.1.tar.gz") && !rule.exists("hello-2.10.tar.gz") }
+        waitUntil { !rule.exists("linux-1.0.patch.pl15.gz") && !rule.exists("linux-1.0.tar.gz") }
         rule.onNodeWithTag("Smallest file to show").performScrollTo().performClick()
         rule.onNodeWithText("any").performClick()
-        rule.onNodeWithTag("file:hello-2.12.1.tar.gz").performScrollTo().performClick()
-        rule.onNodeWithTag("file:hello-2.10.tar.gz").performScrollTo().performClick()
+        rule.onNodeWithTag("file:linux-1.0.patch.pl15.gz").performScrollTo().performClick()
+        rule.onNodeWithTag("file:linux-1.0.tar.gz").performScrollTo().performClick()
         waitFor("2 selected")
         rule.onNodeWithTag("download-selected").performClick()
         finished(2, 180)
-        // GNU Hello's releases, real files on a real server.
-        assertEquals(1_033_297L, sorted("Archives", "hello-2.12.1.tar.gz").length())
-        assertEquals(725_946L, sorted("Archives", "hello-2.10.tar.gz").length())
+        // Linux 1.0 and its last patch, real files on a real server.
+        assertEquals(108_650L, sorted("Archives", "linux-1.0.patch.pl15.gz").length())
+        assertEquals(1_259_161L, sorted("Archives", "linux-1.0.tar.gz").length())
     }
 
     /**
@@ -1798,9 +1801,9 @@ class BrowseTest : Base() {
      */
     @Test fun aHoldRightAfterANewTabIsntLostToItsField() {
         browse()
-        open(gnuHello)
+        open(kernelOne)
         tile("New tab")
-        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        waitUntil { Browser.shown != null && Browser.shown?.url != kernelOne }
         assertFalse("the keyboard came before the hold: the case isn't tested", keyboardShown())
         holdTabs()
         assertTrue(ui.tabsIncognito)
@@ -1815,7 +1818,7 @@ class BrowseTest : Base() {
      */
     @Test fun tabsOpenSwitchAndCloseWithUndo() {
         browse()
-        open(gnuHello)
+        open(kernelOne)
         val first = page
         waitUntil(30) { first.title.isNotEmpty() }
         tile("New tab")
@@ -1828,7 +1831,7 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("tab:Downloads").assertDoesNotExist()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
-        assertEquals("each tab keeps its page", gnuHello, page.url)
+        assertEquals("each tab keeps its page", kernelOne, page.url)
         // ✕ on the other tab: closed, then back with its page through Undo.
         tabs()
         val playerTitle = ui.tabs.mapNotNull { t -> (t.root as? com.dnklhrzmnn.herbsdownloadmanager.ui.Screen.Web)?.let { Browser.pages[it.page] } }
@@ -2029,7 +2032,7 @@ class BrowseTest : Base() {
         val kept = { first.items.any { it.optString("url") == played } }
         tile("New tab")
         waitUntil { Browser.shown != null && Browser.shown !== first }
-        open(gnuHello)
+        open(kernelOne)
         val tab = first.tabId
         val isOpen = { java.util.concurrent.atomic.AtomicBoolean().also { r -> InstrumentationRegistry.getInstrumentation().runOnMainSync { r.set(first.session.isOpen) } }.get() }
         // What Gecko tells the session when Android kills its content process: GeckoView closes the session, then calls
@@ -2069,11 +2072,11 @@ class BrowseTest : Base() {
      */
     @Test fun tabsComeBackAfterARelaunchButIncognitoOnesDont() {
         browse()
-        open(gnuHello)
+        open(kernelOne)
         waitUntil(30) { page.title.isNotEmpty() }
         val firstTitle = page.title
         tile("New tab")
-        waitUntil { Browser.shown != null && Browser.shown?.url != gnuHello }
+        waitUntil { Browser.shown != null && Browser.shown?.url != kernelOne }
         open(vimeoGuide)
         waitUntil(30) { page.title.contains("Vimeo") }
         val secondTitle = page.title
@@ -2082,12 +2085,12 @@ class BrowseTest : Base() {
         // From an incognito tab Tabs shows the incognito ones: a hold on the tab button goes to your tabs.
         holdTabs()
         rule.onNodeWithTag("tab:$firstTitle").performClick()
-        waitUntil { Browser.shown?.url == gnuHello }
+        waitUntil { Browser.shown?.url == kernelOne }
         restartApp()
-        waitUntil(90) { Browser.shown != null && Browser.shown?.url == gnuHello }
+        waitUntil(90) { Browser.shown != null && Browser.shown?.url == kernelOne }
         assertEquals("Downloads and both pages, no incognito tab", 3, ui.tabs.size)
         assertTrue(ui.tabs.none { (it.root as? com.dnklhrzmnn.herbsdownloadmanager.ui.Screen.Web)?.incognito == true })
-        assertEquals("in their order", listOf(gnuHello, vimeoGuide), ui.tabs.drop(1).map { t ->
+        assertEquals("in their order", listOf(kernelOne, vimeoGuide), ui.tabs.drop(1).map { t ->
             Browser.pages[(t.root as com.dnklhrzmnn.herbsdownloadmanager.ui.Screen.Web).page]?.url ?: t.savedUrl
         })
         tabs()
@@ -2101,7 +2104,7 @@ class BrowseTest : Base() {
      */
     @Test fun tabsAndPagesSurviveTheWindowBeingMadeAnew() {
         browse()
-        open(gnuHello)
+        open(kernelOne)
         val first = page
         waitUntil(30) { first.title.isNotEmpty() }
         tile("New incognito tab")
@@ -2117,7 +2120,7 @@ class BrowseTest : Base() {
         holdTabs()
         rule.onNodeWithTag("tab:${first.title}").performClick()
         waitUntil { Browser.shown === first }
-        assertEquals("the page wasn't reloaded from scratch", gnuHello, first.url)
+        assertEquals("the page wasn't reloaded from scratch", kernelOne, first.url)
     }
 
     /**
@@ -2126,15 +2129,15 @@ class BrowseTest : Base() {
      */
     @Test fun foundsRemoveAndDeleteAllWithUndo() {
         browse()
-        open(gnuHello)
-        val listed = { page.foundFiles.size >= 3 && page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
+        open(kernelOne)
+        val listed = { page.foundFiles.size >= 3 && page.foundFiles.any { it.name == "linux-1.0.tar.gz" } }
         runCatching { waitUntil(150) { listed() } }.onFailure { throw AssertionError("scanning ${page.scanning}, files ${page.files.map { it.name }}", it) }
         foundSheet()
-        rule.onNodeWithContentDescription("Remove hello-2.10.tar.gz from this list").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Remove linux-1.0.tar.gz from this list").performScrollTo().performClick()
         waitFor("Removed from the list")
-        assertTrue(page.foundFiles.none { it.name == "hello-2.10.tar.gz" })
+        assertTrue(page.foundFiles.none { it.name == "linux-1.0.tar.gz" })
         undo()
-        waitUntil { page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
+        waitUntil { page.foundFiles.any { it.name == "linux-1.0.tar.gz" } }
         rule.onNodeWithText("Delete all").performClick()
         waitFor("Found list emptied")
         rule.onNodeWithContentDescription("Found on this page (0)").assertExists()
