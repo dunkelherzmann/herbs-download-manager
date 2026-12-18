@@ -506,11 +506,13 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { drag = ui.foundAway ?: Offset(0f, -note.toFloat()) },
-                        onDrag = { change, by -> change.consume(); drag = inside((drag ?: Offset.Zero) + by) },
+                        // Lifted 1.1x, the circle gets the finger's move in its own scaled units: scaled back so it keeps under the finger.
+                        onDrag = { change, by -> change.consume(); drag = inside((drag ?: Offset.Zero) + by * 1.1f) },
                         onDragEnd = {
                             val o = drag ?: Offset.Zero
                             drag = null
-                            if (o.getDistance() <= snap) {
+                            // Home is where it rides: above a note while one shows.
+                            if (o.getDistance() <= snap || (o - Offset(0f, -note.toFloat())).getDistance() <= snap) {
                                 ui.foundAway = null
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             } else ui.foundAway = o
