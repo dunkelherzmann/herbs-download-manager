@@ -82,6 +82,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
@@ -205,8 +208,9 @@ fun MainScreen(ui: Ui) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             // The chips stay in selection mode (selection.png).
             Chips(inCategory, filter, lead = { CategoryChip(category) { categorySheet = true } }) { model.setFilter(it) }
-            if (selecting) SelectAllRow(allShown, shown.any { it.id in ui.selection }, shown.isNotEmpty(), wide = thumbnailsOn) { ui.selectAllShown() }
             VpnNote(ui)
+            // Always over the list, pinned while it scrolls (enhancements.md 2026-12-18); only an empty list has none.
+            if (shown.isNotEmpty()) SelectAllRow(allShown, shown.any { it.id in ui.selection }, true, wide = thumbnailsOn) { ui.selectAllShown() }
             // "2 of 12 downloads hold “ubuntu”" under the rows (search.png); "0 of 1 download holds …" for a list of one.
             val result: (@Composable () -> Unit)? = if (searchOpen && search.isNotEmpty()) { {
                 Text(if (rows.size == 1) t("main.searchResult.ofOne", "shown" to matching.size, "search" to search)
@@ -487,8 +491,9 @@ private fun Empty() =
 
 /**
  * A row: the file's icon or thumbnail (a tick once selected), the name, the bar while unfinished, one line of figures,
- * ⏸ ▶ ↻. A long press selects it, then opens its menu (enhancements.md 2026-12-03): Open File, Share File, Share Link,
- * Remove…, Move to Trash…, Delete… (each asks first).
+ * ⏸ ▶ ↻. A tap on the icon selects it, Gmail's way (enhancements.md 2026-12-18); a tap on the rest opens it, even
+ * while selecting; a long press opens its menu and selects nothing: Open File, Share File, Share Link, Remove…,
+ * Move to Trash…, Delete… (each asks first).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -496,7 +501,6 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
     val ctx = LocalContext.current
     val segments by ui.model.segments.collectAsState()
     val thumbnails by ui.model.showThumbnails.collectAsState()
-    val selecting = ui.selection.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
     fun fileNow() = row.status.isFinished && row.path?.let { File(it).exists() } == true
     val fileThere = fileNow()
@@ -504,44 +508,52 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .combinedClickable(
                 onClick = {
                     when {
-                        selecting -> if (selected) ui.selection.remove(row.id) else ui.selection.add(row.id)
                         // A finished file opens; one whose file is gone opens its screen instead (android-bugs.md).
                         // Looked up at the tap: a file deleted outside the app redraws nothing, so `fileThere` can be stale.
                         fileNow() -> openFile(ctx, row.path!!)
                         else -> ui.go(Screen.Detail(row.id))
                     }
                 },
-                // Selected first, then its menu (enhancements.md 2026-12-03): with nothing chosen, it stays selected.
-                onLongClick = {
-                    if (!selected) ui.selection.add(row.id)
-                    menu = true
-                },
+                // Its menu only: selecting is the icon's and Select all's (enhancements.md 2026-12-18).
+                onLongClick = { menu = true },
             )
-            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
+            .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // In selection mode every row shows its circle: ticked once selected, empty until then.
+        // The icon (or thumbnail) is the row's check box: ticked circle once selected, its own picture until then.
         val icon = @Composable {
             Icon(
-                when {
-                    selected -> Icons.Filled.CheckCircle
-                    selecting -> Icons.Outlined.RadioButtonUnchecked
-                    else -> kindIcon(row.kind)
-                },
+                if (selected) Icons.Filled.CheckCircle else kindIcon(row.kind),
                 contentDescription = null,
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // With thumbnails on, every row's picture or icon takes a 40 dp square, so the names line up.
-        if (thumbnails) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            if (!selecting && fileThere && Thumbnails.has(row.kind)) RowThumbnail(row.path!!, row.kind, icon) else icon()
-        } else icon()
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        // Its target is the icon's whole column, the row's height (layout.md, element 34): 16 dp either side of it.
+        val selectLabel = if (selected) t("main.unselectRow", "name" to row.name) else t("main.selectRow", "name" to row.name)
+        Box(
+            Modifier.fillMaxHeight()
+                // A tap toggles; a long press opens the row's menu here too (Reviewer: a toggleable swallowed it).
+                .combinedClickable(
+                    role = Role.Checkbox,
+                    onClick = { if (row.id in ui.selection) ui.selection.removeAll { it == row.id } else ui.selection.add(row.id) },
+                    onLongClick = { menu = true },
+                )
+                .semantics { contentDescription = selectLabel; toggleableState = androidx.compose.ui.state.ToggleableState(selected) }
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+                .testTag("select-row:${row.name}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            // With thumbnails on, every row's picture or icon takes a 40 dp square, so the names line up.
+            if (thumbnails) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                if (!selected && fileThere && Thumbnails.has(row.kind)) RowThumbnail(row.path!!, row.kind, icon) else icon()
+            } else icon()
+        }
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             FileName(row.name, style = MaterialTheme.typography.bodyLarge)
             // Finished and failed rows have no bar (mockup): their line says it all.
             if (!row.status.isFinished && !row.status.isFailed) {
@@ -562,11 +574,9 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
                  color = if (row.status.isFailed || row.unpackFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                  autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize, stepSize = 0.5.sp))
         }
-        // 12 dp between the bar and the button. Selection mode acts through its own row of commands: the rows'
-        // buttons step aside.
+        // 12 dp between the bar and the button. They stay while selecting, so the list doesn't shift under a tap.
         Spacer(Modifier.width(12.dp))
         when {
-            selecting -> {}
             row.status.isRunning ->
                 TipButton(Icons.Filled.Pause, t("main.pauseRow", "name" to row.name), t("main.pauseRowTip"), look = Look.Round) { ui.pause(listOf(row.id)) }
             // A waiting one starts now (the mockup's ▶ on a Waiting row).

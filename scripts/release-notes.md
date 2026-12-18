@@ -2,14 +2,13 @@ A download manager for macOS, Linux and Windows, and for Android phones. It down
 
 This is a testing app in early development (0.x), shared as is: no support is promised or given. What's reported and what's done is tracked in [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md) and [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md).
 
-## What's new since 0.2.1488
+## What's new since 0.2.2428
 
-- **New app IDs.** The app is `com.dnklhrzmnn.HerbsDownloadManager` on macOS and
-  `com.dnklhrzmnn.herbsdownloadmanager` on Android. Android installs this APK next to an earlier one instead of over
-  it: keep the earlier copy until you no longer need its queue or settings. Earlier releases were retired
-  ([docs/releases-retired.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/docs/releases-retired.md)).
-- **Signed files.** Every file here has a minisign signature, and the app checks it before it updates itself.
-- Everything else done since 0.2.1488 is in
+- **Version 0.3.** The project's history on GitHub was restarted, and the version moves on to 0.3, so the app still
+  sees this release as newer than 0.2.2428 and offers it as an update.
+- **Dark focus ring.** In dark mode the field you're typing in is outlined in the lighter accent, so you can see it.
+- **Android:** the Browser opens to the bookmarks without bringing up the keyboard.
+- Everything else done since 0.2.2428 is in
   [enhancements.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/enhancements.md) and
   [bugs.md](https://github.com/dunkelherzmann/herbs-download-manager/blob/main/bugs.md).
 

@@ -73,20 +73,27 @@ Top to bottom:
    when it is: the queue button shows which), then **🔍 Search** [19] alone at its right end (Start / Stop queue moved
    to the bottom row on 2026-12-10).
 3. **Filter chips** with counts [2] (as before).
-4. **The list** [3] (as before: icon or thumbnail, name, slim bar of segments, one line, Pause / Resume / Retry at the
-   right end; tap a finished one to open it, an unfinished one for its screen). The list now runs down to the bottom
-   row: the band of Search downloads and Browse (56 dp) is gone.
-   - **Long press** (`row-menu.png`) [5]: the row is selected (selection mode, below) and its menu opens beside it:
-     **Open file · Share file · Share link | Remove… · Move to trash… · Delete…** [32] (Remove… with the list and ✕,
-     Move to trash… the plain bin, Delete… the bin with ✕; each asks first, `delete.png`). Closed with nothing
-     chosen, the row stays selected.
+4. **Select all row** [31, 34]: 48 dp, always there, pinned under the chips (under the VPN note when it shows); the
+   list scrolls under it (`main-end.png`). Its round box sits in the rows' icon column: empty with nothing selected,
+   a dash with some, ticked with all, the word then reading **Deselect all**. The whole row is its target. No row
+   over an empty list.
+5. **The list** [3] (icon or thumbnail, name, slim bar of segments, one line, Pause / Resume / Retry at the right
+   end). The list runs down to the bottom row.
+   - **Tap the icon** (or thumbnail) [34]: selects the row (Gmail's sender picture); it turns into the ticked circle on
+     the selection tint. Its target is the icon's 48 dp column, the row's height. TalkBack names it Select NAME, or Unselect NAME once selected.
+   - **Tap the rest**: a finished download opens its file, an unfinished one its screen, even while
+     something is selected.
+   - **Long press** (`row-menu.png`) [5, 34]: the row shows pressed and its menu opens beside it, selecting nothing:
+     **Open file · Share file · Share link | Remove… · Move to trash… · Delete…** [32] (Open file and Share file
+     dimmed until the file is there; Remove… with the list and ✕, Move to trash… the plain bin, Delete… the bin
+     with ✕; each asks first, `delete.png`). Closed with nothing chosen, nothing changes.
    - **Show thumbnails** (`list-thumbnails.png`, Settings ▸ Files) [3, 12]: pictures, videos and songs show a small
      picture in place of the type's icon; off, the type's icon.
-5. **The VPN note** under the chips when no VPN is on [18] (as before, `vpn.png`).
-6. **The bottom row** [4], five equal plain slots: **+ New download** (opens the sheet) · **Start / Stop queue** (a
+6. **The VPN note** under the chips, over the Select all row, when no VPN is on [18] (`vpn.png`).
+7. **The bottom row** [4], five equal plain slots: **+ New download** (opens the sheet) · **Start / Stop queue** (a
    solid ▶ while stopped, ■ while it runs) · **Browser** (the globe: the page last in sight, or a new tab with the
    address bar focused) · **the tab button** (Tabs; hold for incognito tabs) · **☰** [6].
-7. Android's gesture bar.
+8. Android's gesture bar.
 
 Empty [30] (`main-empty.png`): the + sign, "No downloads yet", "Tap + to add a link, the globe to find files on a
 page, or share a link from another app."; the tab button reads 0. A filter with nothing in it says "Nothing here".
@@ -104,15 +111,16 @@ scrolls out of view above.
 The result line keeps the theme's secondary text colour (onSurfaceVariant); the mockup's light grey only stands in for it.
 
 ### Selection mode (`selection.png`) [5, 31, 32]
-- **Top app bar** in the tint: ✕ (Close selection) and "2 selected". Back or ✕ leaves.
-- **Select all row** [31] (2026-12-08, I could not find the icon at the bar's end): a 48 dp row between the
-  chips and the list, its round box in the rows' own box column, then the word **Select all** (bold). The box is empty
-  when nothing is picked, shows a dash when some are, and is ticked when all are, the word then reading **Deselect
-  all**. The whole row is the touch target. It acts on the downloads the chip shows (as before).
+- Starts with the first download selected (its icon, or Select all) and ends with the last one unselected.
+- **Top app bar** in the tint: ✕ (Close selection) and "2 selected", nothing more: Select all is the row over the
+  list. Back or ✕ unselects all and leaves.
+- **Select all row** [31] (item 4 above), unchanged in place: a dash while some are selected, ticked with **Deselect
+  all** once all are. It acts on the downloads the chip and search show.
+- **Rows:** the ticked circle in place of the icon, on the tint; Pause / Resume / Retry stay at their ends, so the
+  list never reflows.
 - **The bottom row gives way** to the commands, icons over words, six slots (60 dp on a 360 dp phone): **Resume ·
   Pause · Remove · Trash · Delete · More** [32]: Remove (the list with ✕), Trash (the plain bin) and Delete (the bin
-  with ✕) side by side, mildest first (my decision of 2026-12-08). One that doesn't apply is dimmed. A long press
-  reaches it with the row's menu open (`row-menu.png`).
+  with ✕) side by side, mildest first (my decision of 2026-12-08). One that doesn't apply is dimmed.
 - **More** opens the sheet with the rest of the context menu, **Share** now among it (second, after Open): Open ·
   Share · Rename… · Move to… · Description… | Add mirror… · Connections ▸ (while it runs) · Restart | Copy link · Properties.
 

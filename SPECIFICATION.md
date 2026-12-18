@@ -1972,9 +1972,10 @@ row: a solid play while the queue is stopped, a solid stop while it runs (the de
 ☰ is a sheet on the two homes (Downloads and a page): a grid of labelled icons, then File, Tasks, Help, Trash, Settings,
 About and Exit.
 The desktop's Edit, View and Window menus aren't there, and shortcuts show only with a hardware keyboard attached. A
-long press on a download selects it and opens Open file, Share file, Share link, Remove…, Move to trash… and Delete…;
-selection mode's row is Resume, Pause, Remove, Trash, Delete and More, under a **Select all** row over the list (a round
-box and its word, Deselect all once every download shown is picked), and its More holds Share and the rest of the
+tap on a download opens it and a long press opens Open file, Share file, Share link, Remove…, Move to trash… and
+Delete…, selecting nothing. A **Select all** row is always over the list (a round box and its word, Deselect all once
+every download shown is picked), and a tap on a download's icon selects it, the icon turning into a ticked circle.
+Selection mode's row is Resume, Pause, Remove, Trash, Delete and More, and its More holds Share and the rest of the
 desktop's context menu (§4.1).
 
 ## 5. Adding downloads

@@ -890,6 +890,8 @@
   "main.leaveSelectionTip": "Leave selection: unselect every download",
   "main.deselectAll": "Deselect all",
   "main.selectAll": "Select all",
+  "main.selectRow": "Select {name}",
+  "main.unselectRow": "Unselect {name}",
   "main.searchDownloads": "Search downloads",
   "main.clearSearch": "Clear search",
   "main.clearSearchTip": "Clear search: empty the field and show every download",

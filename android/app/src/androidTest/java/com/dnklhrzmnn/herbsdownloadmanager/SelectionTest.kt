@@ -144,4 +144,49 @@ class SelectionTest : Base() {
         rule.onNode(hasText("Deselect all") and hasClickAction()).assertIsDisplayed().performClick()
         rule.onNodeWithText("Downloads").assertIsDisplayed()
     }
+
+    /**
+     * enhancements.md 2026-12-18: "make it so that select/deselect is always present on top of the list of downloads".
+     * Select all is over the list with nothing selected, selects every download shown, then reads Deselect all.
+     */
+    @Test fun selectAllIsOverTheListWithNothingSelected() {
+        threeFinished()
+        assertTrue(Ui.last!!.selection.isEmpty())
+        rule.onNodeWithTag("select-all").assertIsDisplayed()
+        rule.onNode(hasText("Select all") and hasClickAction()).assertIsDisplayed().performClick()
+        waitFor("3 selected")
+        assertEquals(model.rows.value.map { it.id }.toSet(), Ui.last!!.selection.toSet())
+        rule.onNode(hasText("Deselect all") and hasClickAction()).performClick()
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        rule.onNodeWithTag("select-all").assertIsDisplayed()
+        assertTrue(Ui.last!!.selection.isEmpty())
+    }
+
+    /**
+     * "tap to open and tap n hold for options is what I meant" (2026-12-18): the icon selects and unselects, named for
+     * TalkBack; a tap on the rest of the row opens the download even while something is selected.
+     */
+    @Test fun theIconSelectsAndTheRestOfTheRowOpens() {
+        addDirect("$L/small.bin")
+        addDirect("$L/sum.bin", start = false)
+        waitUntil { model.rows.value.size == 2 && model.rows.value.any { it.status.isFinished } }
+        val done = model.rows.value.single { it.name == "small.bin" }.id
+        rule.onNode(hasContentDescription("Select small.bin")).performClick()
+        waitFor("1 selected")
+        assertEquals(setOf(done), Ui.last!!.selection.toSet())
+        rule.onNode(hasContentDescription("Unselect small.bin")).assertExists().performClick()
+        waitUntil { Ui.last!!.selection.isEmpty() }
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        // A long press on the icon opens the menu too, and selects nothing.
+        rule.onNode(hasContentDescription("Select small.bin")).performTouchInput { longClick() }
+        rule.onNodeWithText("Share link").assertExists()
+        androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Share link")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(Ui.last!!.selection.isEmpty())
+        // Mid-selection, a tap on an unfinished download's name opens its screen and leaves the selection alone.
+        selectRow("small.bin")
+        rule.onNodeWithText("sum.bin").performClick()
+        waitUntil { Ui.last!!.pushed }
+        assertEquals(setOf(done), Ui.last!!.selection.toSet())
+    }
 }

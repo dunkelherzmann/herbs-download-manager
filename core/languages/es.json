@@ -890,6 +890,8 @@
   "main.leaveSelectionTip": "Salir de la selección: deselecciona todas las descargas",
   "main.deselectAll": "Deseleccionar todo",
   "main.selectAll": "Seleccionar todo",
+  "main.selectRow": "Seleccionar {name}",
+  "main.unselectRow": "Deseleccionar {name}",
   "main.searchDownloads": "Buscar descargas",
   "main.clearSearch": "Borrar búsqueda",
   "main.clearSearchTip": "Borrar búsqueda: vacía el campo y muestra todas las descargas",
