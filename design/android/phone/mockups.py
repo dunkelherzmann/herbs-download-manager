@@ -595,9 +595,16 @@ def segbar(p, x, y, w, h, parts, rx=2):
 NAME_GAP = 15 * 1.28   # one more line of a wrapped 15 sp name
 
 
+# A download row's columns: the 40 dp icon or thumbnail, which is also its selection target (Gmail's sender picture,
+# 2026-12-18): a tap on it selects the row and it turns into the ticked check circle; then the name. The Select all
+# row's circle sits in the same column above it.
+CK_X = IC_X = 32
+NX = 60
+
+
 def name_lines(name, ctrl):
     """A row's name in lines: it wraps after - . _ like the app's FileName (layout.md), never cut with …."""
-    return wrapc(name, 15, PW - 60 - (60 if ctrl else 16))
+    return wrapc(name, 15, PW - NX - (60 if ctrl else 16))
 
 
 def row_h(name, ctrl, h=76):
@@ -605,23 +612,37 @@ def row_h(name, ctrl, h=76):
     return h + NAME_GAP * (len(name_lines(name, ctrl)) - 1)
 
 
-def row(p, X, y, ftype, name, line2, state, prog=None, ctrl=None, checked=None, line2col=None, h=76):
-    """A download row: type icon, name (wrapped), slim bar while unfinished, one secondary line, pause/resume at the
-    right. Returns its height."""
+def on_acc(p):
+    """The tick on the accent: white in light, the dark background in dark (white on #6D9BE3 is 2.8:1)."""
+    return p.c["bg"] if p.c["name"] == "dark" else "#ffffff"
+
+
+def check_circle(p, cx, cy, on):
+    """The check circle of a row and of the Select all row: an outline when off, filled with a tick when on."""
+    c = p.c
+    if on:
+        p.circ(cx, cy, 14, c["acc"])
+        p.g("check", cx, cy, on_acc(p), 0.9)
+    else:
+        p.circ(cx, cy, 13, stroke=c["dim"])
+
+
+def row(p, X, y, ftype, name, line2, state, prog=None, ctrl=None, checked=False, line2col=None, h=76, pressed=False):
+    """A download row: check circle, type icon, name (wrapped), slim bar while unfinished, one secondary line,
+    pause/resume at the right. A tap on the icon selects (it turns into the ticked circle), a tap on the rest opens,
+    a long press opens the row's menu (2026-12-18). Returns its height."""
     c = p.c
     names = name_lines(name, ctrl)
     ex = NAME_GAP * (len(names) - 1)
     h += ex
-    if checked is not None:
-        p.r(X, y, PW, h, c["chipsel"] if checked else c["bg"])
-        if checked:
-            p.circ(X + 32, y + h / 2, 14, c["acc"])
-            p.g("check", X + 32, y + h / 2, "#ffffff", 0.9)
-        else:
-            p.circ(X + 32, y + h / 2, 13, stroke=c["dim"])
+    p.r(X, y, PW, h, c["chipsel"] if checked else c["bg"])
+    if pressed:   # held down: Material's pressed state layer while its menu is open
+        p.r(X, y, PW, h, c["text"], op=0.08)
+    if checked:
+        check_circle(p, X + CK_X, y + h / 2, True)
     else:
-        p.ftile(X + 32, y + h / 2 - 2, ftype)
-    nx = X + 60
+        p.ftile(X + IC_X, y + h / 2 - 2, ftype)
+    nx = X + NX
     right = X + PW - (60 if ctrl else 16)
     for i, ln in enumerate(names):
         p.t(nx, y + 27 + NAME_GAP * i, ln, 15)
@@ -675,22 +696,21 @@ def counts(rows):
 FOOTER = f"2 active · {SPEED:.1f} MB/s · 2 waiting"
 
 
-def list_rows(p, X, y, rows, checked=None, bottom=None):
+def list_rows(p, X, y, rows, checked=(), bottom=None, pressed=None):
     c = p.c
     for i, (ft, name, l2, st, prog, ctrl) in enumerate(rows):
         if bottom is not None and y >= bottom:
             break
-        chk = None if checked is None else (i in checked)
-        y += row(p, X, y, ft, name, l2, st, prog, None if checked is not None else ctrl, chk,
-                 c["red"] if st == "failed" else None)
+        y += row(p, X, y, ft, name, l2, st, prog, ctrl, i in (checked or ()),
+                 c["red"] if st == "failed" else None, pressed=(i == pressed))
     return y
 
 
-def rows_top(rows, checked=False):
+def rows_top(rows):
     """Where each row starts, from 0, and where the last one ends (rows of different heights)."""
     out = [0]
     for r in rows:
-        out.append(out[-1] + row_h(r[1], None if checked else r[5]))
+        out.append(out[-1] + row_h(r[1], r[5]))
     return out
 
 
@@ -709,27 +729,27 @@ def vpn_banner(p, X, y):
     return y + h
 
 
-SELALL = 48   # selection mode's Select all row, over the list
+SELALL = 48   # the Select all row over the list (Downloads: always there, 2026-12-18; Trash)
 
 
-def select_all_row(p, X, y, state):
-    """Selection mode's Select all (Samsung One UI's "All" box over the rows' boxes, in the same column, with its
-    word): empty when none, a dash when some, ticked when all, then it reads Deselect all. The whole row is the
-    touch target."""
+def select_all_row(p, X, y, state, cx=32, tx=60):
+    """Select all (Gmail's "Select all" over its list, Samsung One UI's "All" box over the rows' boxes, in the same
+    column, with its word): empty when none, a dash when some, ticked when all, then it reads Deselect all. The
+    whole row is the touch target. Downloads passes its rows' circle column (cx=CK_X), the Trash its icon column."""
     c = p.c
     p.r(X, y, PW, SELALL, c["bg"])
     if state == "none":
-        p.circ(X + 32, y + SELALL / 2, 13, stroke=c["dim"])
+        p.circ(X + cx, y + SELALL / 2, 13, stroke=c["dim"])
     else:
-        p.circ(X + 32, y + SELALL / 2, 14, c["acc"])
-        p.g("check" if state == "all" else "minus", X + 32, y + SELALL / 2, "#ffffff", 0.9 if state == "all" else 0.8)
-    p.t(X + 60, y + SELALL / 2 + 5, "Deselect all" if state == "all" else "Select all", 15, bold=True)
+        p.circ(X + cx, y + SELALL / 2, 14, c["acc"])
+        p.g("check" if state == "all" else "minus", X + cx, y + SELALL / 2, on_acc(p), 0.9 if state == "all" else 0.8)
+    p.t(X + tx, y + SELALL / 2 + 5, "Deselect all" if state == "all" else "Select all", 15, bold=True)
     p.l(X, y + SELALL, X + PW, y + SELALL, c["line"], 0.8)
     return y + SELALL
 
 
-def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, checked=None, above=56,
-              select_all=None):
+def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, checked=(), above=56,
+              select_all="none", pressed=None):
     """The Downloads tab's middle: the filter chips under its title, then the list down to the bottom block."""
     c = p.c
     y = Y + SB + TITLE
@@ -741,9 +761,10 @@ def main_list(p, X, Y, rows=ROWS, badges=True, chip_rows=None, banner=False, che
     p.l(X, y, X + PW, y, c["line"], 0.8)
     if banner:
         y = vpn_banner(p, X, y)
-    if select_all:
-        y = select_all_row(p, X, y, select_all)
-    return list_rows(p, X, y, rows, checked=checked, bottom=Y + PH - NAV - (0 if MODE == "pushed" else EROW) - above)
+    if select_all and rows:   # always over the list, pinned under the chips (and the VPN note); not over an empty one
+        y = select_all_row(p, X, y, select_all, cx=CK_X, tx=NX)
+    return list_rows(p, X, y, rows, checked=checked, bottom=Y + PH - NAV - (0 if MODE == "pushed" else EROW) - above,
+                     pressed=pressed)
 
 
 def tooltip(p, x_right, y_bottom, lines, point=None):
@@ -883,7 +904,8 @@ def main_screen(c):
     p.nb(X + 160, Y + SB + 15, 1)
     p.nb(X + PW - 18, Y + SB + TITLE + 4, 2)
     yr = Y + SB + TITLE + 50
-    p.nb(X + 12, yr + 14, 3)
+    p.nb(X + 150, yr + 14, 34)
+    p.nb(X + 12, yr + SELALL + 14, 3)
     p.nb(p.search_at[0] - 14, p.search_at[1] - 16, 19)
     p.nb(cx[0] + 16, cy - 16, 4)
     p.nb(cx[1] + 16, cy - 16, 33)
@@ -913,7 +935,7 @@ def main_end(c):
         X = px(i)
         phone(p, X, Y, cap(c, ("The list scrolled to its end", "Queue stopped; long press on Start queue",
                                "Long press on + New download")[i]))
-        top = Y + SB + TITLE + 50
+        top = Y + SB + TITLE + 50 + SELALL   # the Select all row stays pinned under the chips; the list scrolls
         yf = Y + PH - NAV - EROW
         tops = rows_top(ROWS)
         scroll = top + tops[-1] + 8 - yf
@@ -925,7 +947,8 @@ def main_end(c):
         qx, qy = downloads_title(p, X, Y, f"2 active · {SPEED:.1f} MB/s · Queue stopped" if stopped
                                  else FOOTER, "qstart" if stopped else "qstop")
         chips(p, X, Y + SB + TITLE + 8, counts(ROWS), 0)
-        p.l(X, top, X + PW, top, c["line"], 0.8)
+        p.l(X, top - SELALL, X + PW, top - SELALL, c["line"], 0.8)
+        select_all_row(p, X, top - SELALL, "none", cx=CK_X, tx=NX)
         p.r(X + PW - 5, yf - 96, 3, 80, c["faint"], rx=1.5)     # scroll indicator, at its end
         o = downloads_tab_bottom(p, X, Y)
         cx, cy = o["cx"], o["cy"]
@@ -1133,7 +1156,7 @@ def menu_height(items):
 def selection(c):
     p = new_pic(c, 3)
     X, Y = px(0), PY
-    phone(p, X, Y, cap(c, "Selection mode (menu: row-menu.png)"))
+    phone(p, X, Y, cap(c, "Selection mode: tap an icon to select"))
     o = selection_screen(p, X, Y, {0, 3}, SEL_ITEMS_2, "2 selected")
     p.nb(X + 200, Y + SB + 18, 5)
     p.nb(X + 150, Y + SB + TITLE + 50 + 14, 31)
@@ -1706,7 +1729,7 @@ def trash_screen(p, X, Y, picked):
         if on:
             p.r(X, y, PW, 76 + ex, c["chipsel"])
             p.circ(X + 32, y + 38 + ex / 2, 14, c["acc"])
-            p.g("check", X + 32, y + 38 + ex / 2, "#ffffff", 0.9)
+            p.g("check", X + 32, y + 38 + ex / 2, on_acc(p), 0.9)
         else:
             p.ftile(X + 32, y + 36 + ex / 2, ft)
         for k, ln in enumerate(names):
@@ -2124,10 +2147,10 @@ def downloads_tab_bottom(p, X, Y, note=None, tabs=TABS_N, back=True):
 
 
 def downloads_tab(p, X, Y, rows=ROWS, badges=True, banner=False, note=None, tabs=TABS_N, back=True,
-                  status=FOOTER, queue="qstop"):
+                  status=FOOTER, queue="qstop", pressed=None):
     status_bar(p, X, Y, notif=True)
     q = downloads_title(p, X, Y, status, queue)
-    main_list(p, X, Y, rows=rows, badges=badges, banner=banner)
+    main_list(p, X, Y, rows=rows, badges=badges, banner=banner, pressed=pressed)
     o = downloads_tab_bottom(p, X, Y, note, tabs, back)
     o["q"] = q
     return o
@@ -2614,7 +2637,7 @@ def checkbox(p, x, y, on, label, sub=None, maxw=240):
     c = p.c
     if on:
         p.r(x, y, 20, 20, c["acc"], rx=4)
-        p.g("check", x + 10, y + 10, "#ffffff", 0.75)
+        p.g("check", x + 10, y + 10, on_acc(p), 0.75)
     else:
         p.r(x, y, 20, 20, stroke=c["dim"], rx=4, sw=1.6)
     p.t(x + 32, y + 15, label, 14.5, maxw=maxw)
@@ -4047,40 +4070,54 @@ def helper_formats(c):
 # --------------------------------------------------------------------------------------------------------
 # Round 2: the pictures the first draft had not redrawn, and Spanish and large text.
 
-def row_menu(c):
-    """Long press: the download is selected first, then its menu opens (2026-12-03: "tap and hold until pop
-    up menu appears offering to open file, share file, share link" and "select the file first then show the menu so
-    that if no option from the menu is chosen the file is still selected")."""
-    p = new_pic(c, 2)
-    Y = PY
-    X = px(0)
-    phone(p, X, Y, cap(c, "Long press: selected, then its menu"))
-    o = selection_screen(p, X, Y, {5}, SEL_ITEMS_FIN, "1 selected")
-    tops = rows_top(ROWS, checked=True)
-    ry = Y + SB + TITLE + 50 + SELALL + tops[6]
-    w, items = 214, [("open", "Open file"), ("share", "Share file"), ("link", "Share link"), None,
-                     ("listremove", "Remove…"), ("trash", "Move to trash…"), ("emptytrash", "Delete…")]
-    h = 8 + sum(9 if it is None else 40 for it in items) + 8
-    mx, my = X + 60, ry - h - 4   # ends just above the pressed row
+ROW_MENU = [("open", "Open file"), ("share", "Share file"), ("link", "Share link"), None,
+            ("listremove", "Remove…"), ("trash", "Move to trash…"), ("emptytrash", "Delete…")]
+
+
+def row_menu_at(p, X, Y, k):
+    """Row k's menu, held down: it opens under the row, or ends just above it where the list has no room below.
+    Open file and Share file are dimmed until the file is there. Returns the menu's box."""
+    c = p.c
+    tops = rows_top(ROWS)
+    y0 = Y + SB + TITLE + 50 + SELALL
+    top, bot = y0 + tops[k], y0 + tops[k + 1]
+    done = ROWS[k][3] == "done"
+    w = 214
+    h = 8 + sum(9 if it is None else 40 for it in ROW_MENU) + 8
+    mx = X + NX - 8
+    my = bot + 2 if bot + 2 + h <= Y + PH - NAV - EROW - 8 else top - h - 2
     p.r(mx + 2, my + 3, w, h, "#00000022", rx=10)
     p.r(mx, my, w, h, c["sheet"], c["line"], rx=10, sw=0.8)
     y = my + 8
-    for it in items:
+    for it in ROW_MENU:
         if it is None:
             p.l(mx, y + 4, mx + w, y + 4, c["line"])
             y += 9
             continue
-        p.g(it[0], mx + 26, y + 20, c["text"], 0.85)
-        p.t(mx + 52, y + 25, it[1], 15)
+        col = c["off"] if (not done and it[1] in ("Open file", "Share file")) else c["text"]
+        p.g(it[0], mx + 26, y + 20, col, 0.85)
+        p.t(mx + 52, y + 25, it[1], 15, col)
         y += 40
-    p.nb(mx + w - 4, my + 4, 3)
-    p.nb(mx + w - 4, my + h - 3 * 40 - 4, 32)
-    gesture_bar(p, X, Y)
-    X = px(1)
-    phone(p, X, Y, cap(c, "Closed with nothing chosen: still selected"))
-    selection_screen(p, X, Y, {5}, SEL_ITEMS_FIN, "1 selected")
-    p.nb(X + 150, Y + SB + TITLE + 50 + 14, 31)
-    gesture_bar(p, X, Y)
+    return mx, my, w, h
+
+
+def row_menu(c):
+    """Long press opens the download's menu and selects nothing (2026-12-18: "tap to open and tap n hold for
+    options"; the menu's items as asked on 2026-12-03: "open file, share file, share link"). Selecting is the
+    row's check circle and the Select all row."""
+    p = new_pic(c, 2)
+    Y = PY
+    for i, k in enumerate((5, 3)):
+        X = px(i)
+        phone(p, X, Y, cap(c, ("Long press on a finished download: its menu",
+                               "Long press on an unfinished one: nothing to open yet")[i]))
+        downloads_tab(p, X, Y, badges=False, pressed=k)
+        mx, my, w, h = row_menu_at(p, X, Y, k)
+        if i == 0:
+            p.nb(mx + w - 4, my + 4, 3)
+            p.nb(mx + w - 4, my + h - 3 * 40 - 4, 32)
+            p.nb(X + 150, Y + SB + TITLE + 50 + 14, 34)
+        gesture_bar(p, X, Y)
     save(p, "row-menu")
 
 
@@ -4094,26 +4131,14 @@ THUMB_ROWS = [("JPG", "harbour-sunset.jpg", "4.8 MB · Finished 10:02", "done", 
 def list_thumbnails(c):
     """Settings ▸ Files ▸ Show thumbnails (on): a finished picture, video or song with a cover shows a 40 dp picture
     in place of its icon; the others keep their icon, centred in the same 40 dp."""
-    p = new_pic(c, 2)
+    p = new_pic(c, 3)
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "Show thumbnails on: pictures in the list"))
-    status_bar(p, X, Y, notif=False)
-    downloads_title(p, X, Y, "Nothing downloading · Queue stopped", "qstart")
-    chips(p, X, Y + SB + TITLE + 8, [("All", 5), ("Downloading", 0), ("Paused", 0), ("Finished", 5)], 0)
-    y = Y + SB + TITLE + 50
-    p.l(X, y, X + PW, y, c["line"], 0.8)
-    for ft, name, line2, st, prog, ctrl, thumb in THUMB_ROWS:
-        h = row(p, X, y, ft, name, line2, st, prog, ctrl)
-        if thumb:
-            t = y + h / 2 - 20   # the picture takes the icon's place, centred like it
-            p.r(X + 12, t, 40, 40, c["bg"])
-            p.r(X + 12, t, 40, 40, thumb, rx=8)
-            p.path(f"M{X+14},{t+36} L{X+28},{t+20} L{X+38},{t+30} L{X+44},{t+24} L{X+50},{t+36} Z", "#ffffff55")
-        y += h
-    p.nb(X + 14, Y + SB + TITLE + 60, 3)
-    downloads_tab_bottom(p, X, Y)
-    gesture_bar(p, X, Y)
+    thumbs_screen(p, X, Y, None)
+    X = px(2)
+    phone(p, X, Y, cap(c, "A picture's thumbnail tapped: selected"))
+    thumbs_screen(p, X, Y, 0)
     X = px(1)
     phone(p, X, Y, cap(c, "Settings ▸ Files ▸ Show thumbnails"))
     status_bar(p, X, Y)
@@ -4132,6 +4157,37 @@ def list_thumbnails(c):
     p.nb(X + PW - 74, y - 58, 12)
     gesture_bar(p, X, Y)
     save(p, "list-thumbnails")
+
+
+def thumbs_screen(p, X, Y, sel):
+    """Downloads with thumbnails on; sel is the index of the one selected row, or None."""
+    c = p.c
+    if sel is None:
+        status_bar(p, X, Y, notif=False)
+        downloads_title(p, X, Y, "Nothing downloading · Queue stopped", "qstart")
+    else:
+        status_bar(p, X, Y, c["chipsel"], notif=False)
+        title_row(p, X, Y, "1 selected", lead="close", fill=c["chipsel"])
+    chips(p, X, Y + SB + TITLE + 8, [("All", 5), ("Downloading", 0), ("Paused", 0), ("Finished", 5)], 0)
+    y = Y + SB + TITLE + 50
+    p.l(X, y, X + PW, y, c["line"], 0.8)
+    y = select_all_row(p, X, y, "none" if sel is None else "some", cx=CK_X, tx=NX)
+    for i, (ft, name, line2, st, prog, ctrl, thumb) in enumerate(THUMB_ROWS):
+        on = i == sel
+        h = row(p, X, y, ft, name, line2, st, prog, ctrl, checked=on)
+        if thumb and not on:
+            t, x0 = y + h / 2 - 20, X + IC_X - 20   # the picture takes the icon's place, centred like it
+            p.r(x0, t, 40, 40, c["chipsel"] if on else c["bg"])
+            p.r(x0, t, 40, 40, thumb, rx=8)
+            p.path(f"M{x0+2},{t+36} L{x0+16},{t+20} L{x0+26},{t+30} L{x0+32},{t+24} L{x0+38},{t+36} Z", "#ffffff55")
+        y += h
+    if sel is None:
+        p.nb(X + 12, Y + SB + TITLE + 50 + SELALL + 14, 3)
+        p.nb(X + 150, Y + SB + TITLE + 50 + 14, 34)
+        downloads_tab_bottom(p, X, Y)
+    else:
+        action_bottom(p, X, Y, SEL_ITEMS_FIN, fill=c["chipsel"], mid="new")
+    gesture_bar(p, X, Y)
 
 
 def full_screen(c):
@@ -4333,45 +4389,54 @@ def big_commands(p, X, Y, cmds, f, fill=None, dim=()):
     return top
 
 
-def big_select_all(p, X, y, f, state, word):
+def big_select_all(p, X, y, f, state, word, cx=32, tx=60):
     """select_all_row() at any text size: the word wraps rather than cut, and the row grows."""
     c = p.c
-    lines = wrap(word, 15 * f * 1.1, PW - 76)
+    lines = wrap(word, 15 * f * 1.1, PW - tx - 16)
     h = max(SELALL, 16 + 15 * f * 1.28 * len(lines))
     p.r(X, y, PW, h, c["bg"])
     if state == "none":
-        p.circ(X + 32, y + h / 2, 13, stroke=c["dim"])
+        p.circ(X + cx, y + h / 2, 13, stroke=c["dim"])
     else:
-        p.circ(X + 32, y + h / 2, 14, c["acc"])
-        p.g("check" if state == "all" else "minus", X + 32, y + h / 2, "#ffffff", 0.9 if state == "all" else 0.8)
+        p.circ(X + cx, y + h / 2, 14, c["acc"])
+        p.g("check" if state == "all" else "minus", X + cx, y + h / 2, on_acc(p), 0.9 if state == "all" else 0.8)
     ty = y + h / 2 - 15 * f * 1.28 * (len(lines) - 1) / 2 + 15 * f * 0.36
     for k, ln in enumerate(lines):
-        p.t(X + 60, ty + 15 * f * 1.28 * k, ln, 15 * f, bold=True)
+        p.t(X + tx, ty + 15 * f * 1.28 * k, ln, 15 * f, bold=True)
     p.l(X, y + h, X + PW, y + h, c["line"], 0.8)
     return y + h
 
 
-def big_rows(p, X, y, rows, f, bottom, checked=(), bar=True):
+def big_rows(p, X, y, rows, f, bottom, checked=(), bar=True, circles=False):
+    """Rows at any text size: the tick in place of the icon once picked. Downloads (circles=True) keep Pause /
+    Resume while selecting."""
     c = p.c
     for i, (name, line2, ctrl) in enumerate(rows):
-        nx, right = X + 60, X + PW - (60 if ctrl and not checked else 16)
+        if circles:
+            nx, right = X + NX, X + PW - (60 if ctrl else 16)
+        else:
+            nx, right = X + 60, X + PW - (60 if ctrl and not checked else 16)
         h = 16 + 15 * f * 1.28 * len(wrapc(name, 15 * f, right - nx)) + (8 if bar else 2) + 12.5 * f * 1.28 * len(
             wrapc(line2, 12.5 * f, right - nx)) + 12
         if y + h > bottom:
             break
         on = i in checked
         p.r(X, y, PW, h, c["chipsel"] if on else c["bg"])
-        if checked:
+        if circles and not on:
+            p.ftile(X + IC_X, y + h / 2 - 2, name.rsplit(".", 1)[-1].upper()[:3])
+        elif circles:
+            check_circle(p, X + CK_X, y + h / 2, True)
+        elif checked:
             p.circ(X + 32, y + h / 2, 14 if on else 13, c["acc"] if on else "none", None if on else c["dim"])
             if on:
-                p.g("check", X + 32, y + h / 2, "#ffffff", 0.9)
+                p.g("check", X + 32, y + h / 2, on_acc(p), 0.9)
         else:
             p.ftile(X + 32, y + h / 2 - 2, name.rsplit(".", 1)[-1].upper()[:3])
         yy = lines_at(p, nx, y + 8, name, 15 * f, right - nx)
         if bar:   # downloads have their bar; the trash's files have none
             p.r(nx, yy + 2, right - nx, 4, c["wait"], rx=2)
         lines_at(p, nx, yy + (6 if bar else 0), line2, 12.5 * f, right - nx, c["dim"])
-        if ctrl and not checked:
+        if ctrl and (circles or not checked):
             p.circ(X + PW - 32, y + h / 2, 20, c["btn"])
             p.g(ctrl, X + PW - 32, y + h / 2, c["text"], 0.8)
         p.l(nx, y + h, X + PW, y + h, c["line"], 0.8)
@@ -4414,7 +4479,8 @@ def spanish_large(c):
             p.g("search", X + PW - 28, qy, c["text"], 0.9)   # Search alone; Start / Stop queue is in the row
             y = big_chips(p, X, y + 8, W["chips"], f)
             p.l(X, y, X + PW, y, c["line"], 0.8)
-            big_rows(p, X, y, W["rows"], f, o_top)
+            y = big_select_all(p, X, y, f, "none", W["selall"], cx=CK_X, tx=NX)
+            big_rows(p, X, y, W["rows"], f, o_top, circles=True)
             bottom(p, X, Y, 0)
             button_row(p, X, Y, mid="new")
             p.nb(X + PW - 16, y - 10, 30)
@@ -4436,8 +4502,8 @@ def spanish_large(c):
             y = big_top(p, X, Y, W["sel"], None, f, lead="close", fill=c["chipsel"])
             top = big_commands(p, X, Y, W["selcmd"], f, fill=c["chipsel"])
             y = big_chips(p, X, y + 8, W["chips"], f)
-            y = big_select_all(p, X, y, f, "some", W["selall"])
-            big_rows(p, X, y, W["rows"], f, top, checked={0, 1})
+            y = big_select_all(p, X, y, f, "some", W["selall"], cx=CK_X, tx=NX)
+            big_rows(p, X, y, W["rows"], f, top, checked={0, 1}, circles=True)
             p.nb(X + PW - 16, top + 8, 30)
         gesture_bar(p, X, Y)
     save(p, "spanish-large")
