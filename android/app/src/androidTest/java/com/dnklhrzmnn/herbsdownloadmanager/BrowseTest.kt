@@ -2210,8 +2210,10 @@ class BrowseTest : Base() {
         rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-10f * dp, -10f * dp)); moveBy(Offset(-140f * dp, -200f * dp)); up() }
         waitUntil { (at() - home).getDistance() > 150f * dp }
         restartApp()
+        assertNull("a restart keeps where it was let go", ui.foundAway)
         browse()
-        runCatching { waitUntil(150) { shown(hasTestTag("found-button")) } }.onFailure { throw AssertionError("no Found after the restart: at ${Browser.shown?.url}", it) }
+        open(commonsFile)
+        runCatching { waitUntil(60) { shown(hasTestTag("found-button")) } }.onFailure { throw AssertionError("no Found after the restart: at ${Browser.shown?.url}", it) }
         waitUntil { (at() - home).getDistance() < 2f * dp }
     }
 
