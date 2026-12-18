@@ -291,9 +291,7 @@ class ShotsTest : Base() {
      */
     private fun selectionPictures(lang: String) {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        rule.onNodeWithText("ubuntu-24.04.2-desktop-amd64.iso").performTouchInput { longClick() }
-        rule.waitForIdle()
-        device.pressBack() // the long-press menu goes; the download stays selected
+        selectRow("ubuntu-24.04.2-desktop-amd64.iso")
         rule.waitForIdle()
         shot("$lang-selection-normal")
         fontScale(2f) { shot("$lang-selection-large") }

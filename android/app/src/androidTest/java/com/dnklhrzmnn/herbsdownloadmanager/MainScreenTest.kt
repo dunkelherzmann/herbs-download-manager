@@ -966,11 +966,11 @@ class MainScreenTest : Base() {
     /**
      * enhancements.md 2026-12-03: "tap and hold until pop up menu appears offering to open file, share file,
      * share link", and "tap-and-hold should select the file first then show the menu so that if no option from the
-     * menu is chosen the file is still selected". A finished download offers all three; Share Link opens Android's
-     * Sharesheet. One still downloading offers Share Link only (its file isn't there yet). Each long press adds its
-     * download to the selection, which stays after the menu closes, ready for Select All.
+     * menu is chosen the file is still selected"; then 2026-12-18: "tap to open and tap n hold for options". A finished
+     * download offers all three; Share Link opens Android's Sharesheet. One still downloading offers Share Link only (its
+     * file isn't there yet). A long press selects nothing: the list stays out of selection mode.
      */
-    @Test fun aLongPressOffersOpenFileShareFileAndShareLink() {
+    @Test fun aLongPressOffersOpenFileShareFileAndShareLinkAndSelectsNothing() {
         val device = androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation())
         addDirect("$L/small.bin")
         waitUntil { model.rows.value.single().status.isFinished }
@@ -980,7 +980,7 @@ class MainScreenTest : Base() {
         addDirect("$L/slow.bin")
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithText("small.bin").performTouchInput { longClick() }
-        rule.onNodeWithText("1 selected").assertIsDisplayed()
+        rule.onNodeWithText("1 selected").assertDoesNotExist()
         rule.onNodeWithText("Remove…").assertIsEnabled()
         rule.onNodeWithText("Move to trash…").assertIsEnabled()
         rule.onNodeWithText("Delete…").assertIsEnabled()
@@ -998,8 +998,8 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Share link").assertIsEnabled()
         device.pressBack()
         rule.waitUntil(5_000) { !rule.exists("Share link") }
-        rule.onNodeWithText("2 selected").assertIsDisplayed()
-        assertEquals(model.rows.value.map { it.id }.toSet(), com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.selection.toSet())
+        rule.onNodeWithText("Downloads").assertIsDisplayed()
+        assertTrue("a long press selected", com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.selection.isEmpty())
     }
 
     /**

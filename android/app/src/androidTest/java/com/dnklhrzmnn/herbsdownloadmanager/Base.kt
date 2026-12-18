@@ -2,6 +2,7 @@ package com.dnklhrzmnn.herbsdownloadmanager
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -255,12 +256,11 @@ open class Base {
         try { set("${1080 * 160 / dp}") { it <= dp + 2 }; what() } finally { set("reset") { it > 400 } }
     }
 
-    /** Starts a selection with this download: a long press selects it and opens its menu, which Back closes. */
+    /** Selects this download as a user does: a tap on its icon (enhancements.md 2026-12-18). */
     fun selectRow(name: String) {
-        rule.onNodeWithText(name).performTouchInput { longClick() }
-        rule.onNodeWithText("Share link").assertExists()
-        androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
-        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("Share link")).fetchSemanticsNodes().isEmpty() }
+        val id = model.rows.value.single { it.name == name }.id
+        rule.onNodeWithTag("select-row:$name").performClick()
+        rule.waitUntil(5_000) { id in com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.selection }
     }
 
     /** Adds a download straight through the model (tests of other screens). */
