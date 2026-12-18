@@ -1,6 +1,7 @@
 package com.dnklhrzmnn.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -140,13 +141,11 @@ class BrowseTest : Base() {
     }
 
     /**
-     * A new tab's field takes the keyboard: wait until it has come, put it away and wait until it has gone, before a
-     * page opens, as a person's typing does. A page opened while the keyboard was still sliding up was laid out for
-     * the smaller view, part of it stayed black, and the tests' taps landed on the wrong things (Dailymotion's cookie
-     * question took "Personalise" for "Continue without accepting").
+     * Browser raises no keyboard; one left up (a test's typing) goes, and the view is whole again before a page opens.
+     * A page opened while the keyboard slid was laid out for the smaller view, part of it stayed black, and the tests'
+     * taps landed on the wrong things (Dailymotion's cookie question took "Personalise" for "Continue without accepting").
      */
     private fun settleKeyboard() {
-        runCatching { waitUntil(5) { keyboardShown() } }
         Espresso.closeSoftKeyboard()
         waitUntil(10) { !keyboardShown() }
         Thread.sleep(700) // the view grown back to its whole height
@@ -272,11 +271,17 @@ class BrowseTest : Base() {
     private val mdnVideo = "https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html"
 
     @Test fun theAddressRowOpensAPageAndBackReturnsToTheListKeepingIt() {
+        model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
         browse()
-        // No last page yet: a blank page with the address field ready.
+        // No last page yet: Browser shows the blank page's Favorites, with no keyboard and the field not focused
+        // (enhancements.md 2026-12-18): typing waits for a tap on the field.
+        waitUntil(10) { shown(hasTestTag("tile:Ubuntu releases")) }
+        Thread.sleep(3500) // past every round in which a ☰ New tab asks for the keyboard
+        rule.onNodeWithTag("address").assertIsNotFocused()
+        org.junit.Assert.assertFalse("Browser raised the keyboard", keyboardShown())
+        rule.onNodeWithTag("address").performClick()
         waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
-        // And the keyboard up to type on (new-tab.png [56]): the focus alone left it down.
-        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("a new tab's field has no keyboard", it) }
+        runCatching { waitUntil(10) { keyboardShown() } }.onFailure { throw AssertionError("a tap on the field raised no keyboard", it) }
         rule.onNodeWithTag("address").performTextInput(vimeoGuide)
         rule.onNodeWithTag("address").performImeAction()
         waitUntil(60) { page.title.contains("Vimeo") }
@@ -1848,8 +1853,8 @@ class BrowseTest : Base() {
     @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
         browse()
         for (round in 1..3) {
-            if (round > 1) tile("New tab")
-            runCatching { waitUntil(10) { keyboardShown() } }
+            tile("New tab") // ☰ ▸ New tab raises the keyboard (Browser doesn't)
+            waitUntil(10) { keyboardShown() }
             val opened = Browser.shown!!
             rule.runOnUiThread { opened.go(featuresUrl) }
             waitUntil(60) { opened.title == "Browser features" && !opened.loading }
@@ -2239,8 +2244,9 @@ class BrowseTest : Base() {
         model.places.visit("https://ubuntu.com/download/desktop", "Download Ubuntu Desktop")
         model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
         browse()
-        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
         waitUntil(10) { shown(hasTestTag("new-tab")) }
+        rule.onNodeWithTag("address").performClick()
+        waitUntil(10) { runCatching { rule.onNodeWithTag("address").assertIsFocused() }.isSuccess }
         rule.onNodeWithTag("address").performTextInput("ubu")
         waitFor("Search with Google", substring = false)
         waitUntil(10) { !shown(hasTestTag("new-tab")) }

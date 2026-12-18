@@ -1395,8 +1395,8 @@ No bugs reported yet.
   save its list through Quit, and reopen it only if it was running.
   - [ ] Windows
 - [ ] 2026-12-18 (Mac): **The release copies the APK to the wrong NAS folder** (found releasing 0.2.2428).
-  `scripts/nas-apk.sh` defaults to `/Volumes/NAS/Downloads`, which isn't an allowed NAS place; only
-  `/Volumes/NAS/Software/Android` is. Default to that folder and keep only the newest copy there.
+  `scripts/nas-apk.sh` defaults to `<share>/Downloads`, which isn't an allowed NAS place; only
+  `<share>/Software/Android` is. Default to that folder and keep only the newest copy there.
 - [x] 2026-12-18 (Linux, macOS, Windows): **In dark mode the field you're typing in has a faint outline.** *Found in testing* (Herb's Remixer's field check): the focused field's outline used the accent colour, which stands out less than 3:1 on a dark field (Windows' blue on dark grey is 2.6:1). In dark mode it now uses the system's lighter accent, the colour of links, as Herb's Remixer does.
   - [x] Linux
   - [x] macOS

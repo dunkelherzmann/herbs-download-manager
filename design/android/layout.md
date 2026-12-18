@@ -345,7 +345,7 @@ Decision 3, taken 2026-12-02: **GeckoView with the uBlock Origin add-on** (its M
 browser extension running unchanged inside it, linked to the app by `android/app/src/main/browser/android.js`.
 Words typed in the address field search with Google: Android tells apps no default search engine.
 
-- **How it's reached** [41]: the globe (**Browser**) in Downloads' button row, ☰ ▸ File ▸ Browser, Tabs, and ☰ ▸ New tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab with the address field focused.
+- **How it's reached** [41]: the globe (**Browser**) in Downloads' button row, ☰ ▸ File ▸ Browser, Tabs, and ☰ ▸ New tab. The empty list names it too. Browse shows the page tab last in sight, or opens a new tab showing its Favorites and Most visited [83], the address field unfocused and the keyboard down until a tap on the field; ☰ ▸ New tab focuses it [56].
 - **The bars are at the bottom, as in Edge for Android** [62] (2026-12-03; `browser.png`). From the foot up:
   - **The button row** [62, 101]: five slots, as on Downloads, sharing the screen's full width (72 dp each on a 360 dp phone, the icon centred in each; Edge 158 does the same with its 64 × 52 dp buttons), icons only: **‹ Back** · **› Forward** (dimmed with nothing to go forward to) · **Downloads** [42] (the Downloads home; Edge's middle slot, which Edge itself lets people change) · **the tab button** [54] · **☰** [66]. No text under them, as in Edge; each has its tooltip and label (table below; drawn in `bar-tooltips.png`).
   - **The address field** [63], a full-width rounded field over the row: the ad blocker's **shield and count** at its start (where Edge shows the page's info), the **host** ("releases.example.org", the whole of it; the full address shows while editing), **⟳ Reload** at its end. It looks like the search fields: the screen's colour with a thin outline, light and dark (browser.svg); an incognito tab's field takes the tint's own colour with no outline (incognito.svg); while editing it is the darkest, outlined blue (new-tab.svg). Tapping it edits: the field rides on the keyboard with the button row under the keyboard, and History and Favorites suggest as you type [84]. It takes a web address or words to search with the search engine in Settings [87].
@@ -485,7 +485,9 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
 - **New tab** [56] (☰ ▸ New tab, or Tabs ▸ New tab) opens a blank web tab just after the tab in sight, with the
   address field focused and the keyboard up. **New incognito tab** (☰, or + in the incognito Tabs) does the same in the
   violet tint with the strip. A touch on the tab before the keyboard has come (a hold on the tab button, a tile) leaves
-  the field unfocused, so the button row stays under the finger.
+  the field unfocused, so the button row stays under the finger. Downloads' **Browser** (the globe) opening a new tab
+  or a blank one leaves the field unfocused and the keyboard down: the tab shows its Favorites and Most visited [83],
+  and a tap on the field brings the keyboard.
 - **Closing** [57]:
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
     loads again and its Found list fills again).

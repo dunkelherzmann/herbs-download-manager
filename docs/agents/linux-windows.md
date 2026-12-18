@@ -18,7 +18,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Paths given to the Flatpak (`--capture`, `HD_DATA_DIR`) must be under the home folder: the sandbox has its own
   `/tmp`, so a picture "saved" to `/tmp` never appears on the host.
 - Keep on Top's GNOME helper (`linux/gnome-extension/`, built into the app, which installs it): GNOME loads a new extension only at
-  login, so test it with a real log-out in my session: `gnome-session-quit --logout --no-prompt`; GDM logs dunkelherzmann
+  login, so test it with a real log-out in my session: `gnome-session-quit --logout --no-prompt`; GDM logs my Linux account
   back in by itself (automatic and timed login are on, my choice, 2026-11-27) and Master Control answers again in
   about 45 s. Windows started through Master Control before the log-out are gone after it, and one started just after
   the login closed again within a minute (Files quit, the app's window closed): start test copies once Master Control
@@ -79,7 +79,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Flatpak) needs `StartupNotify=true`: without it gnome-shell starts it with no `XDG_ACTIVATION_TOKEN` and a minimized
   window can't come back. gnome-shell keeps an edited entry's old `Exec`, so give a changed launcher a new file name;
   a new entry shows in the app grid only after the overview is closed and opened again (2026-12-10).
-- **The Windows home is `C:\Users\Usuario`.** `mctl push windows FILE %USERPROFILE%\…` makes a stray `dunkelherzmann` folder
+- **The Windows home is `C:\Users\Usuario`.** `mctl push windows FILE %USERPROFILE%\…` makes a stray folder named after the Mac account
   there; ask `echo %USERPROFILE%` first (2026-12-10).
 - **The Linux test Flatpak (`--test-flatpak`, `…EguiTest`) is one per machine:** another session's build replaces yours
   once the `linux` slot is free. Run the live check right after the build, and read `flatpak info`'s date to see
