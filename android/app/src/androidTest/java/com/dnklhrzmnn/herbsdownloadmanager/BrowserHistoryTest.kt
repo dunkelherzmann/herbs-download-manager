@@ -136,7 +136,7 @@ class BrowserHistoryTest : Base() {
         // A tap opens the page in the browser.
         rule.onNodeWithTag("place:$sintel").performClick()
         waitUntil(90) { Browser.shown?.url == sintel && !(Browser.shown?.loading ?: true) }
-        waitFor("Found on this page")
+        waitUntil(30) { shown(androidx.compose.ui.test.hasTestTag("found-button")) }
         // Survives a restart: read again from the app's storage.
         waitUntil { Places(model.dataDir).history.value.map { it.url } == listOf(sintel, blender, bunny) }
     }

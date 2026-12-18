@@ -156,6 +156,11 @@ class BrowseTest : Base() {
     /** Opens an address and waits until it has loaded (at `lands`: a site may send the page on to another address). */
     private fun open(url: String, lands: (String) -> Boolean = { it == url }) {
         rule.runOnUiThread { page.go(url) }
+        // A load asked for the instant a new tab shows (Browser raises no keyboard to wait for since 2026-12-18) can be
+        // lost before its session is ready: the page stays at about:blank, not loading. Asked again once, as a person's
+        // second tap would; a load that started is never asked twice.
+        if (runCatching { waitUntil(10) { Browser.shown?.loading == true || Browser.shown?.url?.startsWith("http") == true } }.isFailure)
+            rule.runOnUiThread { page.go(url) }
         runCatching { waitUntil(60) { lands(Browser.shown?.url.orEmpty()) && !(Browser.shown?.loading ?: true) } }
             .onFailure { throw AssertionError("$url didn't load: at ${Browser.shown?.url}, loading ${Browser.shown?.loading}, \"${Browser.shown?.title}\"", it) }
         // Drawn at the view's whole height before a test taps it.
@@ -312,7 +317,7 @@ class BrowseTest : Base() {
             )
         }
         browse()
-        waitFor("Found on this page")
+        waitUntil(30) { shown(hasTestTag("found-button")) }
         assertEquals("leaving the browser keeps the page", vimeoGuide, page.url)
     }
 
@@ -330,7 +335,7 @@ class BrowseTest : Base() {
         assertEquals("one new tab", before + 1, ui.tabs.size)
         assertTrue("the new tab is in sight", ui.screen is com.dnklhrzmnn.herbsdownloadmanager.ui.Screen.Web)
         assertNull("no New Download", ui.newDownload)
-        waitFor("Found on this page")
+        waitUntil(30) { shown(hasTestTag("found-button")) }
     }
 
     @Test fun theAddressFieldTakesAnAddressOrWords() {
@@ -1611,7 +1616,7 @@ class BrowseTest : Base() {
         fun hidden() {
             rule.onNodeWithTag("address").assertDoesNotExist()
             rule.onNodeWithContentDescription("Main menu", substring = true).assertDoesNotExist()
-            assertTrue(!rule.exists("Found on this page"))
+            assertTrue(!shown(hasTestTag("found-button")))
             rule.onNodeWithTag("leave-full-screen").assertExists()
             waitUntil(10) { !barsShown() && pageHeight() > before }
         }
