@@ -845,7 +845,8 @@ class MainScreenTest : Base() {
         rule.onNodeWithText("Downloads").assertIsDisplayed()
         rule.onNodeWithContentDescription("Main menu", substring = true).performClick()
         rule.onNodeWithText("Tasks").performClick()
-        rule.onNodeWithText("Select all").performClick()
+        // The menu's own item, not the row over the list.
+        rule.onNode(hasText("Select all") and !androidx.compose.ui.test.hasTestTag("select-all")).performClick()
         waitFor("2 selected")
     }
 
@@ -877,15 +878,15 @@ class MainScreenTest : Base() {
         waitUntil { model.rows.value.single().status.isPaused }
     }
 
-    /** Designer, 2026-12-02: selection shows every row's circle, no row buttons, and "N of M selected" in the footer. */
-    @Test fun selectionShowsItsCountAndHidesTheRowsButtons() {
+    /** Selection shows its count; the rows keep their buttons, so the list doesn't shift under a tap (layout.md, 2026-12-18). */
+    @Test fun selectionShowsItsCountAndKeepsTheRowsButtons() {
         addDirect("$L/slow.bin")
         addDirect("$L/small.bin", start = false)
         waitUntil { model.rows.value.any { it.status.isRunning } }
         rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
         selectRow("small.bin")
         rule.onNodeWithText("1 selected").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Pause slow.bin").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Pause slow.bin").assertIsDisplayed()
         rule.onNodeWithText("More").performClick()
         rule.onNodeWithTag("moreTitle").assertTextEquals("small.bin")
     }
