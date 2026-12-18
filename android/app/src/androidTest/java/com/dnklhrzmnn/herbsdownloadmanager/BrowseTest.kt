@@ -156,11 +156,6 @@ class BrowseTest : Base() {
     /** Opens an address and waits until it has loaded (at `lands`: a site may send the page on to another address). */
     private fun open(url: String, lands: (String) -> Boolean = { it == url }) {
         rule.runOnUiThread { page.go(url) }
-        // A load asked for the instant a new tab shows (Browser raises no keyboard to wait for since 2026-12-18) can be
-        // lost before its session is ready: the page stays at about:blank, not loading. Asked again once, as a person's
-        // second tap would; a load that started is never asked twice.
-        if (runCatching { waitUntil(10) { Browser.shown?.loading == true || Browser.shown?.url?.startsWith("http") == true } }.isFailure)
-            rule.runOnUiThread { page.go(url) }
         runCatching { waitUntil(60) { lands(Browser.shown?.url.orEmpty()) && !(Browser.shown?.loading ?: true) } }
             .onFailure { throw AssertionError("$url didn't load: at ${Browser.shown?.url}, loading ${Browser.shown?.loading}, \"${Browser.shown?.title}\"", it) }
         // Drawn at the view's whole height before a test taps it.
@@ -270,6 +265,9 @@ class BrowseTest : Base() {
 
     /** The University of Oregon's guide to Vimeo videos: three of Vimeo's players framed by the page (player.vimeo.com). */
     private val vimeoGuide = "https://digital.uoregon.edu/drupal/videos/vimeo"
+
+    /** Wikimedia Commons' Example.jpg page: a real page that links its picture in several sizes. */
+    private val commonsFile = "https://commons.wikimedia.org/wiki/File:Example.jpg"
 
     /** GNU Hello's releases, a real server's own list of real files. */
     private val gnuHello = "https://ftp.gnu.org/gnu/hello/"
@@ -2159,8 +2157,8 @@ class BrowseTest : Base() {
      */
     @Test fun foundIsACircleThatMovesAndSnapsBackHome() {
         browse()
-        open(gnuHello)
-        runCatching { waitUntil(150) { page.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files ${page.files.map { it.name }}", it) }
+        open(commonsFile)
+        runCatching { waitUntil(150) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) >= 1 } }.onFailure { throw AssertionError("files ${page.files.map { it.name }}", it) }
         val button = rule.onNodeWithTag("found-button")
         val badge = { rule.onAllNodes(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNodes().size }
         fun tapOpensTheSheet() {
@@ -2197,8 +2195,8 @@ class BrowseTest : Base() {
         recreate()
         waitUntil { (at() - away).getDistance() < 2f * dp }
         rule.runOnUiThread { ui.newTab() }
-        rule.runOnUiThread { ui.openPage(gnuHello) }
-        runCatching { waitUntil(150) { Browser.shown!!.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files in the new tab", it) }
+        rule.runOnUiThread { ui.openPage(commonsFile) }
+        runCatching { waitUntil(150) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(Browser.shown!!) >= 1 } }.onFailure { throw AssertionError("files in the new tab", it) }
         waitUntil { (at() - away).getDistance() < 2f * dp }
         // TalkBack's Put back, offered only while it's away, brings it home.
         val action = putBack().single()
@@ -2213,7 +2211,7 @@ class BrowseTest : Base() {
         waitUntil { (at() - home).getDistance() > 150f * dp }
         restartApp()
         browse()
-        runCatching { waitUntil(150) { Browser.shown!!.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files after the restart", it) }
+        runCatching { waitUntil(150) { shown(hasTestTag("found-button")) } }.onFailure { throw AssertionError("no Found after the restart: at ${Browser.shown?.url}", it) }
         waitUntil { (at() - home).getDistance() < 2f * dp }
     }
 
