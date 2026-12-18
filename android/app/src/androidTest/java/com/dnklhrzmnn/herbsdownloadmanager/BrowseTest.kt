@@ -1,6 +1,7 @@
 package com.dnklhrzmnn.herbsdownloadmanager
 
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
@@ -195,7 +197,7 @@ class BrowseTest : Base() {
         if (tapped) throw AssertionError("\"$answer\" tapped, and the cookie question stayed")
     }
 
-    private fun foundSheet() = rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+    private fun foundSheet() = rule.onNodeWithTag("found-button").performClick()
 
     /**
      * Opens Found on this page and waits until `ready` holds, tapping again (up to three times) if the sheet didn't
@@ -2132,7 +2134,7 @@ class BrowseTest : Base() {
         waitUntil { page.foundFiles.any { it.name == "hello-2.10.tar.gz" } }
         rule.onNodeWithText("Delete all").performClick()
         waitFor("Found list emptied")
-        rule.onNodeWithText("Found on this page (0)").assertExists()
+        rule.onNodeWithContentDescription("Found on this page (0)").assertExists()
         assertEquals(0, com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page))
         undo()
         waitUntil { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) >= 3 }
@@ -2146,15 +2148,15 @@ class BrowseTest : Base() {
     }
 
     /**
-     * Found on this page folds and unfolds (enhancements.md 2026-12-04): a long press folds it to a round button whose
-     * badge shows the count, a tap opens the sheet folded or unfolded, the fold is kept in a new window, and a second
-     * long press brings its name back.
+     * Found on this page is a circle only and moves (enhancements.md 2026-12-18, found-move.svg): a tap opens the sheet;
+     * a drag past touch slop carries it; let go far from home it stays there, in a new window and another tab too; let
+     * go within 64 dp of home it snaps home; TalkBack's Put back brings it home; a restart puts it home.
      */
-    @Test fun foundFoldsWithALongPressAndATapOpensItEitherWay() {
+    @Test fun foundIsACircleThatMovesAndSnapsBackHome() {
         browse()
         open(gnuHello)
         runCatching { waitUntil(150) { page.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files ${page.files.map { it.name }}", it) }
-        val named = hasText("Found on this page", substring = true) and hasClickAction()
+        val button = rule.onNodeWithTag("found-button")
         val badge = { rule.onAllNodes(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNodes().size }
         fun tapOpensTheSheet() {
             rule.onNodeWithTag("found-button").performClick()
@@ -2162,40 +2164,52 @@ class BrowseTest : Base() {
             Espresso.pressBack()
             waitUntil { !rule.exists("Delete all") }
         }
-        // Unfolded (the default): its name, no badge; a tap opens the sheet.
-        rule.onNode(named).assertExists()
-        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unfolded"))
-        assertEquals("Fold to a round button", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
-        assertEquals(0, badge())
-        tapOpensTheSheet()
-        // A long press folds it: no name, the count in its badge, its label still names it for TalkBack.
-        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
-        waitUntil { model.foundFolded.value }
-        rule.waitForIdle()
-        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
-        val n = com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page)
-        // The badge shows the count (its look: ShotsTest.foundFoldPictures), but TalkBack hears it once, in the label.
+        fun at() = rule.onNodeWithTag("found-button").fetchSemanticsNode().boundsInRoot.center
+        fun putBack() = rule.onNodeWithTag("found-button").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().filter { it.label == "Put back" }
+        val dp = rule.density.density
+        // A circle: no name written on it, the count in its badge heard once (in its label), no long-press action.
+        assertTrue(rule.onAllNodes(hasText("Found on this page", substring = true) and hasTestTag("found-button")).fetchSemanticsNodes().isEmpty())
         assertEquals(1, badge())
         val badgeNode = rule.onNode(hasTestTag("found-badge"), useUnmergedTree = true).fetchSemanticsNode()
         fun spoken(n: androidx.compose.ui.semantics.SemanticsNode): Boolean = n.config.contains(SemanticsProperties.Text) ||
             n.config.contains(SemanticsProperties.ContentDescription) || n.children.any { spoken(it) }
         assertTrue("the badge's count reaches TalkBack: ${badgeNode.children.map { it.config }}", !spoken(badgeNode))
         rule.onNodeWithContentDescription("Found on this page", substring = true).assertExists()
-        // TalkBack: its state, and Unfold as its long-press action.
-        rule.onNodeWithTag("found-button").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Folded"))
-        assertEquals("Unfold to show its name", rule.onNodeWithTag("found-button").fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        assertTrue(!button.fetchSemanticsNode().config.contains(SemanticsActions.OnLongClick))
+        assertTrue(putBack().isEmpty())
         tapOpensTheSheet()
-        // Kept: a new window (turning the phone) shows it folded still.
-        recreate()
-        waitUntil { badge() == 1 }
-        assertTrue(rule.onAllNodes(named).fetchSemanticsNodes().isEmpty())
-        // A second long press unfolds it.
-        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
-        waitUntil { !model.foundFolded.value }
+        val home = at()
+        // Dragged far (up and left): the home ring shows while it's held, and it stays where it was let go.
+        button.performTouchInput { down(center); moveBy(Offset(-10f * dp, -10f * dp)); moveBy(Offset(-140f * dp, -200f * dp)) }
+        rule.onNodeWithTag("found-home").assertExists()
+        button.performTouchInput { up() }
         rule.waitForIdle()
-        rule.onNode(named).assertExists()
-        assertEquals(0, badge())
+        assertTrue(rule.onAllNodes(hasTestTag("found-home")).fetchSemanticsNodes().isEmpty())
+        val away = at()
+        assertTrue("didn't move: home $home, now $away", (away - home).getDistance() > 150f * dp)
         tapOpensTheSheet()
+        // Kept in a new window (turning the phone) and in another tab.
+        recreate()
+        waitUntil { (at() - away).getDistance() < 2f * dp }
+        rule.runOnUiThread { ui.newTab() }
+        rule.runOnUiThread { ui.openPage(gnuHello) }
+        runCatching { waitUntil(150) { Browser.shown!!.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files in the new tab", it) }
+        waitUntil { (at() - away).getDistance() < 2f * dp }
+        // TalkBack's Put back, offered only while it's away, brings it home.
+        val action = putBack().single()
+        rule.runOnUiThread { action.action() }
+        waitUntil { (at() - home).getDistance() < 2f * dp }
+        assertTrue(putBack().isEmpty())
+        // Let go within 64 dp of home: it snaps exactly home.
+        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-20f * dp, -20f * dp)); moveBy(Offset(-25f * dp, -15f * dp)); up() }
+        waitUntil { (at() - home).getDistance() < 2f * dp }
+        // Let go away again, then a restart puts it home.
+        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-10f * dp, -10f * dp)); moveBy(Offset(-140f * dp, -200f * dp)); up() }
+        waitUntil { (at() - home).getDistance() > 150f * dp }
+        restartApp()
+        browse()
+        runCatching { waitUntil(150) { Browser.shown!!.foundFiles.size >= 3 } }.onFailure { throw AssertionError("files after the restart", it) }
+        waitUntil { (at() - home).getDistance() < 2f * dp }
     }
 
     private val featuresUrl get() = "$L/browse/features.html"

@@ -1032,14 +1032,14 @@ class ShotsTest : Base() {
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.runOnUiThread { page.go("https://commons.wikimedia.org/wiki/File:Example.jpg") }
         waitUntil(120) { page.files.size >= 2 && !page.scanning }
-        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        rule.onNodeWithTag("found-button").performClick()
         waitFor("Files on this page")
         rule.waitUntil(30_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag("file-picture"), useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
         shot("found-files")
     }
 
-    /** Found on this page unfolded and folded to its round button (enhancements.md 2026-12-04), on Wikimedia Commons. */
-    @Test fun foundFoldPictures() {
+    /** Found on this page as its circle, at home and dragged with its home ring (enhancements.md 2026-12-18), on Wikimedia Commons. */
+    @Test fun foundCirclePictures() {
         assumeTrue(mode != null)
         uiMode(mode == "dark")
         val B = com.dnklhrzmnn.herbsdownloadmanager.browser.Browser
@@ -1050,20 +1050,21 @@ class ShotsTest : Base() {
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         rule.runOnUiThread { page.go("https://commons.wikimedia.org/wiki/File:Example.jpg") }
         waitUntil(120) { page.files.size >= 2 && !page.scanning && !page.loading }
-        shot("found-unfolded", wait = 1500)
-        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
-        waitUntil { model.foundFolded.value }
-        shot("found-folded", wait = 1000)
+        shot("found-circle", wait = 1500)
+        // Held mid-drag: lifted, its home a dashed ring (found-move.svg, second).
+        val dp = rule.density.density
+        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-10f * dp, -10f * dp)); moveBy(androidx.compose.ui.geometry.Offset(-120f * dp, -160f * dp)) }
+        shot("found-dragged", wait = 500)
+        rule.onNodeWithTag("found-button").performTouchInput { up() }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.foundAway = null }
         // Past 99 found the badge reads 99+ (GNU Coreutils' release list links to some 300 files).
         rule.runOnUiThread { page.go("https://ftp.gnu.org/gnu/coreutils/") }
         runCatching { waitUntil(240) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) > 99 && !page.scanning && !page.loading } }.onFailure { throw AssertionError("found ${com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page)} of ${page.files.size}", it) }
-        shot("found-folded-many", wait = 1000)
+        shot("found-circle-many", wait = 1000)
         // With nothing found: outlined and dimmed, no badge (hd-mock's features page links to no file).
         rule.runOnUiThread { page.go("$L/browse/features.html") }
         waitUntil(60) { page.url.endsWith("features.html") && !page.loading && !page.scanning && com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) == 0 }
-        shot("found-folded-empty", wait = 1500)
-        rule.onNodeWithTag("found-button").performTouchInput { longClick() }
-        waitUntil { !model.foundFolded.value }
+        shot("found-circle-empty", wait = 1500)
     }
 
     /** ☰ ▸ Full Screen and a page in it (enhancements.md 2026-12-03), on Wikipedia. */
@@ -1218,7 +1219,7 @@ class ShotsTest : Base() {
         waitFor("blocked on this page")
         shot("browser-shield")
         androidx.test.espresso.Espresso.pressBack()
-        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        rule.onNodeWithTag("found-button").performClick()
         waitFor("Played on this page")
         Thread.sleep(3000)
         shot("browser-found")

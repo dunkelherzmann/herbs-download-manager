@@ -2211,8 +2211,9 @@ The Android version's screens, words and behaviour are specified in `design/andr
   so once.
 - **Found on this page can be cleared** (layout.md [106]): ✕ on each item and Delete all take items off this tab's
   list, with Undo, until Reload or another page.
-- **Found on this page folds** (layout.md [64]): a long press folds the floating button to a round one with the count
-  in a badge, and unfolds it again; a tap opens the sheet either way. One choice for every tab, kept across restarts.
+- **Found on this page is a circle that moves** (layout.md [64]): a round button with the count in a badge; a tap opens
+  the sheet. A drag carries it anywhere over the page, its home shown as a dashed ring; let go within 64 dp of home it
+  snaps home with a buzz, farther it stays there in every tab until the app restarts. TalkBack offers Put back.
 - **It acts as a browser** (layout.md [47–53]): the browser's ☰ has New tab, New incognito tab, Favorites, History
   and Add to favorites (Remove from favorites on a saved page).
   - **History** holds the pages visited (never an incognito page, never a page the app runs out of sight), each

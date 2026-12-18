@@ -102,6 +102,11 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     val tabs = mutableStateListOf(AppTab(0, Screen.Main, null))
     var currentId by mutableStateOf(0L)
         private set
+    /**
+     * Where Found on this page was let go away from its home, in px from home, the same in every tab; null at home. A
+     * restart (a new Ui) puts it home.
+     */
+    var foundAway by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
     /** The tab shown before this one (leaving incognito goes back to it). */
     var cameFrom by mutableStateOf<Long?>(null)
         private set

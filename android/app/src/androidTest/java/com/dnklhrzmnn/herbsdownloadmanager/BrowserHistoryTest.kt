@@ -300,7 +300,7 @@ class BrowserHistoryTest : Base() {
 
         // Found on this page works as usual: the extension runs in the incognito page, and the download goes to the list.
         val label = page.items.first { it.optString("url").contains("/media/cc0-videos/flower.") }.optString("url").substringAfterLast('/')
-        rule.onNode(hasText("Found on this page", substring = true) and hasClickAction()).performClick()
+        rule.onNodeWithTag("found-button").performClick()
         rule.onNode(hasText("Download") and hasClickAction() and hasAnyAncestor(hasTestTag("played:$label"))).performScrollTo().performClick()
         waitUntil(120) { model.rows.value.size == 1 && model.rows.value.all { it.status.isFinished } }
         val row = model.rows.value.single()

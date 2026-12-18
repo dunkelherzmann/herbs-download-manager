@@ -1,6 +1,16 @@
 package com.dnklhrzmnn.herbsdownloadmanager.ui
 
 import com.dnklhrzmnn.herbsdownloadmanager.t
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import kotlin.math.roundToInt
 
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.foundation.layout.offset
@@ -215,12 +225,11 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             NoSecurePage(page)
             if (page.loading) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             problem?.let { Text(it, Modifier.align(Alignment.Center).padding(24.dp), color = MaterialTheme.colorScheme.error) }
-            // Found on this page above the bars, and above a note while one shows [64]; none while Find is open, so the
-            // page's matches stay clear (find-reader.svg).
-            Column(Modifier.align(Alignment.BottomEnd).fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                if (!editing && !page.finding && !page.fullScreen && !page.immersive && !blank) FoundButton(page) { found = true }
-                NoteSnack(ui, Modifier.padding(horizontal = 4.dp))
-            }
+            // Found on this page above the bars; at home it rides above a note while one shows [64]. None while Find is
+            // open, so the page's matches stay clear (find-reader.svg).
+            var noteHeight by remember { mutableStateOf(0) }
+            NoteSnack(ui, Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp).onSizeChanged { noteHeight = it.height })
+            if (!editing && !page.finding && !page.fullScreen && !page.immersive && !blank) FoundButton(ui, page, noteHeight) { found = true }
             // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
             AddedBubble(ui, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
             // Suggestions while typing, just above the field [84].
@@ -439,57 +448,93 @@ private fun ShieldChip(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * Found on this page (N) [44, 64]: 36 dp, filled; outlined and dimmed with nothing found. A long press folds it to a
- * 40 dp round button (a list with a magnifier, not Downloads' arrow) with the count in a badge, and unfolds it again (AppModel.foundFolded, the same in every tab);
- * a tap opens the sheet either way.
+ * Found on this page [44, 64] (found-move.svg): a 40 dp circle (48 dp to touch), filled, a list with a magnifier and the
+ * count in a badge (99+ past 99); outlined and dimmed with nothing found. A tap opens the sheet. A drag lifts it and
+ * carries it anywhere over the page, its home shown as a dashed ring; let go within [FOUND_SNAP] of home it snaps
+ * home with a buzz, farther it stays there in every tab ([Ui.foundAway]) until a restart. At home it rides above a
+ * note; TalkBack offers Put back while it's away.
  */
 @Composable
-private fun FoundButton(page: Page, onFound: () -> Unit) {
-    val ctx = LocalContext.current
-    val model = AppModel.get(ctx)
-    val folded by model.foundFolded.collectAsState()
+private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: () -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val n = foundCount(page)
     val text = t("browse.found.button", "n" to n)
     val none = n == 0
-    val shape = if (folded) CircleShape else RoundedCornerShape(18.dp)
     val color = if (none) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary
     val content = if (none) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onPrimary
-    Box(Modifier.padding(end = 12.dp, bottom = 8.dp)) {
+    var drag by remember { mutableStateOf<Offset?>(null) }
+    val note by androidx.compose.runtime.rememberUpdatedState(noteHeight)
+    var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val snap = with(density) { FOUND_SNAP.toPx() }
+    // Home: 12 dp from the right, 8 dp above the bars; the circle's offset from there stays inside the page.
+    fun inside(o: Offset): Offset = with(density) {
+        val left = -(area.width - 12.dp.toPx() - 40.dp.toPx()).coerceAtLeast(0f)
+        val top = -(area.height - 8.dp.toPx() - 40.dp.toPx()).coerceAtLeast(0f)
+        Offset(o.x.coerceIn(left, 12.dp.toPx() - 4.dp.toPx()), o.y.coerceIn(top, 0f))
+    }
+    val away = ui.foundAway
+    val at = drag ?: away ?: Offset(0f, -noteHeight.toFloat())
+    Box(Modifier.matchParentSize().clipToBounds().onSizeChanged { area = it }) {
+        // While dragged: home as a dashed ring in a faint reach (found-move.svg, second).
+        if (drag != null) androidx.compose.foundation.Canvas(
+            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp).size(40.dp).testTag("found-home"),
+        ) {
+            val accent = color.takeIf { !none } ?: content
+            drawCircle(accent.copy(alpha = 0.10f), radius = snap)
+            drawCircle(accent, radius = 20.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+            ))
+        }
+    }
+    Box(
+        Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp)
+            .offset { androidx.compose.ui.unit.IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+            .graphicsLayer { val lift = if (drag != null) 1.1f else 1f; scaleX = lift; scaleY = lift }
+    ) {
         Box(
-            Modifier.animateContentSize().height(if (folded) 40.dp else 36.dp).let { if (folded) it.width(40.dp) else it }
-                .clip(shape).background(color, shape)
-                .let { if (none) it.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else it }
-                .combinedClickable(
-                    // With nothing found a tap does nothing (dimmed, as before); a long press still folds and unfolds.
-                    onClick = { if (!none) onFound() },
-                    onLongClickLabel = t(if (folded) "browse.found.unfold" else "browse.found.fold"),
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        model.setFoundFolded(!folded)
-                    },
-                    role = Role.Button,
-                )
+            Modifier.size(40.dp)
+                .shadow(if (drag != null) 8.dp else 0.dp, CircleShape)
+                .clip(CircleShape).background(color, CircleShape)
+                .let { if (none) it.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape) else it }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { drag = ui.foundAway ?: Offset(0f, -note.toFloat()) },
+                        onDrag = { change, by -> change.consume(); drag = inside((drag ?: Offset.Zero) + by) },
+                        onDragEnd = {
+                            val o = drag ?: Offset.Zero
+                            drag = null
+                            if (o.getDistance() <= snap) {
+                                ui.foundAway = null
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else ui.foundAway = o
+                        },
+                        onDragCancel = { drag = null },
+                    )
+                }
+                // With nothing found a tap does nothing (dimmed); it still moves. Compose widens its touch to 48 dp.
+                .clickable(role = Role.Button) { if (!none) onFound() }
                 .testTag("found-button")
                 .semantics(mergeDescendants = true) {
                     contentDescription = text
-                    stateDescription = t(if (folded) "browse.found.folded" else "browse.found.unfolded")
+                    if (away != null) customActions = listOf(CustomAccessibilityAction(t("browse.found.putBack")) { ui.foundAway = null; true })
                 },
             contentAlignment = Alignment.Center,
         ) {
-            if (folded) Icon(Icons.AutoMirrored.Outlined.ManageSearch, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
-            else Text(text, Modifier.padding(horizontal = 14.dp), color = content, fontSize = 13.5.sp,
-                      fontWeight = if (none) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
+            Icon(Icons.AutoMirrored.Outlined.ManageSearch, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
         }
-        // Folded, the count rides on the button's top right corner (nothing with none found).
-        // The button's own label already says the count: TalkBack doesn't stop on the badge again.
-        if (folded && !none) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).clearAndSetSemantics { semanticsTestTag = "found-badge" }) {
+        // The count on the circle's top right corner (nothing with none found). The button's own label already says
+        // the count: TalkBack doesn't stop on the badge again.
+        if (!none) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).clearAndSetSemantics { semanticsTestTag = "found-badge" }) {
             Badge(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
                 Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics {}, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
+
+/** How near its home Found on this page must be let go to snap home. */
+val FOUND_SNAP = 64.dp
 
 fun foundCount(page: Page) = page.foundItems.size + page.foundFiles.size
 
