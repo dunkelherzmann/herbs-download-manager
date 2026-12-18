@@ -231,7 +231,8 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             NoteSnack(ui, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 4.dp).onSizeChanged { noteHeight = it.height })
             if (!editing && !page.finding && !page.fullScreen && !page.immersive && !blank) FoundButton(ui, page, noteHeight) { found = true }
             // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
-            AddedBubble(ui, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
+            // Above a note when one shows, as the circle rides: never drawn over its Undo.
+            AddedBubble(ui, Modifier.align(Alignment.BottomCenter).offset { androidx.compose.ui.unit.IntOffset(0, -noteHeight) }.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
             // Suggestions while typing, just above the field [84].
             if (editing) Box(Modifier.align(Alignment.BottomCenter)) {
                 Suggestions(ui, typed) { page.go(it); typed = "" }

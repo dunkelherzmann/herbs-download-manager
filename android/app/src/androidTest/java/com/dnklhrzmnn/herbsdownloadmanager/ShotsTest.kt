@@ -1065,6 +1065,10 @@ class ShotsTest : Base() {
             model.showAdded("Downloading “TEST clip.mp4”")
         }
         shot("found-note", wait = 500)
+        // The bubble sits above the note, not over its Undo.
+        val bubble = rule.onNodeWithTag("added-bubble", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val noteAt = rule.onNode(androidx.compose.ui.test.hasText("TEST note", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("the bubble $bubble is drawn over the note $noteAt", bubble.bottom <= noteAt.top + 1)
         rule.runOnIdle { model.clearNote(model.note.value ?: return@runOnIdle) }
         // Past 99 found the badge reads 99+ (kernel.org's Linux 2.0 folder links to some 300 files; GNU's IPv4 was down).
         rule.runOnUiThread { page.go("https://cdn.kernel.org/pub/linux/kernel/v2.0/") }
