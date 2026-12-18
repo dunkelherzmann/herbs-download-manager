@@ -28,11 +28,11 @@ one run (both gates count it). Docs and trackers alone run nothing on the Mac. *
   origin/main (HDM_RELEASE_REF=origin/BRANCH to try a branch), and `scripts/release.sh --publish` tags v<version> and
   publishes the release, marked Latest (a repo with only pre-releases shows none on its front page). The Android APK
   is built on the Mac and needs the release key there (`docs/agents/android.md`, "The published APK and its key").
-  After publishing, `scripts/nas-apk.sh` copies the APK to my NAS (`/Volumes/NAS/Downloads/`, as
+  After publishing, `scripts/nas-apk.sh` copies the APK to my NAS's Downloads folder (the path in `~/.config/herbs-download-manager/nas-dir`, as
   `herbs-download-manager-<version>.apk`, my rule), checks the copy's SHA-256 and then removes the older
   `herbs-download-manager-*.apk` there, nothing else. If the share isn't mounted, or the copy fails, the release still
   stands and the run prints "the NAS copy is owed" with the command to run once it is mounted. `HDM_NAS_DIR` names
-  another folder (its test, `tests/release/release-nas.test.mjs`, never touches the share). The two Windows
+  another folder first (its test, `tests/release/release-nas.test.mjs`, never touches the share). The two Windows
   files come from `.github/workflows/release-windows.yml` on GitHub's runner (release.sh starts it and downloads them;
   it only builds: a pushed tag starts nothing, and no workflow may write to a release, since only the Mac can sign),
   with `windows/install-windows.ps1` (installs as administrator without SmartScreen's warning; the files aren't

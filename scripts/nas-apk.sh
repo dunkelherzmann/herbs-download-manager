@@ -6,10 +6,11 @@
 #   sh scripts/nas-apk.sh dist/release-<version>/Herbs-Download-Manager-<version>-Android.apk <version>
 # The copy is written under a temporary name, its SHA-256 checked against the APK's, and only then renamed and the
 # older copies removed: a bad copy never costs the last good one. Nothing else in the folder is touched.
-# HDM_NAS_DIR names another folder (the tests use a temporary one). A share that isn't mounted fails nothing (exit 0)
+# The folder is HDM_NAS_DIR, else the path in ~/.config/herbs-download-manager/nas-dir (kept out of the repo; the
+# tests use a temporary one). A share that isn't mounted fails nothing (exit 0)
 # and says how to make the copy later; a copy that goes wrong exits 1; wrong arguments exit 2.
 set -u
-DIR="${HDM_NAS_DIR:-/Volumes/NAS/Downloads}"
+DIR="${HDM_NAS_DIR:-$(cat "$HOME/.config/herbs-download-manager/nas-dir" 2>/dev/null)}"
 APK="${1:-}"
 VERSION="${2:-}"
 if [ ! -f "$APK" ] || ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -18,7 +19,7 @@ if [ ! -f "$APK" ] || ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0
 fi
 NAME="herbs-download-manager-$VERSION.apk"
 owed() { echo "nas: the NAS copy is owed: mount the share, then run: sh scripts/nas-apk.sh '$APK' $VERSION" >&2; }
-if [ ! -d "$DIR" ]; then
+if [ -z "$DIR" ] || [ ! -d "$DIR" ]; then
     echo "nas: $DIR isn't mounted" >&2
     owed
     exit 0

@@ -79,7 +79,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Flatpak) needs `StartupNotify=true`: without it gnome-shell starts it with no `XDG_ACTIVATION_TOKEN` and a minimized
   window can't come back. gnome-shell keeps an edited entry's old `Exec`, so give a changed launcher a new file name;
   a new entry shows in the app grid only after the overview is closed and opened again (2026-12-10).
-- **The Windows home is `C:\Users\Usuario`.** `mctl push windows FILE %USERPROFILE%\…` makes a stray `dunkelherzmann` folder
+- **The Windows home is `C:\Users\Usuario`.** `mctl push windows FILE %USERPROFILE%\…` makes a stray folder named after the Mac account
   there; ask `echo %USERPROFILE%` first (2026-12-10).
 - **The Linux test Flatpak (`--test-flatpak`, `…EguiTest`) is one per machine:** another session's build replaces yours
   once the `linux` slot is free. Run the live check right after the build, and read `flatpak info`'s date to see
