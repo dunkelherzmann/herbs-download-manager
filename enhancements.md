@@ -869,8 +869,8 @@ A box is ticked once the change has shipped. A request that covers several platf
   - [x] Mac
   - [x] Linux
   - [x] Windows
-- [ ] 2026-12-18 (Android): **Always show Select all / Deselect all above the downloads list.** Tap a download to open it and long-press for options. Neither gesture starts selection. "make it so that selec/deselect is always present on top of the list of downloads and retire the tap n hold to activate select/deselect", then "tap to open and tap n hold for options is what I meant". (AS1-select-bar-always)
-  - [ ] Android
+- [x] 2026-12-18 (Android): **Always show Select all / Deselect all above the downloads list.** Tap a download to open it and long-press for options. Neither gesture starts selection. "make it so that selec/deselect is always present on top of the list of downloads and retire the tap n hold to activate select/deselect", then "tap to open and tap n hold for options is what I meant". (AS1-select-bar-always)
+  - [x] Android
 
 - [ ] 2026-12-18 (Android): **Open browser mode to the bookmarks and the page.** "Changing into browser mode shouldn't prompt to type in a url but just show the bookmarks and browser page". (AS2-browse-opens-to-bookmarks)
   - [ ] Android
