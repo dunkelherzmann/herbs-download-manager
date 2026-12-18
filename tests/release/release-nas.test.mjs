@@ -127,5 +127,5 @@ test("release.sh makes the NAS copy only after publishing, and a failed copy doe
     const publish = text.slice(text.indexOf('if [ "$PUBLISH" = 1 ]; then\n    (cd "$OUT" && gh release create'));
     assert.match(publish, /gh release create [\s\S]*\n    sh "\$WT\/scripts\/nas-apk\.sh" "\$OUT\/\$APK" "\$VERSION" \|\| echo "[^"\n]*is published[^"\n]*NAS[^"\n]*" >&2\nfi/);
     const nasText = fs.readFileSync(script, "utf8");
-    assert.match(nasText, /^DIR="\$\{HDM_NAS_DIR:-\/Volumes\/dunkelherzmann\/Downloads\}"$/m);
+    assert.match(nasText, /^DIR="\$\{HDM_NAS_DIR:-\$\(cat "\$HOME\/\.config\/herbs-download-manager\/nas-dir" 2>\/dev\/null\)\}"$/m);
 });

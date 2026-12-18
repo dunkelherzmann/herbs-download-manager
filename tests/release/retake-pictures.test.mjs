@@ -28,6 +28,7 @@ case "$2" in
     --put) cp "$3" "$STORE/$1-run" ;;
     --get) exit 1 ;;
     "echo %USERPROFILE%") echo 'C:\\Users\\t' ;;
+    'echo "$HOME"') echo '/home/t' ;;
     bash*|powershell*) echo "test result: ok. 1 passed" ;;
 esac
 `);
@@ -38,6 +39,8 @@ esac
             env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, LOG: log, STORE: dir } });
         assert.equal(r.status, 0, r.stdout + r.stderr);
         const calls = fs.readFileSync(log, "utf8");
+        assert.match(calls, /^linux --put \S+ \/home\/t\/pictures-feat-x\.sh$/m, calls);
+        assert.match(calls, /^linux --get \/home\/t\/pictures-feat-x\.tgz /m, calls);
         for (const [machine, windows] of [["linux", ""], ["windows", " --windows"]]) {
             const ref = calls.match(new RegExp(`^send ${machine} ${head} (refs/checks/run/${head}-\\d+)${windows}$`, "m"))?.[1];
             assert.ok(ref, calls);

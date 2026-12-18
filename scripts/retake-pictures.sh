@@ -59,7 +59,8 @@ git worktree remove --force \$w
 EOF
 
 home=$(mc-exec windows 'echo %USERPROFILE%' | tail -1 | tr -d '\r')
-mc-exec linux --put "$tmp/linux.sh" "~/pictures-$topic.sh" >/dev/null
+lhome=$(mc-exec linux 'echo "$HOME"' | tail -1)
+mc-exec linux --put "$tmp/linux.sh" "$lhome/pictures-$topic.sh" >/dev/null
 mc-exec windows --put "$tmp/windows.ps1" "$home\\pictures-$topic.ps1" >/dev/null
 python3 "$slot" run linux --who "pictures $branch (Linux)" -- sh scripts/check-worker.sh linux "bash ~/pictures-$topic.sh" \
     "git -C ~/Projects/herbs-download-manager update-ref -d $ref" --send "$head" "$ref" > "$tmp/linux.log" 2>&1 &
@@ -75,7 +76,7 @@ for m in mac linux windows; do
     # A run that never got to its tests (a failed build, a lost machine) says so, rather than bringing back nothing quietly.
     grep -q 'test result' "$tmp/$m.log" || { echo "error: $m ran no tests"; status=1; }
 done
-mc-exec linux --get "~/pictures-$topic.tgz" "$tmp/linux.tgz" >/dev/null 2>&1 && tar xzf "$tmp/linux.tgz"
+mc-exec linux --get "$lhome/pictures-$topic.tgz" "$tmp/linux.tgz" >/dev/null 2>&1 && tar xzf "$tmp/linux.tgz"
 mc-exec windows --get "$home\\pictures-$topic.tgz" "$tmp/windows.tgz" >/dev/null 2>&1 && tar xzf "$tmp/windows.tgz"
 mc-exec linux "rm -f ~/pictures-$topic.sh ~/pictures-$topic.tgz ~/pictures-$topic.txt" >/dev/null
 mc-exec windows "del $home\\pictures-$topic.ps1 $home\\pictures-$topic.tgz $home\\pictures-$topic.txt" >/dev/null 2>&1
