@@ -482,7 +482,7 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
     Box(Modifier.matchParentSize().clipToBounds().onSizeChanged { area = it }) {
         // While dragged: home as a dashed ring in a faint reach (found-move.svg, second).
         if (drag != null) androidx.compose.foundation.Canvas(
-            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp).size(40.dp).testTag("found-home"),
+            Modifier.align(Alignment.BottomEnd).offset { androidx.compose.ui.unit.IntOffset(0, -noteHeight) }.padding(end = 12.dp, bottom = 8.dp).size(40.dp).testTag("found-home"),
         ) {
             val accent = color.takeIf { !none } ?: content
             drawCircle(accent.copy(alpha = 0.10f), radius = snap)
@@ -496,7 +496,7 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
     Box(
         Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp)
             .offset { androidx.compose.ui.unit.IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
-            .graphicsLayer { val lift = if (drag != null) 1.1f else 1f; scaleX = lift; scaleY = lift }
+            .graphicsLayer { val lift = if (drag != null) FOUND_LIFT else 1f; scaleX = lift; scaleY = lift }
     ) {
         Box(
             Modifier.size(40.dp)
@@ -506,8 +506,8 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { drag = ui.foundAway ?: Offset(0f, -note.toFloat()) },
-                        // Lifted 1.1x, the circle gets the finger's move in its own scaled units: scaled back so it keeps under the finger.
-                        onDrag = { change, by -> change.consume(); drag = inside((drag ?: Offset.Zero) + by * 1.1f) },
+                        // Lifted (FOUND_LIFT), the circle gets the finger's move in its own scaled units: scaled back so it keeps under the finger.
+                        onDrag = { change, by -> change.consume(); drag = inside((drag ?: Offset.Zero) + by * FOUND_LIFT) },
                         onDragEnd = {
                             val o = drag ?: Offset.Zero
                             drag = null
@@ -543,6 +543,9 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
 
 /** How near its home Found on this page must be let go to snap home. */
 val FOUND_SNAP = 64.dp
+
+/** How much Found on this page grows while it's held. */
+private const val FOUND_LIFT = 1.1f
 
 fun foundCount(page: Page) = page.foundItems.size + page.foundFiles.size
 
