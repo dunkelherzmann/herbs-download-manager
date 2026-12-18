@@ -50,7 +50,6 @@ class ReaderTest : Base() {
         runCatching { waitUntil(90) { Gecko.ready.value && Gecko.ubo.value != null && Browser.shown != null } }.onFailure {
             throw AssertionError("Browser didn't open: ready ${Gecko.ready.value}, uBlock Origin ${Gecko.ubo.value}, page ${Browser.shown}", it)
         }
-        runCatching { waitUntil(5) { keyboardShown() } }
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         waitUntil(10) { !keyboardShown() }
         Thread.sleep(700)

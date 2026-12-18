@@ -2180,7 +2180,8 @@ The Android version's screens, words and behaviour are specified in `design/andr
   bottom row; ← or Android's Back (predictive back) returns to the screen under it, and one already open comes back to
   the top instead of opening twice. The two homes share the bottom row, 48 dp tall with 24 dp icons and ☰ last:
   both have five equal plain slots. Downloads: + New download · Start queue or Stop queue · Browser (the globe: the page last
-  in sight or a new tab) · the tab button · ☰; a page (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
+  in sight or a new tab, with no keyboard: a blank one shows its Favorites and Most visited, and typing waits for a tap on
+  the address field) · the tab button · ☰; a page (‹ Back · › Forward · Downloads · the tab button · ☰). Each home's own things (the address bar,
   History's Clear history…, …) sit just over the row. The tab button counts the pages open and opens Tabs in the
   mode of the page in sight (your tabs or the incognito ones, one at a time; "No open tabs" or "No incognito tabs"
   when none): pages only, with ✕ on each with Undo, and round Close all with Undo and New tab, or Close incognito

@@ -1197,7 +1197,8 @@ class ShotsTest : Base() {
         for ((url, title) in listOf("https://ubuntu.com/download/desktop" to "Download Ubuntu Desktop", "https://www.debian.org/" to "Debian",
                                     "https://archive.org/" to "Internet Archive")) model.places.visit(url, title)
         model.places.addFavorite("https://releases.ubuntu.com/", "Ubuntu releases")
-        rule.onNodeWithTag("browser-button").performClick()
+        // ☰ ▸ New tab (Browser raises no keyboard [56]).
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.newTab() }
         waitUntil(90) { com.dnklhrzmnn.herbsdownloadmanager.browser.Gecko.ubo.value != null && B.shown != null }
         val page = B.shown!!
         // A new tab: favorites and most visited over the keyboard; typing suggests (new-tab.png).

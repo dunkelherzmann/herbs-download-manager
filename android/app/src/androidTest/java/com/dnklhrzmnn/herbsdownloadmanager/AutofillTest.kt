@@ -77,7 +77,6 @@ class AutofillTest : Base() {
         rule.onNodeWithTag("browser-button").performClick()
         runCatching { waitUntil(90) { Gecko.ready.value && Browser.shown != null } }
             .onFailure { throw AssertionError("Browser didn't open: ready ${Gecko.ready.value}, page ${Browser.shown}", it) }
-        runCatching { waitUntil(5) { keyboardShown() } }
         hideKeyboard()
     }
 

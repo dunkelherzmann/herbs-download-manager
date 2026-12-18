@@ -89,6 +89,8 @@ class AppTab(val id: Long, first: Screen, val openedBy: Long?) {
     var savedTitle: String = ""
     var savedUrl: String = ""
     var savedState: String? = null
+    /** Opened by Browser (the globe): a blank page shows its tiles with the field unfocused and no keyboard. */
+    var quiet = false
     /** Settings' place in its list, kept while it's covered, and the group at the middle of the view. */
     val settingsScroll = androidx.compose.foundation.ScrollState(0)
     var settingsGroup by androidx.compose.runtime.mutableStateOf("")
@@ -242,17 +244,20 @@ class Ui(val model: AppModel, var finish: () -> Unit) {
     /** Whether the screen in sight is pushed over a home (it has ← and no bottom row). */
     val pushed: Boolean get() = !showTabs && current.stack.size > 1
 
-    /** Browse: the web tab last in sight (a normal one), or a new tab. */
+    /**
+     * Browse: the web tab last in sight (a normal one), or a new tab. Either way no keyboard: a blank one shows
+     * Favorites and Most visited, and typing waits for a tap on the address field.
+     */
     fun browse() {
         val web = lastWeb?.let { id -> tabs.firstOrNull { it.id == id } } ?: tabs.lastOrNull { (it.root as? Screen.Web)?.incognito == false }
-        if (web != null) switchTo(web.id) else newTab()
+        if (web != null) { web.quiet = true; switchTo(web.id) } else newTab(quiet = true)
     }
 
     /** ☰ ▸ New Tab, Tabs ▸ New Tab: a blank web tab just after the one in sight [56]. */
-    fun newTab(incognito: Boolean = false, openedBy: Long? = null): AppTab {
+    fun newTab(incognito: Boolean = false, openedBy: Long? = null, quiet: Boolean = false): AppTab {
         showTabs = false
         val browser = com.dnklhrzmnn.herbsdownloadmanager.browser.Browser
-        return openTab(Screen.Web(browser.newId(), incognito), openedBy).also { switchTo(it.id) }
+        return openTab(Screen.Web(browser.newId(), incognito), openedBy).also { it.quiet = quiet; switchTo(it.id) }
     }
 
     /**

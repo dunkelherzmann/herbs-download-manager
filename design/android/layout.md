@@ -469,7 +469,9 @@ Tabs shows your tabs or the incognito tabs, never both, with no switch at the to
 - **New tab** [56] (☰ ▸ New tab, or Tabs ▸ New tab) opens a blank web tab just after the tab in sight, with the
   address field focused and the keyboard up. **New incognito tab** (☰, or + in the incognito Tabs) does the same in the
   violet tint with the strip. A touch on the tab before the keyboard has come (a hold on the tab button, a tile) leaves
-  the field unfocused, so the button row stays under the finger.
+  the field unfocused, so the button row stays under the finger. Downloads' **Browser** (the globe) opening a new tab
+  or a blank one leaves the field unfocused and the keyboard down: the tab shows its Favorites and Most visited [83],
+  and a tap on the field brings the keyboard.
 - **Closing** [57]:
   - **✕** on a row closes that tab at once, with "Tab closed" and **Undo**; Undo puts it back in its place (a page
     loads again and its Found list fills again).
