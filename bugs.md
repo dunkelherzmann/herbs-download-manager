@@ -1406,3 +1406,5 @@ No bugs reported yet.
   - [x] macOS
   - [x] Windows
   - [x] Android
+- [x] 2026-12-18 (Android): **The "Downloading" bubble covered a note's Undo.** *Found in testing* (the Designer's picture of a note and the bubble together): in the browser the bubble after a page's download was drawn over a note showing at the same time, hiding part of its Undo. It now sits just above the note.
+  - [x] Android
