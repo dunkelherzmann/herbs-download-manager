@@ -20,7 +20,8 @@ fi
 NAME="herbs-download-manager-$VERSION.apk"
 owed() { echo "nas: the NAS copy is owed: mount the share, then run: sh scripts/nas-apk.sh '$APK' $VERSION" >&2; }
 if [ -z "$DIR" ] || [ ! -d "$DIR" ]; then
-    echo "nas: $DIR isn't mounted" >&2
+    if [ -z "$DIR" ]; then echo "nas: no NAS folder set (HDM_NAS_DIR or ~/.config/herbs-download-manager/nas-dir)" >&2
+    else echo "nas: $DIR isn't mounted" >&2; fi
     owed
     exit 0
 fi

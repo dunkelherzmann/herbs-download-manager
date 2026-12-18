@@ -18,7 +18,7 @@ Part of this project's agent notes (`CLAUDE.md` points here); these rules are as
   Paths given to the Flatpak (`--capture`, `HD_DATA_DIR`) must be under the home folder: the sandbox has its own
   `/tmp`, so a picture "saved" to `/tmp` never appears on the host.
 - Keep on Top's GNOME helper (`linux/gnome-extension/`, built into the app, which installs it): GNOME loads a new extension only at
-  login, so test it with a real log-out in my session: `gnome-session-quit --logout --no-prompt`; GDM logs dunkelherzmann
+  login, so test it with a real log-out in my session: `gnome-session-quit --logout --no-prompt`; GDM logs my Linux account
   back in by itself (automatic and timed login are on, my choice, 2026-11-27) and Master Control answers again in
   about 45 s. Windows started through Master Control before the log-out are gone after it, and one started just after
   the login closed again within a minute (Files quit, the app's window closed): start test copies once Master Control
