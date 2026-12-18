@@ -2231,7 +2231,12 @@ class BrowseTest : Base() {
         // Riding above a note, a small drag still snaps home (measured from where it rides, not from below the note).
         rule.runOnIdle { model.showNote("TEST note", "Undo") {} }
         waitUntil { (at() - home).getDistance() > 20f * dp }
-        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-20f * dp, -20f * dp)); moveBy(Offset(-10f * dp, -20f * dp)); up() }
+        val riding = at()
+        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-20f * dp, -20f * dp)); moveBy(Offset(-10f * dp, -20f * dp)) }
+        // Its home ring is drawn where it rides, above the note.
+        val ring = rule.onNodeWithTag("found-home").fetchSemanticsNode().boundsInRoot.center
+        assertTrue("the home ring at $ring, the circle rides at $riding", (ring - riding).getDistance() < 2f * dp)
+        rule.onNodeWithTag("found-button").performTouchInput { up() }
         rule.waitForIdle()
         assertNull("a small drag above a note didn't snap home", ui.foundAway)
         rule.runOnIdle { model.note.value?.let { model.clearNote(it) } }
