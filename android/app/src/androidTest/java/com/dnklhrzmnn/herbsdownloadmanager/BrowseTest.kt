@@ -2228,6 +2228,14 @@ class BrowseTest : Base() {
         // Let go within 64 dp of home: it snaps exactly home.
         rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-20f * dp, -20f * dp)); moveBy(Offset(-25f * dp, -15f * dp)); up() }
         waitUntil { (at() - home).getDistance() < 2f * dp }
+        // Riding above a note, a small drag still snaps home (measured from where it rides, not from below the note).
+        rule.runOnIdle { model.showNote("TEST note", "Undo") {} }
+        waitUntil { (at() - home).getDistance() > 20f * dp }
+        rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-20f * dp, -20f * dp)); moveBy(Offset(-10f * dp, -20f * dp)); up() }
+        rule.waitForIdle()
+        assertNull("a small drag above a note didn't snap home", ui.foundAway)
+        rule.runOnIdle { model.note.value?.let { model.clearNote(it) } }
+        waitUntil { (at() - home).getDistance() < 2f * dp }
         // Let go away again, then a restart puts it home.
         rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(Offset(-10f * dp, -10f * dp)); moveBy(Offset(-140f * dp, -200f * dp)); up() }
         waitUntil { (at() - home).getDistance() > 150f * dp }
