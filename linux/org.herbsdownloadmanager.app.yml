@@ -1,7 +1,7 @@
 # Herb's Download Manager for Linux as a Flatpak. Build it on Linux with linux/scripts/build-linux.sh --install.
 id: org.herbsdownloadmanager.app
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable

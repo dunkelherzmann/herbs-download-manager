@@ -1,0 +1,2 @@
+- [ ] 2026-12-19 (Linux): **The Flatpak used the GNOME 49 runtime, end-of-life since 2026-10-18**, so installing it warned about it. *Found in testing* (installing Herb's Terminal 1.2.1 on the Linux worker). The Flatpak and the portable build now use GNOME 51, the newest runtime on Flathub (freedesktop 26.08, Rust from rust-stable//26.08).
+  - [ ] Linux

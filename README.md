@@ -296,8 +296,8 @@ scripts/test.sh
 cargo run -p hd-mock
 ```
 
-**Linux** (a Flatpak; needs `org.flatpak.Builder`, the GNOME 49 SDK and its Rust extension:
-`flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08`):
+**Linux** (a Flatpak; needs `org.flatpak.Builder`, the GNOME 51 SDK and its Rust extension:
+`flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08`):
 
 ```sh
 sh linux/scripts/build-linux.sh --install
