@@ -228,7 +228,7 @@ fun BrowseScreen(ui: Ui, tab: AppTab, web: Screen.Web) {
             // Found on this page above the bars; at home it rides above a note while one shows [64]. None while Find is
             // open, so the page's matches stay clear (find-reader.svg).
             var noteHeight by remember { mutableStateOf(0) }
-            NoteSnack(ui, Modifier.align(Alignment.BottomCenter).padding(horizontal = 4.dp).onSizeChanged { noteHeight = it.height })
+            NoteSnack(ui, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 4.dp).onSizeChanged { noteHeight = it.height })
             if (!editing && !page.finding && !page.fullScreen && !page.immersive && !blank) FoundButton(ui, page, noteHeight) { found = true }
             // A page's download added: a bubble just above Downloads (the row's middle slot), where it went.
             AddedBubble(ui, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
@@ -474,7 +474,9 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
         Offset(o.x.coerceIn(left, 12.dp.toPx() - 4.dp.toPx()), o.y.coerceIn(top, 0f))
     }
     val away = ui.foundAway
-    val at = drag ?: away ?: Offset(0f, -noteHeight.toFloat())
+    // Kept inside the page as drawn too: a spot let go in a taller page (before turning the phone or the keyboard
+    // came) stays reachable.
+    val at = inside(drag ?: away ?: Offset(0f, -noteHeight.toFloat()))
     Box(Modifier.matchParentSize().clipToBounds().onSizeChanged { area = it }) {
         // While dragged: home as a dashed ring in a faint reach (found-move.svg, second).
         if (drag != null) androidx.compose.foundation.Canvas(

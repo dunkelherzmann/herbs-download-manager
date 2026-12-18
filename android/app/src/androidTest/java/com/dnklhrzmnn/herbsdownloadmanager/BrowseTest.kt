@@ -2198,6 +2198,14 @@ class BrowseTest : Base() {
         rule.runOnUiThread { ui.openPage(commonsFile) }
         runCatching { waitUntil(150) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(Browser.shown!!) >= 1 } }.onFailure { throw AssertionError("files in the new tab", it) }
         waitUntil { (at() - away).getDistance() < 2f * dp }
+        // A spot past the page (let go in a taller page, before the phone turned) is drawn inside it.
+        val page0 = rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
+        rule.runOnUiThread { ui.foundAway = androidx.compose.ui.geometry.Offset(-5000f, -5000f) }
+        rule.waitForIdle()
+        val far = rule.onNodeWithTag("found-button").fetchSemanticsNode().boundsInRoot
+        assertTrue("drawn outside the page: $far in $page0", far.left >= page0.left - 1 && far.top >= page0.top - 1)
+        rule.runOnUiThread { ui.foundAway = androidx.compose.ui.geometry.Offset(away.x - home.x, away.y - home.y) }
+        waitUntil { (at() - away).getDistance() < 2f * dp }
         // TalkBack's Put back, offered only while it's away, brings it home.
         val action = putBack().single()
         rule.runOnUiThread { action.action() }
