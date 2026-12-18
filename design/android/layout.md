@@ -120,25 +120,36 @@ Top to bottom:
    (the controls are too big for the screen).
    - Start / Stop queue is a slot of the button row (item 7), not here.
 3. **Filter chips** [4]: All · Downloading · Paused · Finished · Unfinished, each with its count. The row scrolls sideways and remembers the chosen chip.
-4. **Download list** [5]: one row per download, newest first, as on the desktop.
+4. **Select all row** [31] (2026-12-18: "make it so that select/deselect is always present on top of the list of
+   downloads"; `main-light.png`): a 48 dp row pinned under the chips (and under the VPN note when it shows), whether
+   or not anything is selected; the list scrolls under it. It holds a round check box in the rows' icon column and the
+   word **Select all** (bold). The box is empty when nothing is selected, shows a dash when some are, and is ticked
+   when every download the list shows (its chip and search) is selected; the word then reads **Deselect all**. The
+   whole row is the touch target: a tap selects every download the list shows, or unselects them all once they
+   are. An empty list ("No downloads yet", "Nothing here") has no Select all row.
+5. **Download list** [5]: one row per download, newest first, as on the desktop.
    - Each row holds the file-type icon, the name, a slim bar of segments while unfinished, and one line of secondary text.
-   - Pause / Resume / Retry sits at the right end [6].
-   - Tap a finished download to open it, or an unfinished one for its own screen. Long press selects the download
-     and then opens its menu (2026-12-03: "tap and hold until pop up menu appears offering to open file, share
-     file, share link" and "tap-and-hold should select the file first then show the menu so that if no option from the
-     menu is chosen the file is still selected"; `row-menu.png`): **Open file** and **Share file** (dimmed until the
-     file is there), **Share link** (the download's address, at any time), then **Remove…**, **Move to trash…** and **Delete…**,
-     for that download alone. Closed with nothing chosen, the download stays selected [7], ready for Select all.
+   - Pause / Resume / Retry sits at the right end [6], also while downloads are selected, so the rows never reflow.
+   - **Tap the icon** to select the download (Gmail's sender picture): the icon turns into a ticked circle and the
+     row takes the selection tint; tap the circle again to unselect it. The icon's whole 48 dp column, the row's
+     height, is the target.
+   - **Tap the rest of the row** to open it: a finished download opens its file, an unfinished one its own screen.
+     It opens even while something is selected; only the icon and the Select all row change the selection.
+   - **Long press** opens the download's menu and selects nothing (2026-12-18: "tap to open and tap n hold for
+     options"; `row-menu.png`): **Open file** and **Share file** (dimmed until the file is there), **Share link**
+     (the download's address, at any time), then **Remove…**, **Move to trash…** and **Delete…**, for that download
+     alone. The row shows pressed while the menu is open; closed with nothing chosen, nothing changes.
    - **Thumbnails** (2026-12-03, Settings ▸ Files ▸ Show thumbnails, on): a finished picture, video or song with a
      cover shows a 40 dp picture with rounded corners in place of its icon (`list-thumbnails.png`); the others keep
-     their icon, centred in the same 40 dp so the names line up.
+     their icon, centred in the same 40 dp so the names line up. The picture is the selection target, as an icon is,
+     and turns into the ticked circle while selected.
    - The list ends just above the bars (`main-end.png`, left): nothing floats over it any more, so the extra room of [35] is gone.
-5. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every screen ("Added as a
+6. **Notes:** for a few seconds after an action, a note floats just above the bottom bar, as on every screen ("Added as a
    mirror of “file.zip”", "2 removed from the list" with Undo, "4 tabs closed" with Undo). <!-- humanize: ok -->
-6. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
+7. (Search downloads and Browse are no longer here: Search is a 🔍 in the title row, Browser a slot of the row;
    `phone/layout.md`.)
-7. **The button row** [101]: **+ New download** [8] · **Start / Stop queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
-8. Android's gesture bar.
+8. **The button row** [101]: **+ New download** [8] · **Start / Stop queue** (▶ or ■) · Browser · the tab button · ☰ (`phone/downloads-bar.png`).
+9. Android's gesture bar.
 
 Empty list [12] (`main-empty.png`, a first start: no page is open, so the tab button reads 0, and the queue
 is stopped, so its slot shows ▶): the + sign, "No downloads yet", and "Tap + to add a link, the globe to find files on a page, or share a link from another app".
@@ -146,7 +157,7 @@ A filter with nothing in it says "Nothing here" with the filter's name.
 
 ### VPN note (`vpn.png`, `vpn-dark.png`) [46]
 
-A slim note **just under the filter chips**, above the list, in the theme's soft tint:
+A slim note **just under the filter chips**, above the Select all row and the list, in the theme's soft tint:
 (i) · "No VPN is on. Downloads use your own connection." · a text button **VPN settings** under it (opens the phone's
 VPN settings) · **✕** at the right, on that second line.
 
@@ -169,11 +180,15 @@ VPN settings) · **✕** at the right, on that second line.
 
 ### Selection mode (`selection.png`) [10, 11, 104]
 
-- **Title row:** ✕, "N selected", **Select all** at its right end, tinted. Back or ✕ leaves selection mode. The chips
-  stay. Select all (2026-12-03) selects every download the list shows (its chip and search); once all of them are, it
-  reads Deselect all and unselects them. ☰ ▸ Tasks ▸ Select all does the same from the list outside selection mode.
+- **Selection mode** starts with the first download selected (its icon tapped, or Select all) and ends with the
+  last one unselected.
+- **Title row:** ✕ and "N selected", tinted; nothing else, since the Select all row over the list does that job (one
+  form of each command). Back or ✕ unselects everything and leaves selection mode. The chips stay.
+- **Select all row** (item 4 above) stays where it is, its box showing a dash while some are selected and a tick,
+  with the word Deselect all, once all are. ☰ ▸ Tasks ▸ Select all does the same from the menu.
 - **At the bottom, over the button row** [104], in the same tint: **Resume · Pause · Remove · Trash · Delete · More**, each an icon over its word. One that doesn't apply is dimmed (Pause on a paused download). Search gives way to it while selecting; the middle slot stays + New download.
-- **Rows:** a tick in place of the file icon.
+- **Rows:** a ticked circle in place of the file icon (or thumbnail), on the selection tint; Pause / Resume / Retry stay
+  at their ends. A tap on the icon selects or unselects the row, a tap on the rest still opens it, and a long press still opens its menu.
 - **More** opens a sheet with the rest of the context menu (spec §4.1): Open · Share · Rename… · Move to… · Description… — Add mirror… · Connections ▸ (Add connection, Remove connection) · Restart — Copy link · Properties. <!-- humanize: ok -->
   - Items that don't apply are hidden (Connections on a finished download) or dimmed (Open, Rename and Move to on an unfinished one).
   - The sheet ends at its last item; only the gesture bar's inset is under it.
@@ -315,7 +330,8 @@ Both are dialogs near the top that end at their last line, over a dimmed screen.
 
 Herb's DM's own Trash (decision 2), from ☰ ▸ Trash: a pushed screen [97].
 
-- **Title row:** "Trash" over "3 files · 4.1 GB", and at its right end **Select all**, which reads **Deselect all** once every file is picked (as Downloads' selection mode).
+- **Title row:** "Trash" over "3 files · 4.1 GB".
+- **Over the list:** the **Select all** row, which reads **Deselect all** once every file is picked (as on Downloads).
 - **At its foot** [104]: Restore · Delete permanently · Empty trash. Restore and Delete permanently act on the picked files and are dimmed until one is picked.
 - **Rows:** the file's icon (a tick once picked), its name, then size · the folder it came from · when it was deleted. Tap a row to pick it.
 - Under the list: "Files stay here until you delete them permanently or empty the trash. Restore puts a file back in its folder and its download back in the list."
@@ -661,6 +677,7 @@ after another"), from spec §3's hover texts; a hardware keyboard's shortcut is 
 | Button row, Downloads | Globe | Browser | Browser: the page last in sight, or a new tab to find files on a page |
 | Button row, both | Tab button with count | Tabs, N open (incognito: Tabs, N incognito open) | (none: a hold switches normal ↔ incognito) |
 | Button row, both | ☰ | Main menu | Main menu: new tabs, Favorites, History, this page's tools, then every command, to Exit |
+| Downloads list | a row's file icon, thumbnail or check circle | Select NAME / Unselect NAME (TalkBack also reads Selected or Not selected) | (none: a hold opens the row's menu) |
 | Search downloads, Search history | the field (its hint is its label) | Search downloads / Search history | (none: a labelled field) |
 | Found on this page, each item | ✕ | Remove NAME from this list | Remove from this list (the extension's words) |
 | Find in page bar | ▲ / ▼ / ✕ | Previous result / Next result / Close find | Previous result / Next result: the one before or after on the page · Close find |
