@@ -1,2 +1,2 @@
 # extension/manifest.json "key" is the extension's public key (it fixes the Chrome extension ID), public by design, not a secret.
-ce06f741b8c0e40ce2e2b2540010f7c267a30476:extension/manifest.json:generic-api-key:7
+36492e819cbed739f8ec87e6172e6a952c108810:extension/manifest.json:generic-api-key:7
