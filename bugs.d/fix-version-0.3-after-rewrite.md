@@ -1,0 +1,5 @@
+- [x] 2026-12-18 (Linux, macOS, Windows, Android): **The next release would have been older than the installed app.** *Found in releasing*: cutting main's history to the commits since the switch to dunkelherzmann left 29 commits, so the version came out 0.2.28, below the 0.2.2428 already installed, and the updater would never offer it. The version line is now 0.3, which starts at 0.3.0.
+  - [x] Linux
+  - [x] macOS
+  - [x] Windows
+  - [x] Android
