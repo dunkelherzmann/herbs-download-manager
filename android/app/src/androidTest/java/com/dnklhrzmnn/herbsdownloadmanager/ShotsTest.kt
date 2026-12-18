@@ -1055,12 +1055,29 @@ class ShotsTest : Base() {
         val dp = rule.density.density
         rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-10f * dp, -10f * dp)); moveBy(androidx.compose.ui.geometry.Offset(-120f * dp, -160f * dp)) }
         shot("found-dragged", wait = 500)
+        // Let go far from home: it stays there, at rest.
         rule.onNodeWithTag("found-button").performTouchInput { up() }
+        shot("found-away", wait = 700)
         InstrumentationRegistry.getInstrumentation().runOnMainSync { com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.foundAway = null }
-        // Past 99 found the badge reads 99+ (GNU Coreutils' release list links to some 300 files).
-        rule.runOnUiThread { page.go("https://ftp.gnu.org/gnu/coreutils/") }
+        // At home it rides above a note with Undo, the added bubble showing too.
+        rule.runOnIdle {
+            model.showNote("TEST note: Removed “TEST clip.mp4”", "Undo") {}
+            model.showAdded("Downloading “TEST clip.mp4”")
+        }
+        shot("found-note", wait = 500)
+        rule.runOnIdle { model.clearNote(model.note.value ?: return@runOnIdle) }
+        // Past 99 found the badge reads 99+ (kernel.org's Linux 2.0 folder links to some 300 files; GNU's IPv4 was down).
+        rule.runOnUiThread { page.go("https://cdn.kernel.org/pub/linux/kernel/v2.0/") }
         runCatching { waitUntil(240) { com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) > 99 && !page.scanning && !page.loading } }.onFailure { throw AssertionError("found ${com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page)} of ${page.files.size}", it) }
         shot("found-circle-many", wait = 1000)
+        // At text size 1.3: the badge's 99+ and the drag with its home ring.
+        fontScale(1.3f) {
+            shot("found-circle-many-large", wait = 1000)
+            rule.onNodeWithTag("found-button").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-10f * dp, -10f * dp)); moveBy(androidx.compose.ui.geometry.Offset(-120f * dp, -160f * dp)) }
+            shot("found-dragged-large", wait = 500)
+            rule.onNodeWithTag("found-button").performTouchInput { up() }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { com.dnklhrzmnn.herbsdownloadmanager.ui.Ui.last!!.foundAway = null }
+        }
         // With nothing found: outlined and dimmed, no badge (hd-mock's features page links to no file).
         rule.runOnUiThread { page.go("$L/browse/features.html") }
         waitUntil(60) { page.url.endsWith("features.html") && !page.loading && !page.scanning && com.dnklhrzmnn.herbsdownloadmanager.ui.foundCount(page) == 0 }

@@ -463,6 +463,7 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
     val none = n == 0
     val color = if (none) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primary
     val content = if (none) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onPrimary
+    val halo = MaterialTheme.colorScheme.surface
     var drag by remember { mutableStateOf<Offset?>(null) }
     val note by androidx.compose.runtime.rememberUpdatedState(noteHeight)
     var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -484,6 +485,8 @@ private fun BoxScope.FoundButton(ui: Ui, page: Page, noteHeight: Int, onFound: (
         ) {
             val accent = color.takeIf { !none } ?: content
             drawCircle(accent.copy(alpha = 0.10f), radius = snap)
+            // Under the dashes a solid ring in the theme's surface keeps it 3:1 on a light or a dark page.
+            drawCircle(halo, radius = 20.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
             drawCircle(accent, radius = 20.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(
                 width = 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
             ))

@@ -2204,6 +2204,20 @@ class BrowseTest : Base() {
         rule.waitForIdle()
         val far = rule.onNodeWithTag("found-button").fetchSemanticsNode().boundsInRoot
         assertTrue("drawn outside the page: $far in $page0", far.left >= page0.left - 1 && far.top >= page0.top - 1)
+        // Turned to landscape, the page shorter than it is wide: still drawn inside it.
+        setForTest("settings", "system", "accelerometer_rotation", "0")
+        setForTest("settings", "system", "user_rotation", "1")
+        val landscape = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        runCatching { waitUntil(30) { ctx.resources.configuration.orientation == landscape } }.onFailure { throw AssertionError("the phone didn't turn", it) }
+        rule.waitForIdle()
+        waitUntil {
+            val p = rule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
+            val c = rule.onNodeWithTag("found-button").fetchSemanticsNode().boundsInRoot
+            p.width > p.height && c.left >= p.left - 1 && c.top >= p.top - 1 && c.bottom <= p.bottom + 1
+        }
+        setForTest("settings", "system", "user_rotation", "0")
+        runCatching { waitUntil(30) { ctx.resources.configuration.orientation != landscape } }.onFailure { throw AssertionError("the phone didn't turn back", it) }
+        rule.waitForIdle()
         rule.runOnUiThread { ui.foundAway = androidx.compose.ui.geometry.Offset(away.x - home.x, away.y - home.y) }
         waitUntil { (at() - away).getDistance() < 2f * dp }
         // TalkBack's Put back, offered only while it's away, brings it home.

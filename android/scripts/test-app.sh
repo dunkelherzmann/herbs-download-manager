@@ -39,7 +39,9 @@ echo $$ > "$lock/pid"
 # The phone settings tests change for a test (Base.setForTest; the phone is my own): each test puts its own back,
 # and the values from before the run are kept in a file on the Mac until the run ends. A run killed before its end left
 # its file, and the next run puts those values back first. Each line: tool, namespace, key, value ("null": unset).
-kept_list="settings secure immersive_mode_confirmations"
+kept_list="settings secure immersive_mode_confirmations
+settings system accelerometer_rotation
+settings system user_rotation"
 kept="$HDM_CACHE/test-app-kept-$(adb get-serialno 2>/dev/null | tr -d '\r')"
 # The traps act only on this run's device (ANDROID_SERIAL, which hdm_device set): with none, plain adb would pick
 # whatever single device is attached, my own phone among them.
