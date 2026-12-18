@@ -247,9 +247,16 @@ fn field_in(ui: &mut Ui, edit: egui::TextEdit<'_>, name: &str) -> Response {
     let r = ui.add(edit);
     // Its accessible name, read out by VoiceOver, Orca and Narrator.
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name.trim_end_matches(':')));
-    let (color, width) = if r.has_focus() { (ui.visuals().selection.bg_fill, 2.0) } else { (theme::of(ui).separator, 1.0) };
+    let (color, width) = if r.has_focus() { (focus_ring(ui.visuals()), 2.0) } else { (theme::of(ui).separator, 1.0) };
     ui.painter().rect_stroke(r.rect, 6.0, egui::Stroke::new(width, color), egui::StrokeKind::Inside);
     r
+}
+
+/// A focused field's 2 pt ring: the accent in light mode; in dark mode the system's lighter accent (its link colour:
+/// Windows #99ebff, GNOME #78aeed, Mac #419cff), as the accent itself is under 3:1 on a dark field (Windows' #005fb8
+/// on #2d2d2d is 2.6:1). A field under the pointer stays as it is.
+fn focus_ring(v: &egui::Visuals) -> Color32 {
+    if v.dark_mode { v.hyperlink_color } else { v.selection.bg_fill }
 }
 
 /// One row of a form: its label at the right of a column `width` wide, then what `add` draws.
@@ -431,4 +438,40 @@ fn hover_at(response: Response, text: &str, align: egui::RectAlign, otherwise: &
         ui.add(egui::Label::new(text));
     });
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG's contrast ratio of two opaque colours.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let channel = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// The focused field's ring stands out 3:1 (WCAG 1.4.11) from the field it rings and from what is around it, in
+    /// both modes, with this system's colours; in dark mode it is the lighter accent, not the selection's.
+    #[test]
+    fn focus_ring_keeps_three_to_one() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
+            let v = ctx.style_of(theme).visuals.clone();
+            let ring = focus_ring(&v);
+            assert_eq!(ring, if dark { v.hyperlink_color } else { v.selection.bg_fill });
+            let field = v.text_edit_bg_color.expect("fields have their own fill");
+            for (what, behind) in [("field", field), ("window", v.panel_fill), ("sheet", v.window_fill)] {
+                let c = contrast(ring, behind);
+                assert!(c >= 3.0, "focus ring on the {what} ({theme:?}): {c:.2}:1");
+            }
+        }
+    }
 }

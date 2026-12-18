@@ -1,0 +1,4 @@
+- [ ] 2026-12-18 (Linux, macOS, Windows): **In dark mode the field you're typing in has a faint outline.** *Found in testing* (Herb's Remixer's field check): the focused field's outline used the accent colour, which stands out less than 3:1 on a dark field (Windows' blue on dark grey is 2.6:1). In dark mode it now uses the system's lighter accent, the colour of links, as Herb's Remixer does.
+  - [ ] Linux
+  - [ ] macOS
+  - [ ] Windows
