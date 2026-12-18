@@ -1853,8 +1853,8 @@ class BrowseTest : Base() {
     @Test fun aPageOpenedWhileTheKeyboardIsUpIsPaintedWholeAfterIt() {
         browse()
         for (round in 1..3) {
-            if (round > 1) tile("New tab")
-            runCatching { waitUntil(10) { keyboardShown() } }
+            tile("New tab") // ☰ ▸ New tab raises the keyboard (Browser doesn't)
+            waitUntil(10) { keyboardShown() }
             val opened = Browser.shown!!
             rule.runOnUiThread { opened.go(featuresUrl) }
             waitUntil(60) { opened.title == "Browser features" && !opened.loading }
