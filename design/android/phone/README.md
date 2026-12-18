@@ -202,6 +202,7 @@ Where a word is in `docs/terms.md` (PR #179's approved audit), that file is the 
 | 31 | Select all as a labelled row over the list: a round box in the rows' own box column and the word Select all (Deselect all once all are); empty, dash, ticked | Samsung One UI (My Files, Gallery: an "All" box with its word over the rows' boxes; Samsung's My Files help: "Tap Edit. Tap All or select individual files"); 1DM's "File(s) detected" and our Add links (a Select all box over the list). Files by Google, ADM and 1DM's lists keep it as an icon in the bar, which I could not find (2026-12-08) | Change: the icon at the bar's end goes; I kept Select all, as in Files by Google, not Samsung's "All" |
 | 32 | Remove · Trash · Delete as three commands, each with its own question, Cancel (filled) left of the action; notes with Undo for Remove and Trash | My request (2026-12-08); the desktop's Delete alert words (Remove takes them off the list and leaves the files); Files by Google (Move to trash, Delete permanently) | Take; Share moves into selection's More and Copy link to Info's Link row so six slots stay |
 | 33 | Start / Stop queue as the Downloads bar's second slot: ▶ (Start queue) while the queue is stopped, ■ (Stop queue) while it runs; the bar becomes + New download · Start/Stop · Browser · Tabs · ☰, five plain equal slots like a page's bar | My request (2026-12-10); a page's bar as built [20]; ▶ and ■ as every media player's toggle, each showing what a tap does | Change (proposal, `downloads-bar.png`): + loses its accent pill and leaves the middle slot (Edge's place, `layout.md`) for slot 1; the globe takes the middle, so it swaps with Downloads on a page's bar; the outlined queue pill leaves the top app bar, so 🔍 stands alone there [1, 19] |
+| 34 | Found on this page only as the 40 dp circle (the labelled button retired); a finger moved past touch slop lifts it (1.1x and a shadow) and it drags anywhere over the page; while dragging, its home (12 dp from the right, 8 dp above the bars) shows as a dashed ring with a 64 dp reach; let go inside the reach, it snaps home with a short buzz; let go outside, it stays there; never over the status bar or the bars; the spot is kept for the session, the same in every tab (a restart puts it home); draggable with 0 found too; a tap still opens the sheet; TalkBack reads "Found on this page (N)", with a custom action Put back only while it is away from home; no tooltip | My request (2026-12-18); Android's floating accessibility button and Messenger's chat heads (dragged freely, a target shown only while dragging, a magnetic snap with a buzz) | Take; the home ring is ours: those apps snap to an edge or to a dismiss target, none back to a fixed home (`found-move.png`, `found-move-large.png`) |
 
 ## What no app does well, so it stays ours
 
@@ -237,3 +238,17 @@ followed by `layout.md`; every Downloads picture (`main-light.png`, `main-end.pn
 `list-thumbnails.png`, `spanish-large.png` and the ones drawn under a sheet or a question) was redrawn with this
 row and 🔍 alone in the top app bar, ▶ or ■ by each picture's queue state.
 
+
+## Found on this page as a movable circle (2026-12-18, proposal)
+
+2026-12-18: "The found on this page button should be in the circle form only, retire the bigger expanded version; also
+make it so that it can be moved around and make it easy to snap it back to its home/initial position when bringing it
+back to it." `found-move.png` (and `-dark`), drawn by `found_move()` in `mockups.py`, shows three phones [22, 34]: at
+rest at home; mid-drag, lifted (1.1x and a shadow), with home as a dashed ring inside a faint 64 dp reach; let go
+near home, snapped in and the ring gone. `found-move-large.png` (`found_move_large()`) shows it at font scale 1.3
+with 99+ found: the circle and glyph keep their dp size, the badge grows with its text. Nothing folds any more: a finger
+moved past touch slop starts the drag, and a tap opens the sheet as before. Where it was left is kept for the session, the same
+in every tab; a restart puts it home. Let go outside the reach, it stays where it was let go. It drags with 0 found
+too. TalkBack reads "Found on this page (N)" and offers the custom action Put back only while it is away from home;
+it has no tooltip. A note with Undo still lifts it when it sits at home. Every page picture draws the circle at home
+(`edge_bar()`); a glyph on the accent fill is drawn with `on_acc()`: near-black in dark (white gave 2.8:1).

@@ -2407,7 +2407,7 @@ def strip_row(p, X, y, glyph, text, actions, inc=False):
     return xs
 
 
-def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=TABS_N, inc=False, found=5, strip=None, fwd=False, note=None):
+def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=TABS_N, inc=False, found=5, strip=None, fwd=False, note=None, fs=1.0):
     """A web tab's bottom: [Found on this page] over [note] over [strip] over the address bar over the button row
     ‹ › Downloads [tabs] ☰ [62–65, 101]. Sizes as in layout.md's Sizes. Returns the places of its parts."""
     global MODE
@@ -2438,25 +2438,18 @@ def edge_bar(p, X, Y, url=HOST, blocked=12, tabs=TABS_N, inc=False, found=5, str
     else:
         p.r(X + 12, pm - 13, 44, 26, c["incpill"] if inc else c["chipsel"], rx=13)
         p.g("shield", X + 26, pm, fg, 0.68)
-        p.t(X + 36, pm + 4, str(blocked), 11.5, fg, bold=True)
-        p.t(X + 66, pm + 5, url, 14, fg, maxw=PW - 66 - 50)
+        p.t(X + 36, pm + 4, str(blocked), 11.5 * fs, fg, bold=True)
+        p.t(X + 66 + 4 * (fs - 1), pm + 5 * fs, url, 14 * fs, fg, maxw=PW - 66 - 50)
         p.g("retry", X + PW - 32, pm, fg, 0.8)
     o = button_row(p, X, Y, mid="dl", tabs=tabs, fwd=fwd, inc=inc)
     out = dict(top=top, pill=pill_y, row=row_y, cx=o["cx"], cy=o["cy"])
     above = top
     if note:   # the note never hides Found on this page: that goes up above it
         above = note_bar(p, X, top - 8, *note)
-    if found is not None:   # the app's own find, floating over the page's foot
-        lab = f"Found on this page ({found})"
-        w = tw(lab, 13.5) + 30
-        x, y = X + PW - 12 - w, above - 10 - FOUND_H
-        if found:
-            p.r(x, y, w, FOUND_H, c["acc"], rx=FOUND_H / 2)
-            p.t(x + w / 2, y + FOUND_H / 2 + 5, lab, 13.5, "#ffffff", "middle", bold=True)
-        else:
-            p.r(x, y, w, FOUND_H, c["bg"], c["incdim"] if inc else c["line"], rx=FOUND_H / 2, sw=1.2)
-            p.t(x + w / 2, y + FOUND_H / 2 + 5, lab, 13.5, c["off"], "middle", bold=True)
-        out["found"] = (x, y, w)
+    if found is not None:   # the app's own find: the 40 dp circle at its home, 12 dp from the right, 8 dp above
+        fx, fy = X + PW - 12 - 20, above - 8 - 20   # the bars (or above a note) [22, 34]
+        found_fab(p, fx, fy, found, fs=fs)
+        out["found"] = (fx, fy)
     return out
 
 
@@ -2712,7 +2705,7 @@ def found_sheet(p, X, Y, badges=True, removed=False, room=0):
     return dict(top=top, ys=ys, x=xs, foot=foot)
 
 
-def found_fab(p, cx, cy, n):
+def found_fab(p, cx, cy, n, fs=1.0):
     """Found on this page folded (long press) into a round button: the find glyph with the count in a chip, past 99
     read as 99+; with none found, outlined and dimmed with no chip."""
     c = p.c
@@ -2721,19 +2714,20 @@ def found_fab(p, cx, cy, n):
     else:
         p.circ(cx, cy, 19.4, c["bg"], c["line"], 1.2)
     p.o.append(f'<g transform="translate({cx - 11.4},{cy - 11.4}) scale(0.95)" fill="none" '
-               f'stroke="{"#ffffff" if n else c["off"]}" stroke-width="2.4" stroke-linecap="round">'
+               f'stroke="{on_acc(p) if n else c["off"]}" stroke-width="2.4" stroke-linecap="round">'
                '<line x1="3" y1="7" x2="9" y2="7"/><line x1="3" y1="12" x2="8" y2="12"/>'
                '<line x1="3" y1="17" x2="11" y2="17"/><circle cx="15.5" cy="11.5" r="4"/>'
                '<line x1="18.5" y1="14.5" x2="21.5" y2="17.5"/></g>')
     if n:
         s = str(n) if n < 100 else "99+"
-        w = 16 + 6.5 * (len(s) - 1)
-        p.r(cx + 14 - w / 2, cy - 22, w, 16, c["chipsel"], c["bg"], rx=8, sw=1.5)
-        p.t(cx + 14, cy - 10.2, s, 10.5, c["text"], "middle", bold=True)
+        h = max(16, 10.5 * fs + 5)                   # the badge grows with the font scale; the circle doesn't
+        w = max(h, tw(s, 10.5 * fs) * 1.1 + 8)
+        p.r(cx + 14 - w / 2, cy - 14 - h / 2, w, h, c["chipsel"], c["bg"], rx=h / 2, sw=1.5)
+        p.t(cx + 14, cy - 14 + 3.7 * fs, s, 10.5 * fs, c["text"], "middle", bold=True)
 
 
 def browser(c):
-    p = Pic(px(6) + PW + 30 + 220, PH + 90, c)   # seven phones and the folded button's other counts beside them
+    p = Pic(px(5) + PW + 30 + 220, PH + 90, c)   # six phones and the circle's other counts beside them
     Y = PY
     X = px(0)
     phone(p, X, Y, cap(c, "A page's tab: the bars at the bottom, as Edge"))
@@ -2742,8 +2736,8 @@ def browser(c):
     p.badge(X + 14, o["row"] + 4, 62)
     p.badge(X + PW - 16, o["pill"] + 2, 63)
     p.badge(X + 16, o["pill"] + 2, 43)
-    fx, fy, fw = o["found"]
-    p.badge(fx + fw - 2, fy + 2, 64)
+    fx, fy = o["found"]
+    p.badge(fx - 36, fy, 64)
     p.badge(cx[2] + 16, cy - 16, 42)
     p.badge(cx[3] + 16, cy - 16, 54)
     p.badge(cx[4] + 16, cy - 16, 66)
@@ -2780,9 +2774,9 @@ def browser(c):
     X = px(3)
     phone(p, X, Y, cap(c, "Delete all: the list empties, with Undo"))
     o = page_with_bar(p, X, Y, found=0, note=("Found list emptied", "Undo"))
-    fx, fy, fw = o["found"]
+    fx, fy = o["found"]
     p.badge(X + PW - 14, o["top"] - 56, 106)
-    p.badge(fx + fw - 2, fy + 2, 64)
+    p.badge(fx - 36, fy, 64)
     gesture_bar(p, X, Y)
     X = px(4)
     phone(p, X, Y, cap(c, "✕ on one item: removed, with Undo"))
@@ -2801,15 +2795,7 @@ def browser(c):
                                           "off until Reload or another page)"])
     p.badge(X + PW - 14, f["ys"] - 40, 106)
     gesture_bar(p, X, Y)
-    X = px(6)
-    phone(p, X, Y, cap(c, "Found folded (long press): 5 found"))
-    page(p, X, Y)
-    o = edge_bar(p, X, Y, found=None)
-    fx, fy = X + PW - 32, o["top"] - 30
-    found_fab(p, fx, fy, 5)
-    p.badge(fx - 40, fy, 64)
-    gesture_bar(p, X, Y)
-    # Beside the phones (drawn over the page around them): the folded button's other counts, on a bit of page.
+    # Beside the phones (drawn over the page around them): the circle's other counts, on a bit of page.
     o, p.o = p.o, p.late
     x0 = X + PW + 50
     for y, n, what, how in ((250, 0, "none found", "outlined, dimmed, no badge"),
@@ -2824,7 +2810,7 @@ def browser(c):
         p.badge(x0 + 118, y + 56, 64)
         p.t(x0 + 95, y + 142, what, 13, c["dim"], "middle")
         p.t(x0 + 95, y + 160, how, 12, c["dim"], "middle")
-    p.t(x0 + 95, Y + PH + 40, cap(c, "Folded: other counts"), 15, c["dim"], "middle")
+    p.t(x0 + 95, Y + PH + 40, cap(c, "Found: other counts"), 15, c["dim"], "middle")
     p.o = o
     save(p, "browser")
 
@@ -2926,8 +2912,8 @@ def tabs_pic(c):
     phone(p, X, Y, cap(c, "A page's tab: the tab button counts 3"))
     o = page_with_bar(p, X, Y)
     p.badge(o["cx"][3] + 16, o["cy"] - 16, 54)
-    fx, fy, fw = o["found"]
-    p.badge(fx + fw - 2, fy + 2, 58)
+    fx, fy = o["found"]
+    p.badge(fx - 36, fy, 58)
     gesture_bar(p, X, Y)
     X = px(1)
     phone(p, X, Y, cap(c, "Tabs: your tabs"))
@@ -2997,13 +2983,19 @@ MODE_HINT = "Tap a tab to show it. Hold the tab button for incognito tabs. Your 
 INC_HINT = "Tap a tab to show it. Hold the tab button to go back to your tabs."
 
 
+def on_acc(p):
+    """Text and glyphs on the accent fill: white on light's #3a6fc4 (4.9:1), near-black on dark's #6d9be3, where white
+    gives only 2.8:1 (convention 15)."""
+    return "#ffffff" if p.c["name"] == "light" else "#1b1b1b"
+
+
 def round_btn(p, cx, cy, glyph, filled=False, inc=False, dim=False):
     """A command folded like Found on this page: a 40 dp circle with a 22 dp glyph, floating over the list's foot
     [113]. Filled (accent, or violet for incognito) for the one that adds; outlined for the one that ends."""
     c = p.c
     if filled:
         p.circ(cx, cy, 20, c["incpill"] if inc else c["acc"])
-        p.g(glyph, cx, cy, "#ffffff", 0.8)
+        p.g(glyph, cx, cy, "#ffffff" if inc else on_acc(p), 0.8)
     else:
         p.circ(cx, cy, 19.4, c["bg"], c["line"] if dim else (c["incdim"] if inc else c["frame"]), 1.2)
         p.g(glyph, cx, cy, c["off"] if dim else c["text"], 0.8)
@@ -4443,6 +4435,114 @@ def spanish_large(c):
     save(p, "spanish-large")
 
 
+def found_move(c):
+    """2026-12-18: Found on this page only as the 40 dp circle (the labelled button retired); it can be dragged
+    anywhere over the page and snaps back into its home spot when let go near it [22, 34]. Three phones: at rest at
+    home; mid-drag, lifted, with home shown as a dashed ring inside its snap reach; let go near home, snapped in."""
+    p = new_pic(c, 3, extra_h=22)
+    Y = PY
+    SNAP = 64                                   # snap reach around home, from the circle's centre (dp)
+
+    def home(X, top):                           # 12 dp from the right, 8 dp above the bars
+        return X + PW - 12 - 20, top - 8 - 20
+
+    def lifted(cx, cy, n):                      # the dragged circle: 1.1x and a soft shadow under it
+        fid = p.uid()
+        p.o.append(f'<defs><filter id="{fid}" x="-80%" y="-80%" width="260%" height="260%">'
+                   f'<feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" '
+                   f'flood-opacity="{0.6 if c["name"] == "dark" else 0.3}"/></filter></defs>')
+        p.o.append(f'<g transform="translate({cx},{cy}) scale(1.1) translate({-cx},{-cy})">')
+        p.o.append(f'<g filter="url(#{fid})">')
+        p.circ(cx, cy, 20, c["acc"] if n else c["bg"])
+        p.o.append('</g>')
+        found_fab(p, cx, cy, n)
+        p.o.append('</g>')
+
+    def line2(X, s):
+        o, p.o = p.o, p.late
+        p.t(X + PW / 2, Y + PH + 62, s, 12.5, c["faint"], "middle")
+        p.o = o
+
+    # 1. at rest at home
+    X = px(0)
+    phone(p, X, Y, cap(c, "At rest at home; a tap opens the sheet"))
+    o = page_with_bar(p, X, Y, found=68)
+    hx, hy = o["found"]
+    p.nb(hx - 36, hy, 34)
+    p.nb(X + PW - 14, o["top"] - 70, 22)
+    gesture_bar(p, X, Y)
+    line2(X, "12 dp from the right, 8 dp above the bars")
+
+    # 2. mid-drag: lifted, home shown as a target ring inside its snap reach
+    X = px(1)
+    phone(p, X, Y, cap(c, "Dragged: lifted, home shown as a target"))
+    o = page_with_bar(p, X, Y, found=None)
+    hx, hy = home(X, o["top"])
+    cid = p.uid()                               # the reach is drawn over the page only, never over the bars
+    p.o.append(f'<defs><clipPath id="{cid}"><rect x="{X}" y="{Y + SB}" width="{PW}" height="{o["top"] - Y - SB}"/>'
+               f'</clipPath></defs><circle cx="{hx}" cy="{hy}" r="{SNAP}" fill="{c["acc"]}" opacity="0.1" '
+               f'clip-path="url(#{cid})"/>')
+    p.circ(hx, hy, 21, stroke=c["acc"], sw=1.6, dash=True)
+    dx, dy = X + 150, Y + 360
+    p.o.append(f'<path d="M{hx},{hy} Q{hx - 10},{dy + 70} {dx + 22},{dy + 22}" fill="none" stroke="{c["faint"]}" '
+               f'stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round"/>')
+    lifted(dx, dy, 68)
+    o2, p.o = p.o, p.late                       # the fingertip below and right of the circle, clear of its glyph
+    p.o.append(f'<ellipse cx="{dx + 26}" cy="{dy + 34}" rx="14" ry="18" transform="rotate(-25 {dx + 26} {dy + 34})" '
+               f'fill="#9a9a9a" opacity="0.55"/>')
+    p.o = o2
+    p.nb(hx - 30, hy - SNAP + 4, 34)
+    gesture_bar(p, X, Y)
+    line2(X, "stays inside the page, never over the bars")
+
+    # 3. let go near home: snapped in, the target gone
+    X = px(2)
+    phone(p, X, Y, cap(c, "Let go near home: it snaps in"))
+    o = page_with_bar(p, X, Y, found=68)
+    hx, hy = o["found"]
+    gx, gy = hx - 62, hy - 46                    # where the finger let go, inside the 64 dp reach
+    p.circ(gx, gy, 20, stroke=c["faint"], sw=1.2, dash=True)
+    L = ((hx - gx) ** 2 + (hy - gy) ** 2) ** 0.5
+    ux, uy = (hx - gx) / L, (hy - gy) / L
+    sx, sy = gx + 23 * ux, gy + 23 * uy          # from just outside the ghost
+    ex, ey = hx - 27 * ux, hy - 27 * uy          # to 7 dp outside the circle's edge
+    k = 7
+    hl = (ex - k * (ux * 0.87 - uy * 0.5), ey - k * (uy * 0.87 + ux * 0.5))
+    hr = (ex - k * (ux * 0.87 + uy * 0.5), ey - k * (uy * 0.87 - ux * 0.5))
+    p.path(f"M{sx:.1f},{sy:.1f} L{ex:.1f},{ey:.1f} M{hl[0]:.1f},{hl[1]:.1f} L{ex:.1f},{ey:.1f} L{hr[0]:.1f},{hr[1]:.1f}",
+           stroke=c["dim"], sw=1.6)
+    p.nb(hx - 4, hy - 44, 34)
+    gesture_bar(p, X, Y)
+    line2(X, "a short buzz; let go farther away, it stays there")
+    save(p, "found-move")
+
+
+def found_move_large(c):
+    """Found on this page at font scale 1.3 with 99+ found, at home [22, 34]: the circle and its glyph keep their dp
+    size; the badge's text grows (sp), and the badge with it. Beside the phone, its corner at twice the size."""
+    FS = 1.3
+    p = Pic(px(0) + PW + 30 + 260, PH + 90, c)
+    Y = PY
+    X = px(0)
+    phone(p, X, Y, cap(c, "Font scale 1.3: 99+ at home"))
+    o = page_with_bar(p, X, Y, found=120, fs=FS)
+    hx, hy = o["found"]
+    p.nb(hx - 36, hy, 34)
+    gesture_bar(p, X, Y)
+    o2, p.o = p.o, p.late                        # the corner at 2x, drawn over the page around the phone
+    x0, y0, w, h = X + PW + 40, Y + PH - 330, 220, 220
+    cid = p.uid()
+    p.o.append(f'<defs><clipPath id="{cid}"><rect x="{x0}" y="{y0}" width="{w}" height="{h}" rx="14"/></clipPath></defs>')
+    p.o.append(f'<g clip-path="url(#{cid})"><g transform="translate({x0 + w / 2},{y0 + h / 2 - 20}) scale(2) '
+               f'translate({-hx},{-hy})">')
+    page_with_bar(p, X, Y, found=120, fs=FS)
+    p.o.append('</g></g>')
+    p.r(x0, y0, w, h, stroke=c["frame"], rx=14, sw=1.2)
+    p.t(x0 + w / 2, y0 + h + 22, "its corner at 2x", 13, c["dim"], "middle")
+    p.o = o2
+    save(p, "found-move-large")
+
+
 def downloads_bar(c):
     """2026-12-10: + New download and Start / Stop queue the size of the others, ▶ or ■ by the queue's
     state, all aligned and sized like the browser tab's bar. Drawn as strips at the phone's 360 dp: Downloads' top
@@ -4552,6 +4652,11 @@ if __name__ == "__main__":
         for c in (LIGHT, DARK):
             downloads_bar(c)
         sys.exit(0)
+    if os.environ.get("ONLY") == "found-move":
+        for c in (LIGHT, DARK):
+            found_move(c)
+            found_move_large(c)
+        sys.exit(0)
     for c in (LIGHT, DARK):
         main_screen(c)
         vpn(c)
@@ -4594,6 +4699,8 @@ if __name__ == "__main__":
         bar_tooltips(c)
         home_tooltips(c)
         downloads_bar(c)
+        found_move(c)
+        found_move_large(c)
         row_menu(c)
         list_thumbnails(c)
         full_screen(c)
