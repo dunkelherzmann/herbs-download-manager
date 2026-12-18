@@ -82,7 +82,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.Role
@@ -537,8 +537,13 @@ private fun DownloadListRow(ui: Ui, row: DownloadRow, selected: Boolean) {
         val selectLabel = if (selected) t("main.unselectRow", "name" to row.name) else t("main.selectRow", "name" to row.name)
         Box(
             Modifier.fillMaxHeight()
-                .toggleable(selected, role = Role.Checkbox) { on -> if (on) ui.selection.add(row.id) else ui.selection.remove(row.id) }
-                .semantics { contentDescription = selectLabel }
+                // A tap toggles; a long press opens the row's menu here too (Reviewer: a toggleable swallowed it).
+                .combinedClickable(
+                    role = Role.Checkbox,
+                    onClick = { if (row.id in ui.selection) ui.selection.removeAll { it == row.id } else ui.selection.add(row.id) },
+                    onLongClick = { menu = true },
+                )
+                .semantics { contentDescription = selectLabel; toggleableState = androidx.compose.ui.state.ToggleableState(selected) }
                 .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
                 .testTag("select-row:${row.name}"),
             contentAlignment = Alignment.Center,

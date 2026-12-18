@@ -177,6 +177,12 @@ class SelectionTest : Base() {
         rule.onNode(hasContentDescription("Unselect small.bin")).assertExists().performClick()
         waitUntil { Ui.last!!.selection.isEmpty() }
         rule.onNodeWithText("Downloads").assertIsDisplayed()
+        // A long press on the icon opens the menu too, and selects nothing.
+        rule.onNode(hasContentDescription("Select small.bin")).performTouchInput { longClick() }
+        rule.onNodeWithText("Share link").assertExists()
+        androidx.test.uiautomator.UiDevice.getInstance(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()).pressBack()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Share link")).fetchSemanticsNodes().isEmpty() }
+        assertTrue(Ui.last!!.selection.isEmpty())
         // Mid-selection, a tap on an unfinished download's name opens its screen and leaves the selection alone.
         selectRow("small.bin")
         rule.onNodeWithText("sum.bin").performClick()
