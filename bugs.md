@@ -1414,3 +1414,5 @@ No bugs reported yet.
   - [x] Android
 - [x] 2026-12-19 (Android, *found with UT1*): **NotificationTest and WifiOnlyTest found the progress notification by its id alone.** A "Finished" or "Failed" notice of the list's first download has the same id, 1 (with a tag), which made UnpackTest fail every run on the phone. Both now take the untagged one; they hadn't failed from it yet (26 of 26 passed on the phone before the change).
   - [x] Android
+- [ ] 2026-12-19 (Linux): **The Flatpak used the GNOME 49 runtime, end-of-life since 2026-10-18**, so installing it warned about it. *Found in testing* (installing Herb's Terminal 1.2.1 on the Linux worker). The Flatpak and the portable build now use GNOME 50 (freedesktop 25.08, Rust from rust-stable//25.08). Not 51, the newest: in its runtime WebKitGTK 2.54.4 never starts loading a page (example.com in a bare WebView, sandboxed or not), so a page's player run finds nothing (the hls.js demo gave its playlist on 49 and 50, nothing on 51); 50 has the same WebKitGTK and works.
+  - [ ] Linux
