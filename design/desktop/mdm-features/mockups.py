@@ -585,9 +585,6 @@ def tree(p, x, y, w, h, progress=False, sel=None, lines=None):
     p.r(x, y, w, h, c["bg"], c["frame"], rx=4)
     table_header(p, x, y, w, cols, sort=None)
     yy = y + 27
-    if lines is not None and lines < len(TREE):
-        track = h - 27 - 4
-        p.r(x + w - 8, yy + 2 + 0, 4, track * lines / len(TREE), c["faint"], rx=2)
     for i, (d, kind, name, size, on, op, frac) in enumerate(TREE):
         if lines is not None and i >= lines:
             break
@@ -611,6 +608,9 @@ def tree(p, x, y, w, h, progress=False, sel=None, lines=None):
             else:
                 p.t(px_, yy + 16.5, "Skipped", 12, c["faint"])
         yy += 24
+    if lines is not None and lines < len(TREE):  # the scroll bar's thumb, over the stripes
+        track = h - 27 - 4
+        p.r(x + w - 8, y + 29, 4, track * lines / len(TREE), c["faint"], rx=2)
     return yy
 
 
