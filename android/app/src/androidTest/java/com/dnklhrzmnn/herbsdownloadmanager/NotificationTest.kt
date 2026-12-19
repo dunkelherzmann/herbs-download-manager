@@ -23,7 +23,8 @@ import org.junit.Test
  */
 class NotificationTest : Base() {
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
-    private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }
+    /** The progress notification has no tag: a "Finished" or "Failed" notice (tagged) shares id 1 with the first download. */
+    private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID && it.tag == null }
     /** The "Finished" notices, without their group's summary. */
     private fun finished(): List<StatusBarNotification> = nm.activeNotifications.filter {
         it.notification.channelId == Background.FINISHED_CHANNEL && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0

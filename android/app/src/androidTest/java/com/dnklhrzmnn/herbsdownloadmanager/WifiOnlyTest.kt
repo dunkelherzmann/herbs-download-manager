@@ -22,7 +22,8 @@ import org.junit.Test
  */
 class WifiOnlyTest : Base() {
     private val nm get() = ctx.getSystemService(NotificationManager::class.java)
-    private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }
+    /** The progress notification has no tag: a "Finished" or "Failed" notice (tagged) shares id 1 with the first download. */
+    private fun progress(): StatusBarNotification? = nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID && it.tag == null }
     private fun failed(): List<StatusBarNotification> = nm.activeNotifications.filter { it.notification.channelId == Background.FAILED_CHANNEL }
     private val StatusBarNotification.title get() = notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()
     private val StatusBarNotification.text get() = notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
