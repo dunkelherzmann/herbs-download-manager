@@ -574,17 +574,23 @@ TREE = [  # depth, kind (dir/file), name, size, ticked (True/False/"some"), open
     (0, "doc", "blender-open-movies.nfo", "1 KB", True, None, 1),
 ]
 TNAME = "Blender Open Movies"
+TREE_LINES = 9
 
 
-def tree(p, x, y, w, h, progress=False, sel=None):
+def tree(p, x, y, w, h, progress=False, sel=None, lines=None):
     """The torrent's files as a tree: ▸/▾, a checkbox, the type's glyph, the name, the size (and, while it runs, each
-    file's progress)."""
+    file's progress). With `lines`, only that many show, with a scroll bar for the rest (New Download's tree)."""
     c = p.c
     cols = [("Name", w - (250 if progress else 110)), ("Size", 100)] + ([("Progress", 150)] if progress else [])
     p.r(x, y, w, h, c["bg"], c["frame"], rx=4)
     table_header(p, x, y, w, cols, sort=None)
     yy = y + 27
+    if lines is not None and lines < len(TREE):
+        track = h - 27 - 4
+        p.r(x + w - 8, yy + 2 + 0, 4, track * lines / len(TREE), c["faint"], rx=2)
     for i, (d, kind, name, size, on, op, frac) in enumerate(TREE):
+        if lines is not None and i >= lines:
+            break
         if i == sel:
             p.r(x + 3, yy + 1, w - 6, 22, c["sel"], rx=4)
         elif i % 2:
@@ -614,7 +620,7 @@ def new_window(p, x, y, w, h, title):
 
 
 def torrent_add(c):
-    w, h = 660, 620
+    w, h = 660, 548
     p = Pic(w + 40, h + 40, c)
     x = 20
     top = new_window(p, x, 20, w, h, "New Download")
@@ -629,8 +635,8 @@ def torrent_add(c):
     p.t(fx + 30 + tw(TNAME, 13.5) * 1.08, y + 16, "4.6 GB · 14 files", 13, c["dim"])
     y += 34
     p.t(lx, y + 16, "Files:", 13, anchor="end")
-    th = 27 + 24 * len(TREE) + 6
-    tree(p, fx, y, fw, th)
+    th = 27 + 24 * TREE_LINES + 4  # as tall as its lines up to 9, ending on a whole line (TREE_LINES in torrent/add.rs)
+    tree(p, fx, y, fw, th, lines=TREE_LINES)
     p.badge("P12", fx + fw - 4, y)
     y += th + 8
     p.t(fx, y + 12, "12 of 14 files · 3.8 GB", 12.5, c["dim"])
@@ -646,7 +652,7 @@ def torrent_add(c):
     ax = bx - 70
     bx -= button(p, bx - 70, by, "Add", w=70) + 8
     button(p, bx - 80, by, "Cancel", w=80)
-    tip_in(p, ax, 0, "Add: put it in the queue, to download in its turn", x, w, 300, above=by)
+    tip_in(p, ax, 0, "Add: put it in the queue without starting it", x, w, 300, above=by)
     p.badge(14, x + 90, top - 14)
     return p
 
