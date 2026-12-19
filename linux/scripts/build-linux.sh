@@ -69,12 +69,20 @@ case "${1:-}" in
     ;;
 --portable)
     ARCHIVE="${2:?--portable needs a file to write}"
-    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//50 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
+    # Panic messages keep the source paths: name the toolchain and this checkout without the home folder.
+    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//50 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target RUSTFLAGS=\"--remap-path-prefix=\$HOME/.cargo=/cargo --remap-path-prefix=\$HOME/.rustup=/rustup --remap-path-prefix=$ROOT=/build\"; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION"
     rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
     cp "$T/herbs-download-manager" "$T/hdm" "$T/hdm-pages" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES.md" "$WORK/portable/$NAME/"
     strip "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm" "$WORK/portable/$NAME/hdm-pages"
+    # A public build must not carry this machine's home folder, which holds my first name (panic messages keep source paths).
+    for bin in herbs-download-manager hdm hdm-pages; do
+        if grep -q -a -F "$HOME/" "$WORK/portable/$NAME/$bin"; then
+            echo "build-linux.sh: $bin still names $HOME; the paths are not remapped" >&2
+            exit 1
+        fi
+    done
     sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/portable/$NAME/herbs-download-manager" "$WORK/portable/$NAME/hdm"
     "$WORK/portable/$NAME/herbs-download-manager" --self-check
     # The newest glibc any of the programs asks for, against the floor.
