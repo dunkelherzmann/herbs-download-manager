@@ -1,3 +1,0 @@
-- [x] 2026-12-19 (Linux, Android, *found in the scan for the 0.3.47 re-release*): **The Linux portable programs and the Android library named the home folder.** 0.3.47's portable herbs-download-manager, hdm and hdm-pages held `/home/<me>/.cargo/...` paths, and the APK's libhd_ffi.so held `/Users/<me>/.cargo/...` paths. `linux/scripts/build-linux.sh --portable` and `android/scripts/build-core.sh` now remap the toolchain's and the checkout's paths (for Android the C code's too) and stop when a program or the library still names the home folder (failed first).
-  - [x] Linux
-  - [x] Android

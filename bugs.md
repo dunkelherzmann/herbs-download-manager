@@ -1416,3 +1416,6 @@ No bugs reported yet.
   - [x] Android
 - [ ] 2026-12-19 (Linux): **The Flatpak used the GNOME 49 runtime, end-of-life since 2026-10-18**, so installing it warned about it. *Found in testing* (installing Herb's Terminal 1.2.1 on the Linux worker). The Flatpak and the portable build now use GNOME 50 (freedesktop 25.08, Rust from rust-stable//25.08). Not 51, the newest: in its runtime WebKitGTK 2.54.4 never starts loading a page (example.com in a bare WebView, sandboxed or not), so a page's player run finds nothing (the hls.js demo gave its playlist on 49 and 50, nothing on 51); 50 has the same WebKitGTK and works.
   - [ ] Linux
+- [x] 2026-12-19 (Linux, Android, *found in the scan for the 0.3.47 re-release*): **The Linux portable programs and the Android library named the home folder.** 0.3.47's portable herbs-download-manager, hdm and hdm-pages held `/home/<me>/.cargo/...` paths, and the APK's libhd_ffi.so held `/Users/<me>/.cargo/...` paths. `linux/scripts/build-linux.sh --portable` and `android/scripts/build-core.sh` now remap the toolchain's and the checkout's paths (for Android the C code's too) and stop when a program or the library still names the home folder (failed first).
+  - [x] Linux
+  - [x] Android
