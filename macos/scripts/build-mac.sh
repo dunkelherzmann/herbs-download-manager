@@ -27,12 +27,21 @@ done
 cd "$ROOT"
 # An install builds only a commit with a full check on all three machines (scripts/full-check-gate.sh).
 if [ "$INSTALL" = 1 ]; then sh "$ROOT/scripts/full-check-gate.sh" "$ROOT" || exit 1; fi
-MACOSX_DEPLOYMENT_TARGET=15.0 "$CARGO" build --quiet --release --target "$TARGET" -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
+# Panic messages keep the source paths: name the toolchain and this checkout without the home folder.
+RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$HOME/.rustup=/rustup --remap-path-prefix=$ROOT=/build" \
+    MACOSX_DEPLOYMENT_TARGET=15.0 "$CARGO" build --quiet --release --target "$TARGET" -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "target/$TARGET/release/herbs-download-manager" "$APP/Contents/MacOS/HerbsDownloadManager"
 cp "target/$TARGET/release/hdm" "$APP/Contents/MacOS/hdm"
 strip -x "$APP/Contents/MacOS/HerbsDownloadManager" "$APP/Contents/MacOS/hdm"
+# A public build must not carry this Mac's home folder, which holds my first name (panic messages keep source paths).
+for bin in HerbsDownloadManager hdm; do
+    if grep -q -a -F "$HOME/" "$APP/Contents/MacOS/$bin"; then
+        echo "build-mac.sh: $bin still names $HOME; the paths are not remapped" >&2
+        exit 1
+    fi
+done
 cp macos/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The licences of the app and of the third-party code built into it go with every package (SPECIFICATION.md §1).
 cp LICENSE THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"
