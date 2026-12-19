@@ -1,7 +1,9 @@
 # Herb's Download Manager for Linux as a Flatpak. Build it on Linux with linux/scripts/build-linux.sh --install.
 id: org.herbsdownloadmanager.app
 runtime: org.gnome.Platform
-runtime-version: '51'
+# 50, not 51: in the GNOME 51 runtime (WebKitGTK 2.54.4, 2026-12-19) a WebView never starts loading a page, so pages
+# out of sight find nothing; 50 has the same WebKitGTK and loads them.
+runtime-version: '50'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable

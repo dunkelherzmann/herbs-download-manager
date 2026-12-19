@@ -23,7 +23,7 @@ W=~/Projects/wt-hdm-linux-pictures-$topic
 [ -d "\$W" ] && git worktree remove --force "\$W"
 git worktree add -q --detach "\$W" $head
 cd "\$W" && git log --oneline -1
-flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//51 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-check-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | awk '/panicked/ { print; getline; print; next } /test result|FAILED|^error|exit successfully/'" || true
+flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//50 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\\\$PATH CARGO_TARGET_DIR=\\\$HOME/.cache/hdm-check-target; UPDATE_SNAPSHOTS=1 cargo test -p hdm-app $args 2>&1 | awk '/panicked/ { print; getline; print; next } /test result|FAILED|^error|exit successfully/'" || true
 git status --short app/tests/snapshots | awk '{print \$2}' | grep -v '\.old\.png$\|\.new\.' > ~/pictures-$topic.txt || true
 tar czf ~/pictures-$topic.tgz -T ~/pictures-$topic.txt
 cd ~/Projects/herbs-download-manager && git worktree remove --force "\$W"

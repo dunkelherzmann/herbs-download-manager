@@ -6,12 +6,10 @@
 #   linux/scripts/build-linux.sh --test-flatpak   builds and installs a test copy as org.herbsdownloadmanager.app.EguiTest,
 #                                               its list in ~/.cache/hdm-egui-flatpak-test (never my app or list)
 #   linux/scripts/build-linux.sh --portable F     writes F, the portable binary's .tar.gz for a release: the app, hdm and hdm-pages (pages out of sight: WebKitGTK 6.0 where installed),
-#                                               built in the GNOME 49 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
+#                                               built in the GNOME 50 SDK, with LICENSE and THIRD-PARTY-NOTICES.md in
 #                                               one folder; they need only glibc, GLIBC_FLOOR or later (the release
 #                                               notes promise it), and nothing is written if they need more
-# Needs org.flatpak.Builder, org.gnome.Sdk//51 and org.freedesktop.Sdk.Extension.rust-stable//26.08 (--portable: the
-# GNOME 49 SDK and rust-stable//25.08, end-of-life but only linked against: the 51 SDK's glibc 2.44 makes programs that
-# need glibc 2.44, 2026-12-19). flatpak-builder
+# Needs org.flatpak.Builder, org.gnome.Sdk//50 and org.freedesktop.Sdk.Extension.rust-stable//25.08. flatpak-builder
 # runs with --disable-rofiles-fuse: since fusermount3 3.18 its rofiles-fuse can't start (2026-11-20).
 set -eu
 GLIBC_FLOOR=2.39
@@ -71,7 +69,7 @@ case "${1:-}" in
     ;;
 --portable)
     ARCHIVE="${2:?--portable needs a file to write}"
-    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//49 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
+    flatpak run --filesystem=home --share=network --command=sh org.gnome.Sdk//50 -c "export PATH=/usr/lib/sdk/rust-stable/bin:\$PATH CARGO_TARGET_DIR=\$HOME/.cache/hdm-egui-sdk-target; cd '$ROOT' && cargo build --release -p hdm-app -p hd-core --bin herbs-download-manager --bin hdm && cargo build --release --manifest-path app/pages/Cargo.toml --target-dir \$CARGO_TARGET_DIR"
     T="$HOME/.cache/hdm-egui-sdk-target/release"
     NAME="herbs-download-manager-$VERSION"
     rm -rf "$WORK/portable"; mkdir -p "$WORK/portable/$NAME"
