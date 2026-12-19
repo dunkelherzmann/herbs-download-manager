@@ -1408,3 +1408,5 @@ No bugs reported yet.
   - [x] Android
 - [x] 2026-12-18 (Android): **The "Downloading" bubble covered a note's Undo.** *Found in testing* (the Designer's picture of a note and the bubble together): in the browser the bubble after a page's download was drawn over a note showing at the same time, hiding part of its Undo. It now sits just above the note.
   - [x] Android
+- [x] 2026-12-19 (Mac, *found in the scan after Contacts Optimizer 0.3.0*): **The Mac programs named my home folder.** Panic messages keep the source files' paths, so 0.3.11's HerbsDownloadManager and hdm held `/Users/<me>/.cargo/...` paths. `macos/scripts/build-mac.sh` now remaps the toolchain's and the checkout's paths and stops when either program still names the home folder (failed first). Linux and Windows builds don't name it.
+  - [x] Mac
