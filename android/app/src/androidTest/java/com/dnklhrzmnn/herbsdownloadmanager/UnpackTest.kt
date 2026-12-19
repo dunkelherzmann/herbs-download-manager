@@ -297,7 +297,8 @@ class UnpackTest : Base() {
         waitFor("Unpacking")
         // Only an unpack runs (the row is finished): the service keeps going, its notification says so.
         waitUntil(10) {
-            nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID }?.notification?.let { n ->
+            // The progress notification has no tag: a "Finished" notice (tag finished) shares its id 1 with the first download.
+            nm.activeNotifications.firstOrNull { it.id == Background.PROGRESS_ID && it.tag == null }?.notification?.let { n ->
                 n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == "many.zip" &&
                     n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()?.startsWith("Unpacking") == true
             } == true
