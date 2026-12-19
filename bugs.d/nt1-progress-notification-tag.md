@@ -1,2 +1,0 @@
-- [x] 2026-12-19 (Android, *found with UT1*): **NotificationTest and WifiOnlyTest found the progress notification by its id alone.** A "Finished" or "Failed" notice of the list's first download has the same id, 1 (with a tag), which made UnpackTest fail every run on the phone. Both now take the untagged one; they hadn't failed from it yet (26 of 26 passed on the phone before the change).
-  - [x] Android

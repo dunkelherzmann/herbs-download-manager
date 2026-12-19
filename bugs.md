@@ -1412,3 +1412,5 @@ No bugs reported yet.
   - [x] Mac
 - [x] 2026-12-19 (Android, *nightly at df1b351*): **The unpack-percent test failed on the phone every run.** `UnpackTest.anUnpackShowsItsPercentInItsRowAndOnInfo` looked for the progress notification by its id, 1, which the "Finished" notice of the list's first download shares (with a tag). The phone listed the Finished one first, so the test never saw "Unpacking". The test now takes the untagged one; the app was right.
   - [x] Android
+- [x] 2026-12-19 (Android, *found with UT1*): **NotificationTest and WifiOnlyTest found the progress notification by its id alone.** A "Finished" or "Failed" notice of the list's first download has the same id, 1 (with a tag), which made UnpackTest fail every run on the phone. Both now take the untagged one; they hadn't failed from it yet (26 of 26 passed on the phone before the change).
+  - [x] Android
