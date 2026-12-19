@@ -1,2 +1,0 @@
-- [x] 2026-12-19 (Android, *nightly at df1b351*): **The unpack-percent test failed on the phone every run.** `UnpackTest.anUnpackShowsItsPercentInItsRowAndOnInfo` looked for the progress notification by its id, 1, which the "Finished" notice of the list's first download shares (with a tag). The phone listed the Finished one first, so the test never saw "Unpacking". The test now takes the untagged one; the app was right.
-  - [x] Android

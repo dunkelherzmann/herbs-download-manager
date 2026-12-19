@@ -1410,3 +1410,5 @@ No bugs reported yet.
   - [x] Android
 - [x] 2026-12-19 (Mac, *found in the scan after Contacts Optimizer 0.3.0*): **The Mac programs named my home folder.** Panic messages keep the source files' paths, so 0.3.11's HerbsDownloadManager and hdm held `/Users/<me>/.cargo/...` paths. `macos/scripts/build-mac.sh` now remaps the toolchain's and the checkout's paths and stops when either program still names the home folder (failed first). Linux and Windows builds don't name it.
   - [x] Mac
+- [x] 2026-12-19 (Android, *nightly at df1b351*): **The unpack-percent test failed on the phone every run.** `UnpackTest.anUnpackShowsItsPercentInItsRowAndOnInfo` looked for the progress notification by its id, 1, which the "Finished" notice of the list's first download shares (with a tag). The phone listed the Finished one first, so the test never saw "Unpacking". The test now takes the untagged one; the app was right.
+  - [x] Android
