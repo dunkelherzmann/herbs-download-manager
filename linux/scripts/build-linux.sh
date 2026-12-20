@@ -25,8 +25,16 @@ flatpak info --user org.flatpak.Builder >/dev/null 2>&1 || flatpak install --use
 # The built Flatpak's package information says this version.
 check_metainfo() { sh "$ROOT/scripts/version-check.sh" "$VERSION" "$WORK/build/files/share/metainfo/$1.metainfo.xml"; }
 builder() { flatpak run org.flatpak.Builder --state-dir="$WORK/state" --disable-rofiles-fuse "$@"; }
-# The shipped manifest, its source the repository itself.
-manifest() { sed -e "s#path: \.\.\$#path: $ROOT#" "$ROOT/linux/org.herbsdownloadmanager.app.yml" "$@"; }
+# The shipped manifest, its source the repository itself. The copy is written to $WORK (linux/.build), so the source's
+# path is relative to it: flatpak-builder keeps the manifest in the app (/app/manifest.json), and an absolute path
+# there would name this machine's home folder.
+manifest() { sed -e "s#path: \.\.\$#path: ../..#" "$ROOT/linux/org.herbsdownloadmanager.app.yml" "$@"; }
+# A public build must not carry this machine's home folder, which holds my first name: not in the built files, the
+# embedded manifest among them, nor in the package information.
+no_home() {
+    leaks="$(grep -r -l -a -F "$HOME/" "$WORK/build/files" "$WORK/build/metadata" 2>/dev/null || true)"
+    [ -z "$leaks" ] || { printf 'build-linux.sh: these still name %s:\n%s\n' "$HOME" "$leaks" >&2; exit 1; }
+}
 case "${1:-}" in
 --install)
     # An install builds only a commit with a full check on all three machines (scripts/full-check-gate.sh).
@@ -46,6 +54,7 @@ case "${1:-}" in
     rm -rf release-repo
     builder --force-clean --repo=release-repo build org.herbsdownloadmanager.app.yml
     check_metainfo org.herbsdownloadmanager.app
+    no_home
     # The built app's --self-check, in the build folder's sandbox (flatpak-builder's --run can't start rofiles-fuse).
     out="$(flatpak build build sh -c 'herbs-download-manager --self-check && echo SELF-CHECK-PASSED' 2>&1 || true)"
     printf '%s\n' "$out" | grep -v SELF-CHECK-PASSED || true
